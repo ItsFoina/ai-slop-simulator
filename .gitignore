@@ -1,0 +1,20 @@
+# Roblox Studio place/model binaries (disimpan di Roblox Cloud / Team Create)
+*.rbxl
+*.rbxlx
+*.rbxl.lock
+*.rbxlx.lock
+*.rbxm
+*.rbxmx
+
+# Rojo generated artifacts & logs
+sourcemap.json
+*.log
+
+# Environment secrets
+.env
+.env.*
+
+# OS / Editor junk
+Thumbs.db
+Desktop.ini
+.DS_Store
