@@ -1,0 +1,884 @@
+--!strict
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
+local GridConfig = require(Shared:WaitForChild("GridConfig"))
+
+local BuildCameraController = {}
+
+export type BuildCallbacks = {
+	OnPlaceItem: (itemId: string, slotIndex: number) -> { [string]: any },
+	OnMoveItem: (fromSlot: number, toSlot: number) -> { [string]: any },
+	OnStoreItem: (slotIndex: number) -> { [string]: any },
+	OnOpenShop: () -> (),
+	OnEnter: () -> (),
+	OnExit: () -> (),
+}
+
+local localPlayer = Players.LocalPlayer
+local playerGui = localPlayer:WaitForChild("PlayerGui") :: PlayerGui
+
+local overlayGui: ScreenGui
+local statusLabel: TextLabel
+local doneButton: TextButton
+local stripFrame: Frame
+local invScroll: ScrollingFrame
+local emptyBanner: Frame
+local openShopBtn: TextButton
+local slotActionPill: Frame
+local moveActionBtn: TextButton
+local storeActionBtn: TextButton
+
+local cardFrames: { [string]: { Root: TextButton, Stroke: UIStroke, CountLbl: TextLabel } } = {}
+
+local callbacks: BuildCallbacks? = nil
+local currentState: { [string]: any }? = nil
+local isActive = false
+local busy = false
+local selectedItemId: string? = nil
+local movingFromSlot: number? = nil
+local inspectedSlot: number? = nil
+local camTween: Tween? = nil
+local savedWalkSpeed = 16
+local savedJumpPower = 50
+local savedUseJumpPower = true
+
+local function getVisualsFolder(): Folder
+	local existing = Workspace:FindFirstChild("ClientSynergyVisuals")
+	if existing and existing:IsA("Folder") then
+		return existing
+	elseif existing then
+		existing:Destroy()
+	end
+	local folder = Instance.new("Folder")
+	folder.Name = "ClientSynergyVisuals"
+	folder.Parent = Workspace
+	return folder
+end
+
+local function clearSynergyVisuals()
+	local existing = Workspace:FindFirstChild("ClientSynergyVisuals")
+	if existing then
+		for _, ch in existing:GetChildren() do
+			ch:Destroy()
+		end
+	end
+end
+
+local function addCorner(parent: Instance, radius: number)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, radius)
+	c.Parent = parent
+end
+
+local function addStroke(parent: Instance, colorHex: string, thickness: number): UIStroke
+	local s = Instance.new("UIStroke")
+	s.Color = Color3.fromHex(colorHex)
+	s.Thickness = thickness
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = parent
+	return s
+end
+
+local function addTextConstraint(label: GuiObject, minSize: number, maxSize: number)
+	local tc = Instance.new("UITextSizeConstraint")
+	tc.MinTextSize = minSize
+	tc.MaxTextSize = maxSize
+	tc.Parent = label
+end
+
+local function getOwnedPlot(): Model?
+	local plots = Workspace:FindFirstChild("Plots")
+	if not plots then
+		return nil
+	end
+	for _, plot in plots:GetChildren() do
+		if plot:IsA("Model") and plot:GetAttribute("OwnerUserId") == localPlayer.UserId then
+			return plot
+		end
+	end
+	return nil
+end
+
+local function getSlotItem(slotIndex: number): string?
+	if not currentState or typeof(currentState.GridSlots) ~= "table" then
+		return nil
+	end
+	return currentState.GridSlots[tostring(slotIndex)] or currentState.GridSlots[slotIndex]
+end
+
+local function setCharacterGhost(enabled: boolean)
+	local char = localPlayer.Character
+	if not char then
+		return
+	end
+	local hum = char:FindFirstChildOfClass("Humanoid")
+	if hum then
+		if enabled then
+			savedWalkSpeed = hum.WalkSpeed
+			savedJumpPower = hum.JumpPower
+			savedUseJumpPower = hum.UseJumpPower
+			hum.WalkSpeed = 0
+			if savedUseJumpPower then
+				hum.JumpPower = 0
+			else
+				hum.JumpHeight = 0
+			end
+		else
+			hum.WalkSpeed = if savedWalkSpeed > 0 then savedWalkSpeed else 16
+			if savedUseJumpPower then
+				hum.JumpPower = if savedJumpPower > 0 then savedJumpPower else 50
+			else
+				hum.JumpHeight = 7.2
+			end
+		end
+	end
+
+	local mod = if enabled then 0.7 else 0
+	for _, desc in char:GetDescendants() do
+		if desc:IsA("BasePart") or desc:IsA("Decal") then
+			desc.LocalTransparencyModifier = mod
+		end
+	end
+end
+
+local function hideActionPill()
+	inspectedSlot = nil
+	if slotActionPill then
+		slotActionPill.Visible = false
+	end
+end
+
+local function updateStatusPrompt()
+	if not statusLabel then
+		return
+	end
+	if movingFromSlot then
+		local itemId = getSlotItem(movingFromSlot)
+		local def = if itemId then ItemCatalog.GetItem(itemId) else nil
+		local name = if def then def.Name else "Item"
+		statusLabel.Text = "MOVE: Tap a Cyan tile for " .. name
+	elseif selectedItemId then
+		local def = ItemCatalog.GetItem(selectedItemId)
+		local name = if def then def.Name else selectedItemId
+		statusLabel.Text = "PLACE: Tap a Cyan tile for " .. name
+	else
+		statusLabel.Text = "BUILD: Pick an item or tap a placed tile"
+	end
+end
+
+local function spawnPreviewTag(folder: Folder, slotPart: BasePart, labelText: string)
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "SynergyPreview_" .. slotPart.Name
+	bb.Adornee = slotPart
+	bb.AlwaysOnTop = true
+	bb.MaxDistance = 70
+	bb.Size = UDim2.fromOffset(76, 26)
+	bb.StudsOffset = Vector3.new(0, 2.2, 0)
+	bb.Parent = folder
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.fromScale(1, 1)
+	lbl.BackgroundColor3 = Color3.fromHex("#141923")
+	lbl.BackgroundTransparency = 0.08
+	lbl.Font = Enum.Font.GothamBold
+	lbl.Text = labelText
+	lbl.TextColor3 = Color3.fromHex("#22C55E")
+	lbl.TextScaled = true
+	addCorner(lbl, 8)
+	addStroke(lbl, "#22C55E", 2)
+	addTextConstraint(lbl, 11, 16)
+	lbl.Parent = bb
+end
+
+local function spawnSynergyBeam(folder: Folder, slotA: BasePart, slotB: BasePart, labelText: string)
+	local pA = slotA.Position + Vector3.new(0, 1.5, 0)
+	local pB = slotB.Position + Vector3.new(0, 1.5, 0)
+	local dist = (pB - pA).Magnitude
+	if dist < 0.1 then
+		return
+	end
+
+	local beam = Instance.new("Part")
+	beam.Name = "SynergyBeam_" .. slotA.Name .. "_" .. slotB.Name
+	beam.Size = Vector3.new(0.22, 0.22, dist)
+	beam.CFrame = CFrame.lookAt((pA + pB) * 0.5, pB)
+	beam.Color = Color3.fromHex("#22C55E")
+	beam.Material = Enum.Material.Neon
+	beam.Anchored = true
+	beam.CanCollide = false
+	beam.CanQuery = false
+	beam.Parent = folder
+
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "LinkBadge"
+	bb.Adornee = beam
+	bb.AlwaysOnTop = true
+	bb.MaxDistance = 70
+	bb.Size = UDim2.fromOffset(58, 22)
+	bb.StudsOffset = Vector3.new(0, 1.0, 0)
+	bb.Parent = beam
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.fromScale(1, 1)
+	lbl.BackgroundColor3 = Color3.fromHex("#141923")
+	lbl.Font = Enum.Font.GothamBold
+	lbl.Text = labelText
+	lbl.TextColor3 = Color3.fromHex("#22C55E")
+	lbl.TextScaled = true
+	addCorner(lbl, 6)
+	addStroke(lbl, "#22C55E", 1)
+	addTextConstraint(lbl, 10, 14)
+	lbl.Parent = bb
+end
+
+local function updateTileHighlights()
+	clearSynergyVisuals()
+
+	local plot = getOwnedPlot()
+	if not plot then
+		return
+	end
+	local gridSlots = plot:FindFirstChild("GridSlots")
+	if not gridSlots then
+		return
+	end
+
+	local activeItemId = if movingFromSlot then getSlotItem(movingFromSlot) else selectedItemId
+	local gridMap = if currentState then currentState.GridSlots else nil
+	local visualsFolder = if isActive then getVisualsFolder() else nil
+
+	for idx = 1, GridConfig.TotalSlots do
+		local slotPart = gridSlots:FindFirstChild("Slot_" .. tostring(idx))
+		if slotPart and slotPart:IsA("BasePart") then
+			local outline = slotPart:FindFirstChild("TileOutline")
+			if not isActive then
+				slotPart.Color = Color3.fromHex("#273145")
+				if outline and outline:IsA("SelectionBox") then
+					outline.Color3 = Color3.fromHex("#394763")
+					outline.Transparency = 0.35
+					outline.LineThickness = 0.04
+				end
+			else
+				local occupied = getSlotItem(idx) ~= nil
+				if movingFromSlot == idx then
+					slotPart.Color = Color3.fromHex("#3B331A")
+					if outline and outline:IsA("SelectionBox") then
+						outline.Color3 = Color3.fromHex("#FFD147")
+						outline.Transparency = 0
+						outline.LineThickness = 0.1
+					end
+				elseif occupied then
+					slotPart.Color = Color3.fromHex("#3F2329")
+					if outline and outline:IsA("SelectionBox") then
+						outline.Color3 = Color3.fromHex("#FF5A5F")
+						outline.Transparency = 0.15
+						outline.LineThickness = 0.06
+					end
+				elseif activeItemId ~= nil then
+					local preview = GridConfig.GetPlacementSynergyPreview(gridMap, activeItemId, idx, movingFromSlot)
+					if preview.HasSynergy then
+						slotPart.Color = Color3.fromHex("#17472A")
+						if outline and outline:IsA("SelectionBox") then
+							outline.Color3 = Color3.fromHex("#22C55E")
+							outline.Transparency = 0
+							outline.LineThickness = 0.1
+						end
+						if visualsFolder then
+							spawnPreviewTag(visualsFolder, slotPart, preview.Label)
+						end
+					else
+						slotPart.Color = Color3.fromHex("#19404F")
+						if outline and outline:IsA("SelectionBox") then
+							outline.Color3 = Color3.fromHex("#38E8FF")
+							outline.Transparency = 0
+							outline.LineThickness = 0.09
+						end
+					end
+				else
+					slotPart.Color = Color3.fromHex("#223447")
+					if outline and outline:IsA("SelectionBox") then
+						outline.Color3 = Color3.fromHex("#38E8FF")
+						outline.Transparency = 0.45
+						outline.LineThickness = 0.05
+					end
+				end
+			end
+		end
+	end
+
+	if isActive and visualsFolder and gridMap then
+		local _, _, activeLinks = GridConfig.ComputeProduction(gridMap)
+		for _, link in activeLinks do
+			local slotA = gridSlots:FindFirstChild("Slot_" .. tostring(link.FromSlot))
+			local slotB = gridSlots:FindFirstChild("Slot_" .. tostring(link.ToSlot))
+			if slotA and slotA:IsA("BasePart") and slotB and slotB:IsA("BasePart") then
+				spawnSynergyBeam(visualsFolder, slotA, slotB, link.Label)
+			end
+		end
+	end
+end
+
+local function rebuildInventoryStrip()
+	if not invScroll then
+		return
+	end
+	for _, ch in invScroll:GetChildren() do
+		if ch:IsA("TextButton") then
+			ch:Destroy()
+		end
+	end
+	table.clear(cardFrames)
+
+	local inv = if currentState and typeof(currentState.Inventory) == "table" then currentState.Inventory else {}
+
+	-- Clear selectedItemId if count dropped to 0
+	if selectedItemId and (inv[selectedItemId] or 0) <= 0 then
+		selectedItemId = nil
+	end
+
+	local ownedDefs: { { Def: ItemCatalog.ItemDefinition, Count: number } } = {}
+	for _, catName in ItemCatalog.Categories do
+		for _, def in ItemCatalog.GetByCategory(catName) do
+			local count = inv[def.Id] or 0
+			if count > 0 then
+				table.insert(ownedDefs, { Def = def, Count = count })
+			end
+		end
+	end
+
+	local hasItems = #ownedDefs > 0
+	invScroll.Visible = hasItems
+	emptyBanner.Visible = not hasItems
+
+	for idx, entry in ownedDefs do
+		local def = entry.Def
+		local isSel = (selectedItemId == def.Id)
+
+		local card = Instance.new("TextButton")
+		card.Name = "Inv_" .. def.Id
+		card.LayoutOrder = idx
+		card.Size = UDim2.fromOffset(84, 84)
+		card.BackgroundColor3 = Color3.fromHex("#1E2636")
+		card.AutoButtonColor = false
+		card.Text = ""
+		addCorner(card, 10)
+		local stroke = addStroke(card, if isSel then "#38E8FF" else "#2B364C", if isSel then 3 else 2)
+		card.Parent = invScroll
+
+		local icon = Instance.new("TextLabel")
+		icon.Size = UDim2.fromOffset(40, 34)
+		icon.Position = UDim2.new(0.5, -20, 0, 8)
+		icon.BackgroundColor3 = Color3.fromHex(def.AccentHex)
+		icon.Font = Enum.Font.GothamBold
+		icon.Text = def.IconText
+		icon.TextColor3 = Color3.fromHex("#0F172A")
+		icon.TextScaled = true
+		addCorner(icon, 8)
+		addTextConstraint(icon, 11, 16)
+		icon.Parent = card
+
+		local countBadge = Instance.new("TextLabel")
+		countBadge.Name = "CountBadge"
+		countBadge.AnchorPoint = Vector2.new(1, 0)
+		countBadge.Position = UDim2.new(1, -4, 0, 4)
+		countBadge.Size = UDim2.fromOffset(26, 20)
+		countBadge.BackgroundColor3 = Color3.fromHex("#39FF88")
+		countBadge.Font = Enum.Font.GothamBold
+		countBadge.Text = "x" .. tostring(entry.Count)
+		countBadge.TextColor3 = Color3.fromHex("#0F172A")
+		countBadge.TextScaled = true
+		addCorner(countBadge, 6)
+		addTextConstraint(countBadge, 10, 14)
+		countBadge.Parent = card
+
+		local nameLbl = Instance.new("TextLabel")
+		nameLbl.Position = UDim2.new(0, 4, 1, -34)
+		nameLbl.Size = UDim2.new(1, -8, 0, 30)
+		nameLbl.BackgroundTransparency = 1
+		nameLbl.Font = Enum.Font.GothamBold
+		nameLbl.TextColor3 = Color3.fromHex("#FFFFFF")
+		nameLbl.TextWrapped = true
+		nameLbl.TextScaled = true
+		nameLbl.Text = def.Name
+		addTextConstraint(nameLbl, 10, 13)
+		nameLbl.Parent = card
+
+		cardFrames[def.Id] = { Root = card, Stroke = stroke, CountLbl = countBadge }
+
+		card.Activated:Connect(function()
+			movingFromSlot = nil
+			hideActionPill()
+			if selectedItemId == def.Id then
+				selectedItemId = nil
+			else
+				selectedItemId = def.Id
+			end
+			for id, refs in cardFrames do
+				local active = (id == selectedItemId)
+				refs.Stroke.Color = Color3.fromHex(if active then "#38E8FF" else "#2B364C")
+				refs.Stroke.Thickness = if active then 3 else 2
+			end
+			updateStatusPrompt()
+			updateTileHighlights()
+		end)
+	end
+
+	updateStatusPrompt()
+	updateTileHighlights()
+end
+
+local function showActionPillForSlot(slotIndex: number)
+	local plot = getOwnedPlot()
+	local cam = Workspace.CurrentCamera
+	if not plot or not cam then
+		return
+	end
+	local gridSlots = plot:FindFirstChild("GridSlots")
+	local slotPart = if gridSlots then gridSlots:FindFirstChild("Slot_" .. tostring(slotIndex)) else nil
+	if not slotPart or not slotPart:IsA("BasePart") then
+		return
+	end
+
+	inspectedSlot = slotIndex
+	local screenPos = cam:WorldToScreenPoint(slotPart.Position + Vector3.new(0, 3.5, 0))
+	local vp = cam.ViewportSize
+	local clampedX = math.clamp(screenPos.X, 104, math.max(104, vp.X - 104))
+	local clampedY = math.clamp(screenPos.Y, 120, math.max(120, vp.Y - 148))
+
+	slotActionPill.Position = UDim2.fromOffset(clampedX, clampedY)
+	slotActionPill.Visible = true
+end
+
+local function resolveSlotFromTap(screenPos: Vector2): number?
+	local plot = getOwnedPlot()
+	local cam = Workspace.CurrentCamera
+	if not plot or not cam then
+		return nil
+	end
+	local gridSlots = plot:FindFirstChild("GridSlots")
+	local placedModels = plot:FindFirstChild("PlacedModels")
+	if not gridSlots then
+		return nil
+	end
+
+	local ray = cam:ScreenPointToRay(screenPos.X, screenPos.Y)
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	local targets: { Instance } = { gridSlots }
+	if placedModels then
+		table.insert(targets, placedModels)
+	end
+	params.FilterDescendantsInstances = targets
+
+	local result = Workspace:Raycast(ray.Origin, ray.Direction * 200, params)
+	if not result or not result.Instance then
+		return nil
+	end
+
+	local cur: Instance? = result.Instance
+	while cur and cur ~= plot do
+		local attr = cur:GetAttribute("SlotIndex")
+		if typeof(attr) == "number" and GridConfig.IsValidSlot(attr) then
+			return attr
+		end
+		cur = cur.Parent
+	end
+	return nil
+end
+
+function BuildCameraController.IsActive(): boolean
+	return isActive
+end
+
+function BuildCameraController.ApplyState(state: { [string]: any })
+	if not state or state.Ready ~= true then
+		return
+	end
+	currentState = state
+	if isActive then
+		rebuildInventoryStrip()
+	end
+end
+
+function BuildCameraController.Enter(preselectItemId: string?)
+	if isActive then
+		if preselectItemId then
+			selectedItemId = preselectItemId
+			rebuildInventoryStrip()
+		end
+		return
+	end
+
+	local plot = getOwnedPlot()
+	local cam = Workspace.CurrentCamera
+	if not plot or not cam then
+		return
+	end
+	local gridSlots = plot:FindFirstChild("GridSlots")
+	local centerSlot = if gridSlots then gridSlots:FindFirstChild("Slot_5") else nil
+	local centerPos = if centerSlot and centerSlot:IsA("BasePart")
+		then centerSlot.Position
+		else Vector3.new(0, 1.125, -20)
+
+	isActive = true
+	movingFromSlot = nil
+	hideActionPill()
+
+	local inv = if currentState and typeof(currentState.Inventory) == "table" then currentState.Inventory else {}
+	if preselectItemId and (inv[preselectItemId] or 0) > 0 then
+		selectedItemId = preselectItemId
+	else
+		selectedItemId = nil
+		for _, catName in ItemCatalog.Categories do
+			for _, def in ItemCatalog.GetByCategory(catName) do
+				if (inv[def.Id] or 0) > 0 then
+					selectedItemId = def.Id
+					break
+				end
+			end
+			if selectedItemId then
+				break
+			end
+		end
+	end
+
+	setCharacterGhost(true)
+	if camTween then
+		camTween:Cancel()
+	end
+	cam.CameraType = Enum.CameraType.Scriptable
+	local camPos = if centerSlot and centerSlot:IsA("BasePart")
+		then centerSlot.CFrame:PointToWorldSpace(Vector3.new(0, 28, 12))
+		else centerPos + Vector3.new(0, 28, 12)
+	local goalCFrame = CFrame.lookAt(camPos, centerPos)
+	camTween = TweenService:Create(cam, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		CFrame = goalCFrame,
+	})
+	camTween:Play()
+
+	overlayGui.Enabled = true
+	if callbacks then
+		callbacks.OnEnter()
+	end
+	rebuildInventoryStrip()
+end
+
+function BuildCameraController.Exit()
+	if not isActive then
+		return
+	end
+	isActive = false
+	movingFromSlot = nil
+	selectedItemId = nil
+	hideActionPill()
+
+	if camTween then
+		camTween:Cancel()
+		camTween = nil
+	end
+	local cam = Workspace.CurrentCamera
+	if cam then
+		cam.CameraType = Enum.CameraType.Custom
+	end
+
+	setCharacterGhost(false)
+	updateTileHighlights()
+	overlayGui.Enabled = false
+
+	if callbacks then
+		callbacks.OnExit()
+	end
+end
+
+function BuildCameraController.Toggle()
+	if isActive then
+		BuildCameraController.Exit()
+	else
+		BuildCameraController.Enter()
+	end
+end
+
+function BuildCameraController.Init(buildCallbacks: BuildCallbacks)
+	callbacks = buildCallbacks
+
+	local existing = playerGui:FindFirstChild("AISlopBuildOverlay")
+	if existing then
+		existing:Destroy()
+	end
+
+	overlayGui = Instance.new("ScreenGui")
+	overlayGui.Name = "AISlopBuildOverlay"
+	overlayGui.DisplayOrder = 8
+	overlayGui.IgnoreGuiInset = false
+	overlayGui.ResetOnSpawn = false
+	overlayGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	overlayGui.Enabled = false
+	overlayGui.Parent = playerGui
+
+	-- Top Status Pill
+	local statusPill = Instance.new("Frame")
+	statusPill.Name = "StatusPill"
+	statusPill.AnchorPoint = Vector2.new(0.5, 0)
+	statusPill.Position = UDim2.new(0.5, -56, 0, 12)
+	statusPill.Size = UDim2.new(0.62, 0, 0, 44)
+	statusPill.BackgroundColor3 = Color3.fromHex("#141923")
+	statusPill.BackgroundTransparency = 0.06
+	addCorner(statusPill, 10)
+	addStroke(statusPill, "#38E8FF", 2)
+	statusPill.Parent = overlayGui
+
+	local statusCap = Instance.new("UISizeConstraint")
+	statusCap.MaxSize = Vector2.new(400, 48)
+	statusCap.MinSize = Vector2.new(180, 40)
+	statusCap.Parent = statusPill
+
+	statusLabel = Instance.new("TextLabel")
+	statusLabel.Size = UDim2.new(1, -16, 1, -8)
+	statusLabel.Position = UDim2.fromOffset(8, 4)
+	statusLabel.BackgroundTransparency = 1
+	statusLabel.Font = Enum.Font.GothamBold
+	statusLabel.TextColor3 = Color3.fromHex("#FFFFFF")
+	statusLabel.TextScaled = true
+	statusLabel.Text = "BUILD MODE"
+	addTextConstraint(statusLabel, 12, 20)
+	statusLabel.Parent = statusPill
+
+	-- Legend Pill
+	local legendPill = Instance.new("Frame")
+	legendPill.Name = "LegendPill"
+	legendPill.AnchorPoint = Vector2.new(0.5, 0)
+	legendPill.Position = UDim2.new(0.5, -56, 0, 62)
+	legendPill.Size = UDim2.fromOffset(300, 26)
+	legendPill.BackgroundColor3 = Color3.fromHex("#141923")
+	legendPill.BackgroundTransparency = 0.15
+	addCorner(legendPill, 8)
+	addStroke(legendPill, "#2B364C", 1)
+	legendPill.Parent = overlayGui
+
+	local legendLbl = Instance.new("TextLabel")
+	legendLbl.Size = UDim2.fromScale(1, 1)
+	legendLbl.BackgroundTransparency = 1
+	legendLbl.Font = Enum.Font.GothamMedium
+	legendLbl.TextColor3 = Color3.fromHex("#A9B4C7")
+	legendLbl.TextScaled = true
+	legendLbl.Text = "Green: Synergy  |  Cyan: Empty  |  Red: Occupied"
+	addTextConstraint(legendLbl, 10, 14)
+	legendLbl.Parent = legendPill
+
+	-- DONE Button (Top-right safe area)
+	doneButton = Instance.new("TextButton")
+	doneButton.Name = "DoneButton"
+	doneButton.AnchorPoint = Vector2.new(1, 0)
+	doneButton.Position = UDim2.new(1, -12, 0, 10)
+	doneButton.Size = UDim2.fromOffset(110, 48)
+	doneButton.BackgroundColor3 = Color3.fromHex("#22C55E")
+	doneButton.Font = Enum.Font.GothamBold
+	doneButton.TextColor3 = Color3.fromHex("#0F172A")
+	doneButton.TextScaled = true
+	doneButton.Text = "DONE"
+	addCorner(doneButton, 10)
+	addStroke(doneButton, "#FFFFFF", 2)
+	addTextConstraint(doneButton, 15, 22)
+	doneButton.Parent = overlayGui
+
+	-- Bottom Horizontal Inventory Strip
+	stripFrame = Instance.new("Frame")
+	stripFrame.Name = "InventoryStrip"
+	stripFrame.AnchorPoint = Vector2.new(0.5, 1)
+	stripFrame.Position = UDim2.new(0.5, 0, 1, -12)
+	stripFrame.Size = UDim2.new(0.94, 0, 0, 108)
+	stripFrame.BackgroundColor3 = Color3.fromHex("#141923")
+	stripFrame.BackgroundTransparency = 0.06
+	stripFrame.Active = true
+	addCorner(stripFrame, 12)
+	addStroke(stripFrame, "#2B364C", 2)
+	stripFrame.Parent = overlayGui
+
+	local stripCap = Instance.new("UISizeConstraint")
+	stripCap.MaxSize = Vector2.new(680, 112)
+	stripCap.Parent = stripFrame
+
+	invScroll = Instance.new("ScrollingFrame")
+	invScroll.Name = "ItemsScroll"
+	invScroll.Position = UDim2.fromOffset(10, 10)
+	invScroll.Size = UDim2.new(1, -20, 1, -20)
+	invScroll.BackgroundTransparency = 1
+	invScroll.BorderSizePixel = 0
+	invScroll.ScrollBarThickness = 5
+	invScroll.ScrollingDirection = Enum.ScrollingDirection.X
+	invScroll.AutomaticCanvasSize = Enum.AutomaticSize.X
+	invScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+	invScroll.Parent = stripFrame
+
+	local listLayout = Instance.new("UIListLayout")
+	listLayout.FillDirection = Enum.FillDirection.Horizontal
+	listLayout.Padding = UDim.new(0, 10)
+	listLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+	listLayout.Parent = invScroll
+
+	-- Empty Inventory Banner
+	emptyBanner = Instance.new("Frame")
+	emptyBanner.Name = "EmptyBanner"
+	emptyBanner.Size = UDim2.fromScale(1, 1)
+	emptyBanner.BackgroundTransparency = 1
+	emptyBanner.Visible = false
+	emptyBanner.Parent = stripFrame
+
+	local emptyTxt = Instance.new("TextLabel")
+	emptyTxt.Position = UDim2.new(0.06, 0, 0.5, -20)
+	emptyTxt.Size = UDim2.new(0.48, 0, 0, 40)
+	emptyTxt.BackgroundTransparency = 1
+	emptyTxt.Font = Enum.Font.GothamBold
+	emptyTxt.TextColor3 = Color3.fromHex("#A9B4C7")
+	emptyTxt.TextScaled = true
+	emptyTxt.Text = "Inventory Empty"
+	addTextConstraint(emptyTxt, 14, 22)
+	emptyTxt.Parent = emptyBanner
+
+	openShopBtn = Instance.new("TextButton")
+	openShopBtn.Name = "OpenShopButton"
+	openShopBtn.AnchorPoint = Vector2.new(1, 0.5)
+	openShopBtn.Position = UDim2.new(0.94, 0, 0.5, 0)
+	openShopBtn.Size = UDim2.fromOffset(132, 48)
+	openShopBtn.BackgroundColor3 = Color3.fromHex("#FFD147")
+	openShopBtn.Font = Enum.Font.GothamBold
+	openShopBtn.TextColor3 = Color3.fromHex("#0F172A")
+	openShopBtn.TextScaled = true
+	openShopBtn.Text = "Open Shop"
+	addCorner(openShopBtn, 10)
+	addStroke(openShopBtn, "#FFFFFF", 2)
+	addTextConstraint(openShopBtn, 14, 20)
+	openShopBtn.Parent = emptyBanner
+
+	-- Floating Move / Store Pill for Occupied Tiles
+	slotActionPill = Instance.new("Frame")
+	slotActionPill.Name = "SlotActionPill"
+	slotActionPill.AnchorPoint = Vector2.new(0.5, 0.5)
+	slotActionPill.Size = UDim2.fromOffset(184, 54)
+	slotActionPill.BackgroundColor3 = Color3.fromHex("#141923")
+	slotActionPill.Active = true
+	slotActionPill.Visible = false
+	addCorner(slotActionPill, 10)
+	addStroke(slotActionPill, "#38E8FF", 2)
+	slotActionPill.Parent = overlayGui
+
+	moveActionBtn = Instance.new("TextButton")
+	moveActionBtn.Name = "MoveButton"
+	moveActionBtn.Position = UDim2.fromOffset(6, 5)
+	moveActionBtn.Size = UDim2.fromOffset(82, 44)
+	moveActionBtn.BackgroundColor3 = Color3.fromHex("#38E8FF")
+	moveActionBtn.Font = Enum.Font.GothamBold
+	moveActionBtn.TextColor3 = Color3.fromHex("#0F172A")
+	moveActionBtn.TextScaled = true
+	moveActionBtn.Text = "Move"
+	addCorner(moveActionBtn, 8)
+	addTextConstraint(moveActionBtn, 14, 18)
+	moveActionBtn.Parent = slotActionPill
+
+	storeActionBtn = Instance.new("TextButton")
+	storeActionBtn.Name = "StoreButton"
+	storeActionBtn.Position = UDim2.fromOffset(96, 5)
+	storeActionBtn.Size = UDim2.fromOffset(82, 44)
+	storeActionBtn.BackgroundColor3 = Color3.fromHex("#FF5A5F")
+	storeActionBtn.Font = Enum.Font.GothamBold
+	storeActionBtn.TextColor3 = Color3.fromHex("#FFFFFF")
+	storeActionBtn.TextScaled = true
+	storeActionBtn.Text = "Store"
+	addCorner(storeActionBtn, 8)
+	addTextConstraint(storeActionBtn, 14, 18)
+	storeActionBtn.Parent = slotActionPill
+
+	doneButton.Activated:Connect(BuildCameraController.Exit)
+
+	openShopBtn.Activated:Connect(function()
+		BuildCameraController.Exit()
+		if callbacks then
+			callbacks.OnOpenShop()
+		end
+	end)
+
+	moveActionBtn.Activated:Connect(function()
+		if inspectedSlot then
+			movingFromSlot = inspectedSlot
+			selectedItemId = nil
+			hideActionPill()
+			rebuildInventoryStrip()
+		end
+	end)
+
+	storeActionBtn.Activated:Connect(function()
+		local targetSlot = inspectedSlot
+		if not targetSlot or busy or not callbacks then
+			return
+		end
+		busy = true
+		hideActionPill()
+		callbacks.OnStoreItem(targetSlot)
+		busy = false
+	end)
+
+	UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
+		if not isActive or gameProcessed or busy then
+			return
+		end
+		if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
+			return
+		end
+
+		local slotIndex = resolveSlotFromTap(Vector2.new(input.Position.X, input.Position.Y))
+		if not slotIndex then
+			hideActionPill()
+			return
+		end
+
+		local occupied = getSlotItem(slotIndex) ~= nil
+
+		if movingFromSlot then
+			if not occupied and callbacks then
+				busy = true
+				local src = movingFromSlot
+				movingFromSlot = nil
+				local res = callbacks.OnMoveItem(src, slotIndex)
+				busy = false
+				if not res or not res.Success then
+					updateStatusPrompt()
+					updateTileHighlights()
+				end
+			elseif slotIndex == movingFromSlot then
+				movingFromSlot = nil
+				updateStatusPrompt()
+				updateTileHighlights()
+			else
+				movingFromSlot = nil
+				showActionPillForSlot(slotIndex)
+				updateStatusPrompt()
+				updateTileHighlights()
+			end
+			return
+		end
+
+		if occupied then
+			selectedItemId = nil
+			showActionPillForSlot(slotIndex)
+			rebuildInventoryStrip()
+			return
+		end
+
+		hideActionPill()
+		if selectedItemId and callbacks then
+			busy = true
+			callbacks.OnPlaceItem(selectedItemId, slotIndex)
+			busy = false
+		else
+			updateStatusPrompt()
+		end
+	end)
+end
+
+return BuildCameraController

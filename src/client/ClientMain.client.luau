@@ -1,0 +1,364 @@
+--!strict
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local UserInputService = game:GetService("UserInputService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local Remotes = require(Shared:WaitForChild("Remotes"))
+
+local Client = script.Parent:WaitForChild("Client")
+local HUDController = require(Client:WaitForChild("HUDController"))
+local ShopController = require(Client:WaitForChild("ShopController"))
+local BuildCameraController = require(Client:WaitForChild("BuildCameraController"))
+local WorldSignifierController = require(Client:WaitForChild("WorldSignifierController"))
+
+local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
+
+local actionInFlight = false
+local latestState: { [string]: any }? = nil
+local latestTrend: { [string]: any }? = nil
+
+local function applyTrend(trend: { [string]: any })
+	if typeof(trend) ~= "table" or not trend.TrendId then
+		return
+	end
+	latestTrend = trend
+	HUDController.ApplyTrend(trend)
+	WorldSignifierController.ApplyTrend(trend)
+end
+
+local function applySnapshot(state: { [string]: any })
+	if not state or state.Ready ~= true then
+		return
+	end
+	latestState = state
+	HUDController.ApplyState(state)
+	ShopController.ApplyState(state)
+	BuildCameraController.ApplyState(state)
+	WorldSignifierController.ApplyState(state)
+end
+
+local function onStarterPlaceRequested()
+	if not latestState or latestState.Ready ~= true then
+		HUDController.ShowToast("Profile is still loading", true)
+		return
+	end
+	if actionInFlight then
+		return
+	end
+	actionInFlight = true
+	local ok, res = pcall(function()
+		return Remotes.RequestStarterPlace:InvokeServer()
+	end)
+	actionInFlight = false
+
+	if not ok or typeof(res) ~= "table" then
+		HUDController.ShowToast("Connection error, try again", true)
+		return
+	end
+
+	if res.Success then
+		if res.State then
+			applySnapshot(res.State)
+		end
+	elseif res.Message then
+		HUDController.ShowToast(tostring(res.Message), true)
+	end
+end
+
+local function onUploadRequested()
+	if not latestState or latestState.Ready ~= true then
+		HUDController.ShowToast("Profile is still loading", true)
+		return
+	end
+	if actionInFlight then
+		return
+	end
+	if latestState and (latestState.Slop or 0) < 1 then
+		HUDController.ShowToast("Wait for PCs to make Slop", true)
+		return
+	end
+
+	actionInFlight = true
+	HUDController.SetUploadPending(true)
+	local ok, res = pcall(function()
+		return Remotes.RequestUpload:InvokeServer()
+	end)
+	HUDController.SetUploadPending(false)
+	actionInFlight = false
+
+	if not ok or typeof(res) ~= "table" then
+		HUDController.ShowToast("Upload failed, try again", true)
+		return
+	end
+
+	if res.Success then
+		if res.State then
+			applySnapshot(res.State)
+		end
+	elseif res.Message then
+		HUDController.ShowToast(tostring(res.Message), true)
+	end
+end
+
+local function onShopRequested()
+	if not latestState or latestState.Ready ~= true then
+		HUDController.ShowToast("Profile is still loading", true)
+		return
+	end
+	if BuildCameraController.IsActive() then
+		BuildCameraController.Exit()
+	end
+	local opening = not ShopController.IsOpen()
+	ShopController.Toggle()
+	if opening and latestState.OnboardingStep == 3 then
+		Remotes.CompleteShopOnboarding:FireServer()
+	end
+end
+
+local function onBuildRequested()
+	if not latestState or latestState.Ready ~= true then
+		HUDController.ShowToast("Profile is still loading", true)
+		return
+	end
+	if not WorldSignifierController.HasOwnedPlot() then
+		HUDController.ShowToast("Setting up your office...", true)
+		return
+	end
+	if ShopController.IsOpen() then
+		ShopController.Close()
+	end
+	BuildCameraController.Toggle()
+end
+
+local function onBuyItemRequested(itemId: string): { [string]: any }
+	if not latestState or latestState.Ready ~= true then
+		HUDController.ShowToast("Profile is still loading", true)
+		return { Success = false, Message = "Profile is still loading" }
+	end
+	if actionInFlight then
+		return { Success = false, Message = "Action in progress" }
+	end
+
+	actionInFlight = true
+	local ok, res = pcall(function()
+		return Remotes.RequestBuyItem:InvokeServer(itemId)
+	end)
+	actionInFlight = false
+
+	if not ok or typeof(res) ~= "table" then
+		HUDController.ShowToast("Purchase failed, try again", true)
+		return { Success = false, Message = "Purchase failed" }
+	end
+
+	if res.Success then
+		if res.State then
+			applySnapshot(res.State)
+		end
+		local def = ItemCatalog.GetItem(itemId)
+		local itemName = if def then def.Name else itemId
+		HUDController.ShowToast("Bought " .. itemName .. "!", false)
+	elseif res.Message then
+		HUDController.ShowToast(tostring(res.Message), true)
+	end
+
+	return res
+end
+
+local function onPlaceNowRequested(itemId: string)
+	ShopController.Close()
+	if not WorldSignifierController.HasOwnedPlot() then
+		HUDController.ShowToast("Setting up your office...", true)
+		return
+	end
+	BuildCameraController.Enter(itemId)
+end
+
+local function onPlaceItemRequested(itemId: string, slotIndex: number): { [string]: any }
+	if not latestState or latestState.Ready ~= true then
+		return { Success = false, Message = "Profile is still loading" }
+	end
+	if actionInFlight then
+		return { Success = false, Message = "Action in progress" }
+	end
+
+	actionInFlight = true
+	local ok, res = pcall(function()
+		return Remotes.RequestPlaceItem:InvokeServer(itemId, slotIndex)
+	end)
+	actionInFlight = false
+
+	if not ok or typeof(res) ~= "table" then
+		HUDController.ShowToast("Place failed, try again", true)
+		return { Success = false, Message = "Place failed" }
+	end
+
+	if res.Success then
+		if res.State then
+			applySnapshot(res.State)
+		end
+	elseif res.Message then
+		HUDController.ShowToast(tostring(res.Message), true)
+	end
+	return res
+end
+
+local function onMoveItemRequested(fromSlot: number, toSlot: number): { [string]: any }
+	if not latestState or latestState.Ready ~= true then
+		return { Success = false, Message = "Profile is still loading" }
+	end
+	if actionInFlight then
+		return { Success = false, Message = "Action in progress" }
+	end
+
+	actionInFlight = true
+	local ok, res = pcall(function()
+		return Remotes.RequestMoveItem:InvokeServer(fromSlot, toSlot)
+	end)
+	actionInFlight = false
+
+	if not ok or typeof(res) ~= "table" then
+		HUDController.ShowToast("Move failed, try again", true)
+		return { Success = false, Message = "Move failed" }
+	end
+
+	if res.Success then
+		if res.State then
+			applySnapshot(res.State)
+		end
+	elseif res.Message then
+		HUDController.ShowToast(tostring(res.Message), true)
+	end
+	return res
+end
+
+local function onStoreItemRequested(slotIndex: number): { [string]: any }
+	if not latestState or latestState.Ready ~= true then
+		return { Success = false, Message = "Profile is still loading" }
+	end
+	if actionInFlight then
+		return { Success = false, Message = "Action in progress" }
+	end
+
+	actionInFlight = true
+	local ok, res = pcall(function()
+		return Remotes.RequestStoreItem:InvokeServer(slotIndex)
+	end)
+	actionInFlight = false
+
+	if not ok or typeof(res) ~= "table" then
+		HUDController.ShowToast("Store failed, try again", true)
+		return { Success = false, Message = "Store failed" }
+	end
+
+	if res.Success then
+		if res.State then
+			applySnapshot(res.State)
+		end
+	elseif res.Message then
+		HUDController.ShowToast(tostring(res.Message), true)
+	end
+	return res
+end
+
+HUDController.Init(onUploadRequested, onShopRequested, onBuildRequested)
+ShopController.Init({
+	OnBuyItem = onBuyItemRequested,
+	OnPlaceNow = onPlaceNowRequested,
+})
+BuildCameraController.Init({
+	OnPlaceItem = onPlaceItemRequested,
+	OnMoveItem = onMoveItemRequested,
+	OnStoreItem = onStoreItemRequested,
+	OnOpenShop = function()
+		ShopController.Open()
+	end,
+	OnEnter = function()
+		HUDController.SetVisible(false)
+	end,
+	OnExit = function()
+		HUDController.SetVisible(true)
+	end,
+})
+WorldSignifierController.Init(onStarterPlaceRequested)
+
+Remotes.StateSync.OnClientEvent:Connect(function(state)
+	applySnapshot(state)
+end)
+
+Remotes.TrendUpdated.OnClientEvent:Connect(function(trend)
+	applyTrend(trend)
+end)
+
+Remotes.PlotUpdated.OnClientEvent:Connect(function(_plotPayload)
+	WorldSignifierController.SyncPlotInteractions()
+end)
+
+Remotes.FeedbackEvent.OnClientEvent:Connect(function(payload)
+	if typeof(payload) ~= "table" then
+		return
+	end
+	if payload.Type == "Toast" and payload.Message then
+		HUDController.ShowToast(tostring(payload.Message), payload.IsError == true)
+	elseif payload.Type == "SlopTick" and payload.Amount then
+		local txt = WorldSignifierController.FormatGainText("+", payload.Amount, " Slop")
+		WorldSignifierController.SpawnFloatingText(payload.SlotIndex or 1, txt, "#39FF88")
+	elseif payload.Type == "Upload" and payload.Amount then
+		local txt = WorldSignifierController.FormatGainText("+", payload.Amount, " Cash")
+		WorldSignifierController.SpawnFloatingText(payload.SlotIndex or 1, txt, "#FFD147")
+		local mult = payload.Multiplier
+		if typeof(mult) == "number" and mult > 1 then
+			HUDController.ShowToast("Uploaded " .. txt .. " (" .. string.format("x%.1f", mult) .. ")!", false)
+		else
+			HUDController.ShowToast("Uploaded " .. txt .. "!", false)
+		end
+	end
+end)
+
+-- Desktop convenience shortcut [E] for Upload (strictly ignored on non-keyboard PreferredInput)
+UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
+	if gameProcessed then
+		return
+	end
+	if UserInputService.PreferredInput ~= Enum.PreferredInput.KeyboardAndMouse then
+		return
+	end
+	if input.KeyCode == Enum.KeyCode.E then
+		onUploadRequested()
+	elseif input.KeyCode == Enum.KeyCode.F then
+		onShopRequested()
+	elseif input.KeyCode == Enum.KeyCode.B then
+		onBuildRequested()
+	end
+end)
+
+task.spawn(function()
+	for _ = 1, 8 do
+		if latestState and latestState.Ready == true then
+			return
+		end
+		local ok, initialState = pcall(function()
+			return Remotes.RequestState:InvokeServer()
+		end)
+		if ok and typeof(initialState) == "table" and initialState.Ready == true then
+			applySnapshot(initialState)
+			return
+		end
+		task.wait(0.5)
+	end
+end)
+
+task.spawn(function()
+	for _ = 1, 6 do
+		if latestTrend ~= nil then
+			return
+		end
+		local ok, initialTrend = pcall(function()
+			return Remotes.RequestTrend:InvokeServer()
+		end)
+		if ok and typeof(initialTrend) == "table" and initialTrend.TrendId ~= nil then
+			applyTrend(initialTrend)
+			return
+		end
+		task.wait(0.5)
+	end
+end)

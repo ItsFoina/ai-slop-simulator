@@ -1,0 +1,977 @@
+--!strict
+local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
+local Workspace = game:GetService("Workspace")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
+local TrendConfig = require(Shared:WaitForChild("TrendConfig"))
+
+local HUDController = {}
+
+local localPlayer = Players.LocalPlayer
+local playerGui = localPlayer:WaitForChild("PlayerGui") :: PlayerGui
+
+local screenGui: ScreenGui
+local topStrip: Frame
+local stripConstraint: UISizeConstraint
+local cashPill: Frame
+local slopPill: Frame
+local trendPill: TextButton
+local trendScale: UIScale
+local trendNameLabel: TextLabel
+local trendMultBadge: TextLabel
+local trendTimerLabel: TextLabel
+local trendTooltip: Frame
+local trendTooltipLabel: TextLabel
+local loadingPill: Frame
+local cashLabel: TextLabel
+local slopLabel: TextLabel
+local rateLabel: TextLabel
+local slopFillBar: Frame
+local fullBadge: TextLabel
+local objectivePill: Frame
+local objectiveStroke: UIStroke
+local objectiveLabel: TextLabel
+local uploadButton: TextButton
+local uploadScale: UIScale
+local uploadStroke: UIStroke
+local uploadTitle: TextLabel
+local uploadSubLabel: TextLabel
+local keyHintBadge: TextLabel
+local shopButton: TextButton
+local shopKeyHint: TextLabel
+local shopStroke: UIStroke
+local buildButton: TextButton
+local buildKeyHint: TextLabel
+local inventoryBadge: TextLabel
+local toastContainer: Frame
+
+local uploadPending = false
+local currentState: { [string]: any }? = nil
+local currentTrend: { [string]: any }? = nil
+local lastTrendId: string? = nil
+local tooltipToken = 0
+local objectiveFadeToken = 0
+local pulseConn: Tween? = nil
+local shopPulseTween: Tween? = nil
+local fullPulseTween: Tween? = nil
+local viewportConn: RBXScriptConnection? = nil
+local activeToasts: { Frame } = {}
+
+local function addCorner(parent: Instance, radius: number)
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, radius)
+	c.Parent = parent
+end
+
+local function addStroke(parent: Instance, colorHex: string, thickness: number): UIStroke
+	local s = Instance.new("UIStroke")
+	s.Color = Color3.fromHex(colorHex)
+	s.Thickness = thickness
+	s.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	s.Parent = parent
+	return s
+end
+
+local function addTextConstraint(label: GuiObject, minSize: number, maxSize: number)
+	local tc = Instance.new("UITextSizeConstraint")
+	tc.MinTextSize = minSize
+	tc.MaxTextSize = maxSize
+	tc.Parent = label
+end
+
+local function updateKeyHintVisibility()
+	local isKeyboard = (UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse)
+	if keyHintBadge then
+		keyHintBadge.Visible = isKeyboard
+	end
+	if shopKeyHint then
+		shopKeyHint.Visible = isKeyboard
+	end
+	if buildKeyHint then
+		buildKeyHint.Visible = isKeyboard
+	end
+end
+
+local function updatePulse(shouldPulse: boolean)
+	if pulseConn then
+		pulseConn:Cancel()
+		pulseConn = nil
+	end
+	if shouldPulse and uploadStroke then
+		uploadStroke.Color = Color3.fromHex("#FFFFFF")
+		pulseConn = TweenService:Create(
+			uploadStroke,
+			TweenInfo.new(0.55, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+			{ Thickness = 4, Color = Color3.fromHex("#39FF88") }
+		)
+		pulseConn:Play()
+	elseif uploadStroke then
+		uploadStroke.Thickness = 3
+		uploadStroke.Color = Color3.fromHex("#2B364C")
+	end
+end
+
+local function updateShopPulse(shouldPulse: boolean)
+	if shopPulseTween then
+		shopPulseTween:Cancel()
+		shopPulseTween = nil
+	end
+	if shouldPulse and shopStroke then
+		shopStroke.Color = Color3.fromHex("#FFD147")
+		shopStroke.Thickness = 2
+		shopPulseTween = TweenService:Create(
+			shopStroke,
+			TweenInfo.new(0.55, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+			{ Thickness = 4, Color = Color3.fromHex("#FFFFFF") }
+		)
+		shopPulseTween:Play()
+	elseif shopStroke then
+		shopStroke.Thickness = 2
+		shopStroke.Color = Color3.fromHex("#FFD147")
+	end
+end
+
+local function showObjective(text: string)
+	objectiveFadeToken += 1
+	objectivePill.BackgroundTransparency = 0.08
+	if objectiveStroke then
+		objectiveStroke.Transparency = 0
+	end
+	objectiveLabel.TextTransparency = 0
+	objectiveLabel.Text = text
+	objectivePill.Visible = true
+end
+
+local function hideObjectiveSmooth()
+	if not objectivePill.Visible then
+		return
+	end
+	objectiveFadeToken += 1
+	local myToken = objectiveFadeToken
+	TweenService:Create(objectivePill, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		BackgroundTransparency = 1,
+	}):Play()
+	TweenService:Create(objectiveLabel, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		TextTransparency = 1,
+	}):Play()
+	if objectiveStroke then
+		TweenService:Create(objectiveStroke, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Transparency = 1,
+		}):Play()
+	end
+	task.delay(0.38, function()
+		if objectiveFadeToken == myToken and objectivePill then
+			objectivePill.Visible = false
+			objectivePill.BackgroundTransparency = 0.08
+			objectiveLabel.TextTransparency = 0
+			if objectiveStroke then
+				objectiveStroke.Transparency = 0
+			end
+		end
+	end)
+end
+
+local function refreshUploadVisuals()
+	if not uploadButton then
+		return
+	end
+
+	if uploadPending then
+		uploadButton.BackgroundColor3 = Color3.fromHex("#FFD147")
+		uploadTitle.Text = "..."
+		uploadTitle.TextColor3 = Color3.fromHex("#0F172A")
+		uploadSubLabel.Text = "Uploading"
+		uploadSubLabel.TextColor3 = Color3.fromHex("#0F172A")
+		updatePulse(false)
+		return
+	end
+
+	local slop = if currentState then (currentState.Slop or 0) else 0
+	local mult = if currentTrend and typeof(currentTrend.Multiplier) == "number"
+		then currentTrend.Multiplier
+		elseif currentState and typeof(currentState.TrendMultiplier) == "number" then currentState.TrendMultiplier
+		else 1.0
+	local step = if currentState then (currentState.OnboardingStep or 1) else 1
+
+	if slop >= 1 then
+		local preview = math.floor(slop * mult)
+		uploadButton.BackgroundColor3 = Color3.fromHex("#FFD147")
+		uploadTitle.Text = "UPLOAD"
+		uploadTitle.TextColor3 = Color3.fromHex("#0F172A")
+		uploadSubLabel.Text = "+" .. ItemCatalog.FormatNumber(preview) .. " Cash"
+		uploadSubLabel.TextColor3 = Color3.fromHex("#0F172A")
+		updatePulse(step == 2)
+	else
+		uploadButton.BackgroundColor3 = Color3.fromHex("#475569")
+		uploadTitle.Text = "0 Slop"
+		uploadTitle.TextColor3 = Color3.fromHex("#94A3B8")
+		uploadSubLabel.Text = "Wait for PCs"
+		uploadSubLabel.TextColor3 = Color3.fromHex("#94A3B8")
+		updatePulse(false)
+	end
+end
+
+function HUDController.ShowToast(message: string, isError: boolean?)
+	if not toastContainer then
+		return
+	end
+
+	while #activeToasts >= 2 do
+		local oldest = table.remove(activeToasts, 1)
+		if oldest then
+			oldest:Destroy()
+		end
+	end
+
+	local pill = Instance.new("Frame")
+	pill.Name = "ToastPill"
+	pill.Size = UDim2.new(1, 0, 0, 34)
+	pill.BackgroundColor3 = Color3.fromHex("#141923")
+	pill.BackgroundTransparency = 0.05
+	pill.BorderSizePixel = 0
+	addCorner(pill, 10)
+	addStroke(pill, if isError then "#FF5A5F" else "#39FF88", 2)
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Size = UDim2.new(1, -16, 1, -6)
+	lbl.Position = UDim2.fromOffset(8, 3)
+	lbl.BackgroundTransparency = 1
+	lbl.Font = Enum.Font.GothamMedium
+	lbl.TextScaled = true
+	lbl.Text = message
+	lbl.TextColor3 = if isError then Color3.fromHex("#FF5A5F") else Color3.fromHex("#FFFFFF")
+	addTextConstraint(lbl, 12, 20)
+	lbl.Parent = pill
+
+	pill.Parent = toastContainer
+	table.insert(activeToasts, pill)
+
+	task.delay(2.5, function()
+		local idx = table.find(activeToasts, pill)
+		if idx then
+			table.remove(activeToasts, idx)
+		end
+		if pill.Parent then
+			pill:Destroy()
+		end
+	end)
+end
+
+function HUDController.SetUploadPending(pending: boolean)
+	uploadPending = pending
+	refreshUploadVisuals()
+end
+
+function HUDController.SetVisible(visible: boolean)
+	if screenGui then
+		screenGui.Enabled = visible
+	end
+end
+
+local function refreshTrendTimer()
+	if not trendTimerLabel or not currentTrend then
+		return
+	end
+	local remaining = math.max(0, (currentTrend.EndsAt or 0) - Workspace:GetServerTimeNow())
+	trendTimerLabel.Text = TrendConfig.FormatCountdown(remaining)
+end
+
+function HUDController.ApplyTrend(trend: { [string]: any })
+	if typeof(trend) ~= "table" or not trend.TrendId then
+		return
+	end
+	local changed = lastTrendId ~= nil and lastTrendId ~= trend.TrendId
+	lastTrendId = tostring(trend.TrendId)
+	currentTrend = trend
+
+	local mult = if typeof(trend.Multiplier) == "number" then trend.Multiplier else 1.0
+	if trendNameLabel then
+		trendNameLabel.Text = tostring(trend.TrendName or "Low Effort Posts")
+	end
+	if trendMultBadge then
+		trendMultBadge.Text = TrendConfig.FormatMultiplier(mult)
+		trendMultBadge.BackgroundColor3 = if mult >= 2.5
+			then Color3.fromHex("#FFD147")
+			else Color3.fromHex("#FF4FD8")
+	end
+	refreshTrendTimer()
+
+	if trendTooltip and trendTooltip.Visible and trendTooltipLabel then
+		trendTooltipLabel.Text = "Upload now for " .. TrendConfig.FormatMultiplier(mult) .. " Cash!"
+	end
+
+	if changed and trendScale then
+		trendScale.Scale = 1.06
+		TweenService:Create(trendScale, TweenInfo.new(0.22, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Scale = 1,
+		}):Play()
+	end
+
+	refreshUploadVisuals()
+end
+
+function HUDController.RecalculateLayoutForViewport(viewportWidth: number, _viewportHeight: number)
+	if not topStrip or not cashPill or not slopPill or not trendPill then
+		return
+	end
+
+	if viewportWidth < 600 then
+		-- Mobile Portrait: 2 compact top-right rows (total bottom edge ~85px, <= 14% height)
+		topStrip.Position = UDim2.new(1, -10, 0, 6)
+		topStrip.Size = UDim2.new(0.86, 0, 0, 79)
+		stripConstraint.MinSize = Vector2.new(220, 76)
+		stripConstraint.MaxSize = Vector2.new(360, 82)
+
+		cashPill.Size = UDim2.new(0.39, -4, 0, 42)
+		cashPill.Position = UDim2.new(0, 0, 0, 0)
+
+		slopPill.Size = UDim2.new(0.61, -4, 0, 42)
+		slopPill.Position = UDim2.new(0.39, 4, 0, 0)
+
+		trendPill.Size = UDim2.new(1, 0, 0, 32)
+		trendPill.Position = UDim2.new(0, 0, 0, 47)
+		if trendMultBadge then
+			trendMultBadge.Size = UDim2.new(0.21, -4, 0, 22)
+		end
+
+		if trendTooltip then
+			trendTooltip.Position = UDim2.new(1, -10, 0, 90)
+		end
+		if loadingPill then
+			loadingPill.Position = UDim2.new(0.5, 0, 0, 92)
+		end
+		if objectivePill then
+			objectivePill.Position = UDim2.new(0.5, 0, 0, 92)
+		end
+		if toastContainer then
+			toastContainer.Position = UDim2.new(0.5, 0, 0, 134)
+		end
+	else
+		-- Mobile Landscape / Tablet / Desktop: single horizontal row clear of top-left CoreUI
+		local barH = if viewportWidth < 900 then 44 else 50
+		topStrip.Position = UDim2.new(1, -12, 0, 10)
+		topStrip.Size = UDim2.new(0.74, 0, 0, barH)
+		stripConstraint.MinSize = Vector2.new(320, barH)
+		stripConstraint.MaxSize = Vector2.new(720, 52)
+
+		cashPill.Size = UDim2.new(0.25, -5, 1, 0)
+		cashPill.Position = UDim2.new(0, 0, 0, 0)
+
+		slopPill.Size = UDim2.new(0.38, -5, 1, 0)
+		slopPill.Position = UDim2.new(0.25, 5, 0, 0)
+
+		trendPill.Size = UDim2.new(0.37, -5, 1, 0)
+		trendPill.Position = UDim2.new(0.63, 5, 0, 0)
+		if trendMultBadge then
+			trendMultBadge.Size = UDim2.new(0.22, -4, 0, 26)
+		end
+
+		if trendTooltip then
+			trendTooltip.Position = UDim2.new(1, -12, 0, barH + 16)
+		end
+		if loadingPill then
+			loadingPill.Position = UDim2.new(0.5, 0, 0, barH + 18)
+		end
+		if objectivePill then
+			objectivePill.Position = UDim2.new(0.5, 0, 0, barH + 18)
+		end
+		if toastContainer then
+			toastContainer.Position = UDim2.new(0.5, 0, 0, barH + 60)
+		end
+	end
+end
+
+function HUDController.ApplyState(state: { [string]: any })
+	if not state or state.Ready ~= true then
+		return
+	end
+	currentState = state
+
+	if loadingPill then
+		loadingPill.Visible = false
+	end
+
+	local cash = state.Cash or 0
+	local slop = state.Slop or 0
+	local maxSlop = math.max(1, state.MaxSlop or 100)
+	local rate = state.SlopPerSecond or 0
+	local step = state.OnboardingStep or 1
+
+	cashLabel.Text = ItemCatalog.FormatNumber(cash) .. " Cash"
+	slopLabel.Text = ItemCatalog.FormatNumber(slop) .. " / " .. ItemCatalog.FormatNumber(maxSlop) .. " Slop"
+	rateLabel.Text = "+" .. ItemCatalog.FormatNumber(rate) .. "/s"
+
+	local ratio = math.clamp(slop / maxSlop, 0, 1)
+	TweenService:Create(slopFillBar, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Size = UDim2.new(ratio, 0, 1, 0),
+	}):Play()
+
+	local isFull = ratio >= 1
+	slopFillBar.BackgroundColor3 = if isFull then Color3.fromHex("#FF5A5F") else Color3.fromHex("#39FF88")
+	if fullBadge.Visible ~= isFull then
+		fullBadge.Visible = isFull
+		if fullPulseTween then
+			fullPulseTween:Cancel()
+			fullPulseTween = nil
+		end
+		if isFull then
+			fullBadge.BackgroundTransparency = 0
+			fullPulseTween = TweenService:Create(
+				fullBadge,
+				TweenInfo.new(0.5, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
+				{ BackgroundTransparency = 0.45 }
+			)
+			fullPulseTween:Play()
+		else
+			fullBadge.BackgroundTransparency = 0
+		end
+	end
+
+	if step == 1 then
+		showObjective("Tap Slot 1 to place your first PC!")
+		updateShopPulse(false)
+	elseif step == 2 then
+		showObjective("Tap UPLOAD to turn Slop into Cash!")
+		updateShopPulse(false)
+	elseif step == 3 then
+		showObjective("Open SHOP to buy a Worker or Cooling Fan!")
+		updateShopPulse(true)
+	else
+		updateShopPulse(false)
+		hideObjectiveSmooth()
+	end
+
+	refreshUploadVisuals()
+
+	if inventoryBadge then
+		local invCount = ItemCatalog.CountInventory(state.Inventory)
+		inventoryBadge.Text = ItemCatalog.FormatNumber(invCount)
+		inventoryBadge.Visible = invCount > 0
+	end
+end
+
+function HUDController.Init(
+	onUploadRequested: () -> (),
+	onShopRequested: (() -> ())?,
+	onBuildRequested: (() -> ())?
+)
+	local existing = playerGui:FindFirstChild("AISlopHUD")
+	if existing then
+		existing:Destroy()
+	end
+
+	screenGui = Instance.new("ScreenGui")
+	screenGui.Name = "AISlopHUD"
+	screenGui.IgnoreGuiInset = false
+	screenGui.ResetOnSpawn = false
+	screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
+	screenGui.Parent = playerGui
+
+	-- Top Center-Right Status Strip (leaves top-left clear for CoreUI)
+	topStrip = Instance.new("Frame")
+	topStrip.Name = "TopStatusStrip"
+	topStrip.AnchorPoint = Vector2.new(1, 0)
+	topStrip.Position = UDim2.new(1, -12, 0, 10)
+	topStrip.Size = UDim2.new(0.74, 0, 0, 50)
+	topStrip.BackgroundTransparency = 1
+	topStrip.Parent = screenGui
+
+	stripConstraint = Instance.new("UISizeConstraint")
+	stripConstraint.MinSize = Vector2.new(320, 44)
+	stripConstraint.MaxSize = Vector2.new(720, 52)
+	stripConstraint.Parent = topStrip
+
+	-- Cash Pill
+	cashPill = Instance.new("Frame")
+	cashPill.Name = "CashPill"
+	cashPill.Size = UDim2.new(0.25, -5, 1, 0)
+	cashPill.BackgroundColor3 = Color3.fromHex("#141923")
+	cashPill.BackgroundTransparency = 0.06
+	addCorner(cashPill, 10)
+	addStroke(cashPill, "#2B364C", 2)
+	cashPill.Parent = topStrip
+
+	local coinIcon = Instance.new("TextLabel")
+	coinIcon.Size = UDim2.fromOffset(28, 28)
+	coinIcon.Position = UDim2.new(0, 8, 0.5, -14)
+	coinIcon.BackgroundColor3 = Color3.fromHex("#FFD147")
+	coinIcon.Text = "$"
+	coinIcon.Font = Enum.Font.GothamBold
+	coinIcon.TextColor3 = Color3.fromHex("#0F172A")
+	coinIcon.TextScaled = true
+	addCorner(coinIcon, 14)
+	addTextConstraint(coinIcon, 14, 22)
+	coinIcon.Parent = cashPill
+
+	cashLabel = Instance.new("TextLabel")
+	cashLabel.Name = "CashLabel"
+	cashLabel.Size = UDim2.new(1, -44, 1, -8)
+	cashLabel.Position = UDim2.new(0, 40, 0, 4)
+	cashLabel.BackgroundTransparency = 1
+	cashLabel.Font = Enum.Font.GothamBold
+	cashLabel.TextColor3 = Color3.fromHex("#FFD147")
+	cashLabel.TextXAlignment = Enum.TextXAlignment.Left
+	cashLabel.TextScaled = true
+	cashLabel.Text = "..."
+	addTextConstraint(cashLabel, 14, 28)
+	cashLabel.Parent = cashPill
+
+	-- Slop Storage Pill
+	slopPill = Instance.new("Frame")
+	slopPill.Name = "SlopPill"
+	slopPill.Size = UDim2.new(0.38, -5, 1, 0)
+	slopPill.Position = UDim2.new(0.25, 5, 0, 0)
+	slopPill.BackgroundColor3 = Color3.fromHex("#141923")
+	slopPill.BackgroundTransparency = 0.06
+	addCorner(slopPill, 10)
+	addStroke(slopPill, "#2B364C", 2)
+	slopPill.Parent = topStrip
+
+	local barTrack = Instance.new("Frame")
+	barTrack.Size = UDim2.new(1, -16, 0, 12)
+	barTrack.Position = UDim2.new(0, 8, 1, -18)
+	barTrack.BackgroundColor3 = Color3.fromHex("#1E2636")
+	barTrack.ClipsDescendants = true
+	addCorner(barTrack, 6)
+	barTrack.Parent = slopPill
+
+	slopFillBar = Instance.new("Frame")
+	slopFillBar.Name = "SlopFillBar"
+	slopFillBar.Size = UDim2.new(0, 0, 1, 0)
+	slopFillBar.BackgroundColor3 = Color3.fromHex("#39FF88")
+	slopFillBar.BorderSizePixel = 0
+	addCorner(slopFillBar, 6)
+	slopFillBar.Parent = barTrack
+
+	slopLabel = Instance.new("TextLabel")
+	slopLabel.Name = "SlopLabel"
+	slopLabel.Size = UDim2.new(0.66, -8, 0, 22)
+	slopLabel.Position = UDim2.new(0, 8, 0, 4)
+	slopLabel.BackgroundTransparency = 1
+	slopLabel.Font = Enum.Font.GothamBold
+	slopLabel.TextColor3 = Color3.fromHex("#FFFFFF")
+	slopLabel.TextXAlignment = Enum.TextXAlignment.Left
+	slopLabel.TextScaled = true
+	slopLabel.Text = "0 / 100 Slop"
+	addTextConstraint(slopLabel, 12, 22)
+	slopLabel.Parent = slopPill
+
+	rateLabel = Instance.new("TextLabel")
+	rateLabel.Name = "RateLabel"
+	rateLabel.Size = UDim2.new(0.34, -8, 0, 22)
+	rateLabel.Position = UDim2.new(0.66, 0, 0, 4)
+	rateLabel.BackgroundTransparency = 1
+	rateLabel.Font = Enum.Font.GothamBold
+	rateLabel.TextColor3 = Color3.fromHex("#39FF88")
+	rateLabel.TextXAlignment = Enum.TextXAlignment.Right
+	rateLabel.TextScaled = true
+	rateLabel.Text = "+0/s"
+	addTextConstraint(rateLabel, 11, 18)
+	rateLabel.Parent = slopPill
+
+	fullBadge = Instance.new("TextLabel")
+	fullBadge.Name = "FullBadge"
+	fullBadge.Size = UDim2.fromOffset(48, 16)
+	fullBadge.Position = UDim2.new(1, -56, 1, -20)
+	fullBadge.BackgroundColor3 = Color3.fromHex("#FF5A5F")
+	fullBadge.Text = "FULL"
+	fullBadge.Font = Enum.Font.GothamBold
+	fullBadge.TextColor3 = Color3.fromHex("#FFFFFF")
+	fullBadge.TextScaled = true
+	fullBadge.Visible = false
+	addCorner(fullBadge, 6)
+	addTextConstraint(fullBadge, 10, 14)
+	fullBadge.Parent = slopPill
+
+	-- Global Trend Pill (Hype Pink #FF4FD8)
+	trendPill = Instance.new("TextButton")
+	trendPill.Name = "TrendPill"
+	trendPill.Size = UDim2.new(0.37, -5, 1, 0)
+	trendPill.Position = UDim2.new(0.63, 5, 0, 0)
+	trendPill.BackgroundColor3 = Color3.fromHex("#141923")
+	trendPill.BackgroundTransparency = 0.06
+	trendPill.AutoButtonColor = false
+	trendPill.Text = ""
+	addCorner(trendPill, 10)
+	addStroke(trendPill, "#FF4FD8", 2)
+	trendPill.Parent = topStrip
+
+	trendScale = Instance.new("UIScale")
+	trendScale.Scale = 1
+	trendScale.Parent = trendPill
+
+	trendNameLabel = Instance.new("TextLabel")
+	trendNameLabel.Name = "TrendNameLabel"
+	trendNameLabel.Size = UDim2.new(0.54, -8, 1, -6)
+	trendNameLabel.Position = UDim2.fromOffset(8, 3)
+	trendNameLabel.BackgroundTransparency = 1
+	trendNameLabel.Font = Enum.Font.GothamBold
+	trendNameLabel.TextColor3 = Color3.fromHex("#FFFFFF")
+	trendNameLabel.TextXAlignment = Enum.TextXAlignment.Left
+	trendNameLabel.TextTruncate = Enum.TextTruncate.AtEnd
+	trendNameLabel.TextScaled = true
+	trendNameLabel.Text = "Trend..."
+	addTextConstraint(trendNameLabel, 11, 17)
+	trendNameLabel.Parent = trendPill
+
+	trendMultBadge = Instance.new("TextLabel")
+	trendMultBadge.Name = "TrendMultBadge"
+	trendMultBadge.AnchorPoint = Vector2.new(0, 0.5)
+	trendMultBadge.Position = UDim2.new(0.55, 2, 0.5, 0)
+	trendMultBadge.Size = UDim2.new(0.22, -4, 0, 26)
+	trendMultBadge.BackgroundColor3 = Color3.fromHex("#FF4FD8")
+	trendMultBadge.Font = Enum.Font.GothamBold
+	trendMultBadge.TextColor3 = Color3.fromHex("#0F172A")
+	trendMultBadge.TextScaled = true
+	trendMultBadge.Text = "x1.0"
+	addCorner(trendMultBadge, 7)
+	addTextConstraint(trendMultBadge, 11, 16)
+	trendMultBadge.Parent = trendPill
+
+	trendTimerLabel = Instance.new("TextLabel")
+	trendTimerLabel.Name = "TrendTimerLabel"
+	trendTimerLabel.Size = UDim2.new(0.23, -8, 1, -6)
+	trendTimerLabel.Position = UDim2.new(0.77, 0, 0, 3)
+	trendTimerLabel.BackgroundTransparency = 1
+	trendTimerLabel.Font = Enum.Font.GothamBold
+	trendTimerLabel.TextColor3 = Color3.fromHex("#A9B4C7")
+	trendTimerLabel.TextXAlignment = Enum.TextXAlignment.Right
+	trendTimerLabel.TextScaled = true
+	trendTimerLabel.Text = "02:00"
+	addTextConstraint(trendTimerLabel, 11, 16)
+	trendTimerLabel.Parent = trendPill
+
+	-- Non-blocking 3s Tooltip for Trend Pill
+	trendTooltip = Instance.new("Frame")
+	trendTooltip.Name = "TrendTooltip"
+	trendTooltip.AnchorPoint = Vector2.new(1, 0)
+	trendTooltip.Position = UDim2.new(1, -12, 0, 66)
+	trendTooltip.Size = UDim2.fromOffset(236, 34)
+	trendTooltip.BackgroundColor3 = Color3.fromHex("#141923")
+	trendTooltip.BackgroundTransparency = 0.04
+	trendTooltip.Visible = false
+	trendTooltip.ZIndex = 10
+	addCorner(trendTooltip, 10)
+	addStroke(trendTooltip, "#FF4FD8", 2)
+	trendTooltip.Parent = screenGui
+
+	trendTooltipLabel = Instance.new("TextLabel")
+	trendTooltipLabel.Name = "TooltipLabel"
+	trendTooltipLabel.Size = UDim2.new(1, -16, 1, -6)
+	trendTooltipLabel.Position = UDim2.fromOffset(8, 3)
+	trendTooltipLabel.BackgroundTransparency = 1
+	trendTooltipLabel.Font = Enum.Font.GothamBold
+	trendTooltipLabel.TextColor3 = Color3.fromHex("#FFFFFF")
+	trendTooltipLabel.TextScaled = true
+	trendTooltipLabel.Text = "Upload now for x1.0 Cash!"
+	trendTooltipLabel.ZIndex = 11
+	addTextConstraint(trendTooltipLabel, 12, 18)
+	trendTooltipLabel.Parent = trendTooltip
+
+	trendPill.MouseButton1Down:Connect(function()
+		TweenService:Create(trendScale, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Scale = 0.95,
+		}):Play()
+	end)
+	trendPill.MouseButton1Up:Connect(function()
+		TweenService:Create(trendScale, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Scale = 1,
+		}):Play()
+	end)
+	trendPill.Activated:Connect(function()
+		local mult = if currentTrend and typeof(currentTrend.Multiplier) == "number" then currentTrend.Multiplier else 1.0
+		trendTooltipLabel.Text = "Upload now for " .. TrendConfig.FormatMultiplier(mult) .. " Cash!"
+		trendTooltip.Visible = true
+		tooltipToken += 1
+		local myToken = tooltipToken
+		task.delay(3, function()
+			if tooltipToken == myToken and trendTooltip and trendTooltip.Parent then
+				trendTooltip.Visible = false
+			end
+		end)
+	end)
+
+	-- Loading Pill
+	loadingPill = Instance.new("Frame")
+	loadingPill.Name = "LoadingPill"
+	loadingPill.AnchorPoint = Vector2.new(0.5, 0)
+	loadingPill.Position = UDim2.new(0.5, 0, 0, 70)
+	loadingPill.Size = UDim2.fromOffset(180, 34)
+	loadingPill.BackgroundColor3 = Color3.fromHex("#141923")
+	addCorner(loadingPill, 10)
+	addStroke(loadingPill, "#38E8FF", 2)
+	loadingPill.Parent = screenGui
+
+	local loadTxt = Instance.new("TextLabel")
+	loadTxt.Size = UDim2.fromScale(1, 1)
+	loadTxt.BackgroundTransparency = 1
+	loadTxt.Font = Enum.Font.GothamMedium
+	loadTxt.TextColor3 = Color3.fromHex("#A9B4C7")
+	loadTxt.TextScaled = true
+	loadTxt.Text = "Loading..."
+	addTextConstraint(loadTxt, 12, 20)
+	loadTxt.Parent = loadingPill
+
+	-- Single-line Objective Pill (First Session 0-60s only)
+	objectivePill = Instance.new("Frame")
+	objectivePill.Name = "ObjectivePill"
+	objectivePill.AnchorPoint = Vector2.new(0.5, 0)
+	objectivePill.Position = UDim2.new(0.5, 0, 0, 68)
+	objectivePill.Size = UDim2.new(0.84, 0, 0, 36)
+	objectivePill.BackgroundColor3 = Color3.fromHex("#141923")
+	objectivePill.BackgroundTransparency = 0.08
+	objectivePill.Visible = false
+	addCorner(objectivePill, 10)
+	objectiveStroke = addStroke(objectivePill, "#38E8FF", 2)
+	objectivePill.Parent = screenGui
+
+	local objConstraint = Instance.new("UISizeConstraint")
+	objConstraint.MaxSize = Vector2.new(360, 38)
+	objConstraint.Parent = objectivePill
+
+	objectiveLabel = Instance.new("TextLabel")
+	objectiveLabel.Name = "ObjectiveLabel"
+	objectiveLabel.Size = UDim2.new(1, -16, 1, -6)
+	objectiveLabel.Position = UDim2.fromOffset(8, 3)
+	objectiveLabel.BackgroundTransparency = 1
+	objectiveLabel.Font = Enum.Font.GothamBold
+	objectiveLabel.TextColor3 = Color3.fromHex("#FFFFFF")
+	objectiveLabel.TextScaled = true
+	objectiveLabel.Text = ""
+	addTextConstraint(objectiveLabel, 12, 20)
+	objectiveLabel.Parent = objectivePill
+
+	-- Top-Center Non-Blocking Toast Stack
+	toastContainer = Instance.new("Frame")
+	toastContainer.Name = "ToastContainer"
+	toastContainer.AnchorPoint = Vector2.new(0.5, 0)
+	toastContainer.Position = UDim2.new(0.5, 0, 0, 112)
+	toastContainer.Size = UDim2.new(0.8, 0, 0, 80)
+	toastContainer.BackgroundTransparency = 1
+	toastContainer.Parent = screenGui
+
+	local toastConstraint = Instance.new("UISizeConstraint")
+	toastConstraint.MaxSize = Vector2.new(320, 90)
+	toastConstraint.Parent = toastContainer
+
+	local toastLayout = Instance.new("UIListLayout")
+	toastLayout.Padding = UDim.new(0, 6)
+	toastLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	toastLayout.Parent = toastContainer
+
+	-- Right-Edge Thumb Cluster (Bottom-left stays 100% open for virtual thumbstick)
+	uploadButton = Instance.new("TextButton")
+	uploadButton.Name = "UploadButton"
+	uploadButton.AnchorPoint = Vector2.new(1, 1)
+	uploadButton.Position = UDim2.new(1, -16, 1, -16)
+	uploadButton.Size = UDim2.fromOffset(164, 68)
+	uploadButton.BackgroundColor3 = Color3.fromHex("#475569")
+	uploadButton.AutoButtonColor = false
+	uploadButton.Text = ""
+	addCorner(uploadButton, 12)
+	uploadStroke = addStroke(uploadButton, "#2B364C", 3)
+	uploadButton.Parent = screenGui
+
+	uploadScale = Instance.new("UIScale")
+	uploadScale.Scale = 1
+	uploadScale.Parent = uploadButton
+
+	uploadTitle = Instance.new("TextLabel")
+	uploadTitle.Name = "UploadTitle"
+	uploadTitle.Size = UDim2.new(1, -16, 0, 32)
+	uploadTitle.Position = UDim2.fromOffset(8, 6)
+	uploadTitle.BackgroundTransparency = 1
+	uploadTitle.Font = Enum.Font.GothamBold
+	uploadTitle.TextColor3 = Color3.fromHex("#94A3B8")
+	uploadTitle.TextScaled = true
+	uploadTitle.Text = "0 Slop"
+	addTextConstraint(uploadTitle, 16, 26)
+	uploadTitle.Parent = uploadButton
+
+	uploadSubLabel = Instance.new("TextLabel")
+	uploadSubLabel.Name = "UploadSubLabel"
+	uploadSubLabel.Size = UDim2.new(1, -16, 0, 22)
+	uploadSubLabel.Position = UDim2.fromOffset(8, 38)
+	uploadSubLabel.BackgroundTransparency = 1
+	uploadSubLabel.Font = Enum.Font.GothamMedium
+	uploadSubLabel.TextColor3 = Color3.fromHex("#94A3B8")
+	uploadSubLabel.TextScaled = true
+	uploadSubLabel.Text = "Wait for PCs"
+	addTextConstraint(uploadSubLabel, 12, 18)
+	uploadSubLabel.Parent = uploadButton
+
+	keyHintBadge = Instance.new("TextLabel")
+	keyHintBadge.Name = "KeyHintBadge"
+	keyHintBadge.AnchorPoint = Vector2.new(1, 0)
+	keyHintBadge.Position = UDim2.new(1, -6, 0, 6)
+	keyHintBadge.Size = UDim2.fromOffset(26, 20)
+	keyHintBadge.BackgroundColor3 = Color3.fromHex("#141923")
+	keyHintBadge.BackgroundTransparency = 0.2
+	keyHintBadge.Font = Enum.Font.GothamBold
+	keyHintBadge.TextColor3 = Color3.fromHex("#FFFFFF")
+	keyHintBadge.TextScaled = true
+	keyHintBadge.Text = "E"
+	addCorner(keyHintBadge, 6)
+	addTextConstraint(keyHintBadge, 11, 14)
+	keyHintBadge.Parent = uploadButton
+
+	-- Secondary Right-Edge Thumb Row (SHOP + BUILD above UPLOAD, bottom-left thumbstick remains clear)
+	local secondaryRow = Instance.new("Frame")
+	secondaryRow.Name = "SecondaryThumbRow"
+	secondaryRow.AnchorPoint = Vector2.new(1, 1)
+	secondaryRow.Position = UDim2.new(1, -16, 1, -94)
+	secondaryRow.Size = UDim2.fromOffset(164, 56)
+	secondaryRow.BackgroundTransparency = 1
+	secondaryRow.Parent = screenGui
+
+	local function createMiniThumbButton(name: string, titleText: string, strokeHex: string, keyText: string, xOffset: number): (TextButton, TextLabel, UIStroke)
+		local btn = Instance.new("TextButton")
+		btn.Name = name
+		btn.Position = UDim2.fromOffset(xOffset, 0)
+		btn.Size = UDim2.fromOffset(76, 56)
+		btn.BackgroundColor3 = Color3.fromHex("#1E2636")
+		btn.AutoButtonColor = false
+		btn.Text = ""
+		addCorner(btn, 10)
+		local stroke = addStroke(btn, strokeHex, 2)
+		btn.Parent = secondaryRow
+
+		local btnScale = Instance.new("UIScale")
+		btnScale.Scale = 1
+		btnScale.Parent = btn
+
+		local lbl = Instance.new("TextLabel")
+		lbl.Name = "Title"
+		lbl.Size = UDim2.new(1, -10, 1, -8)
+		lbl.Position = UDim2.fromOffset(5, 4)
+		lbl.BackgroundTransparency = 1
+		lbl.Font = Enum.Font.GothamBold
+		lbl.TextColor3 = Color3.fromHex("#FFFFFF")
+		lbl.TextScaled = true
+		lbl.Text = titleText
+		addTextConstraint(lbl, 13, 20)
+		lbl.Parent = btn
+
+		local hint = Instance.new("TextLabel")
+		hint.Name = "KeyHint"
+		hint.AnchorPoint = Vector2.new(1, 0)
+		hint.Position = UDim2.new(1, -4, 0, 4)
+		hint.Size = UDim2.fromOffset(20, 16)
+		hint.BackgroundColor3 = Color3.fromHex("#141923")
+		hint.BackgroundTransparency = 0.2
+		hint.Font = Enum.Font.GothamBold
+		hint.TextColor3 = Color3.fromHex("#A9B4C7")
+		hint.TextScaled = true
+		hint.Text = keyText
+		addCorner(hint, 5)
+		addTextConstraint(hint, 10, 13)
+		hint.Parent = btn
+
+		btn.MouseButton1Down:Connect(function()
+			TweenService:Create(btnScale, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				Scale = 0.94,
+			}):Play()
+		end)
+		btn.MouseButton1Up:Connect(function()
+			TweenService:Create(btnScale, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				Scale = 1,
+			}):Play()
+		end)
+
+		return btn, hint, stroke
+	end
+
+	shopButton, shopKeyHint, shopStroke = createMiniThumbButton("ShopButton", "SHOP", "#FFD147", "F", 0)
+	buildButton, buildKeyHint = createMiniThumbButton("BuildButton", "BUILD", "#38E8FF", "B", 88)
+
+	inventoryBadge = Instance.new("TextLabel")
+	inventoryBadge.Name = "InventoryBadge"
+	inventoryBadge.AnchorPoint = Vector2.new(0.5, 0.5)
+	inventoryBadge.Position = UDim2.new(0, 6, 0, 4)
+	inventoryBadge.Size = UDim2.fromOffset(24, 24)
+	inventoryBadge.BackgroundColor3 = Color3.fromHex("#39FF88")
+	inventoryBadge.Font = Enum.Font.GothamBold
+	inventoryBadge.TextColor3 = Color3.fromHex("#0F172A")
+	inventoryBadge.TextScaled = true
+	inventoryBadge.Text = "0"
+	inventoryBadge.Visible = false
+	addCorner(inventoryBadge, 12)
+	addStroke(inventoryBadge, "#141923", 2)
+	addTextConstraint(inventoryBadge, 11, 16)
+	inventoryBadge.Parent = buildButton
+
+	shopButton.Activated:Connect(function()
+		if onShopRequested then
+			onShopRequested()
+		end
+	end)
+	buildButton.Activated:Connect(function()
+		if onBuildRequested then
+			onBuildRequested()
+		end
+	end)
+
+	updateKeyHintVisibility()
+	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(updateKeyHintVisibility)
+
+	uploadButton.MouseButton1Down:Connect(function()
+		TweenService:Create(uploadScale, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Scale = 0.94,
+		}):Play()
+	end)
+	uploadButton.MouseButton1Up:Connect(function()
+		TweenService:Create(uploadScale, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+			Scale = 1,
+		}):Play()
+	end)
+	uploadButton.Activated:Connect(function()
+		if not uploadPending then
+			onUploadRequested()
+		end
+	end)
+
+	local function updateTopLayout()
+		local override = if RunService:IsStudio() and screenGui then screenGui:GetAttribute("TestViewportSize") else nil
+		if typeof(override) == "Vector2" then
+			HUDController.RecalculateLayoutForViewport(override.X, override.Y)
+			return
+		end
+		local cam = Workspace.CurrentCamera
+		if cam then
+			HUDController.RecalculateLayoutForViewport(cam.ViewportSize.X, cam.ViewportSize.Y)
+		end
+	end
+
+	local function bindCameraViewport()
+		if viewportConn then
+			viewportConn:Disconnect()
+			viewportConn = nil
+		end
+		local cam = Workspace.CurrentCamera
+		if cam then
+			viewportConn = cam:GetPropertyChangedSignal("ViewportSize"):Connect(updateTopLayout)
+		end
+		updateTopLayout()
+	end
+
+	Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(bindCameraViewport)
+	if RunService:IsStudio() then
+		screenGui:GetAttributeChangedSignal("TestViewportSize"):Connect(updateTopLayout)
+	end
+	bindCameraViewport()
+
+	local myScreenGui = screenGui
+	task.spawn(function()
+		while myScreenGui and myScreenGui.Parent do
+			task.wait(1)
+			refreshTrendTimer()
+		end
+	end)
+end
+
+return HUDController

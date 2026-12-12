@@ -1,0 +1,34 @@
+--!strict
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local remotesFolder = if RunService:IsServer()
+	then ReplicatedStorage:FindFirstChild("Remotes") :: Folder
+	else ReplicatedStorage:WaitForChild("Remotes") :: Folder
+
+local function getRemote(name: string): Instance
+	if RunService:IsServer() then
+		local found = remotesFolder:FindFirstChild(name)
+		assert(found, "Missing remote in ReplicatedStorage.Remotes: " .. name)
+		return found
+	end
+	return remotesFolder:WaitForChild(name)
+end
+
+local Remotes = {
+	RequestStarterPlace = getRemote("RequestStarterPlace") :: RemoteFunction,
+	RequestUpload = getRemote("RequestUpload") :: RemoteFunction,
+	RequestBuyItem = getRemote("RequestBuyItem") :: RemoteFunction,
+	RequestPlaceItem = getRemote("RequestPlaceItem") :: RemoteFunction,
+	RequestMoveItem = getRemote("RequestMoveItem") :: RemoteFunction,
+	RequestStoreItem = getRemote("RequestStoreItem") :: RemoteFunction,
+	RequestState = getRemote("RequestState") :: RemoteFunction,
+	RequestTrend = getRemote("RequestTrend") :: RemoteFunction,
+	StateSync = getRemote("StateSync") :: RemoteEvent,
+	FeedbackEvent = getRemote("FeedbackEvent") :: RemoteEvent,
+	TrendUpdated = getRemote("TrendUpdated") :: RemoteEvent,
+	PlotUpdated = getRemote("PlotUpdated") :: RemoteEvent,
+	CompleteShopOnboarding = getRemote("CompleteShopOnboarding") :: RemoteEvent,
+}
+
+return Remotes

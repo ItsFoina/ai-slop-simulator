@@ -10,7 +10,7 @@
 
 1. **Rojo = Source of Truth Kode (`.luau` & `default.project.json`):**
    - Semua script `.luau` (di `src/`) dan `default.project.json` **WAJIB** diedit langsung di file lokal dan disinkronkan ke Studio lewat Rojo (`rojo serve`).
-   - **DILARANG** mengedit script milik Rojo langsung melalui MCP Roblox Studio (`multi_edit` atau mengubah `.Source` via `execute_luau`). *(Pengecualian sementara hanya untuk proses ekspor migrasi awal dari cloud v17 ke `src/` jika disetujui user.)*
+   - **DILARANG** mengedit script milik Rojo langsung melalui MCP Roblox Studio (`multi_edit` atau mengubah `.Source` via `execute_luau`).
 2. **MCP Roblox Studio = Non-Script, Scene 3D & QA:**
    - MCP Roblox Studio hanya dipakai untuk: inspeksi instance & scene 3D (`search_game_tree`, `inspect_instance`), membangun/mengatur objek visual non-script (`Workspace`, `WorldBlockout`, `Plots`, `StreetBillboard`, `ServerStorage.Templates`, `ReplicatedStorage.Remotes`), menjalankan Playtest (`start_stop_play`, `user_mouse_input`, `screen_capture`), dan membaca Console/Output error (`get_console_output`).
 3. **Jaga Script Tetap Modular:**
@@ -43,9 +43,9 @@
 
 ---
 
-## 3. Referensi & Status Transisi Dokumen
+## 3. Referensi Proyek
 
 - Arsitektur teknis & daftar Remote/DataStore: [ARCHITECTURE.md](file:///d:/roblox/ARCHITECTURE.md)
 - Status progres & bug tracking: [PROGRESS.md](file:///d:/roblox/PROGRESS.md)
-- Peta lifecycle & desain UI: [ROADMAP.md](file:///d:/roblox/ROADMAP.md), [DESIGN.md](file:///d:/roblox/design/DESIGN.md), [design.md](file:///d:/roblox/design/features/mvp-core-ui/design.md)
-- **Catatan Transisi:** [GEMINI.md](file:///d:/roblox/GEMINI.md) dan [CLAUDE.md](file:///d:/roblox/CLAUDE.md) saat ini masih berisi aturan lama ("cloud-only tanpa Git kode") dan baru akan diselaraskan setelah langkah migrasi Rojo disetujui user.
+- Peta lifecycle & aturan sinkronisasi: [ROADMAP.md](file:///d:/roblox/ROADMAP.md), [GEMINI.md](file:///d:/roblox/GEMINI.md), [CLAUDE.md](file:///d:/roblox/CLAUDE.md)
+- Desain UI: [DESIGN.md](file:///d:/roblox/design/DESIGN.md), [design.md](file:///d:/roblox/design/features/mvp-core-ui/design.md)

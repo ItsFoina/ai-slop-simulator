@@ -1,0 +1,38 @@
+{
+  "name": "ai-slop-simulator",
+  "tree": {
+    "$className": "DataModel",
+    "$ignoreUnknownInstances": true,
+    "ReplicatedStorage": {
+      "$className": "ReplicatedStorage",
+      "$ignoreUnknownInstances": true,
+      "Shared": {
+        "$path": "src/shared"
+      }
+    },
+    "ServerScriptService": {
+      "$className": "ServerScriptService",
+      "$ignoreUnknownInstances": true,
+      "ServerMain": {
+        "$path": "src/server/ServerMain.server.luau"
+      },
+      "Services": {
+        "$path": "src/server/Services"
+      }
+    },
+    "StarterPlayer": {
+      "$className": "StarterPlayer",
+      "$ignoreUnknownInstances": true,
+      "StarterPlayerScripts": {
+        "$className": "StarterPlayerScripts",
+        "$ignoreUnknownInstances": true,
+        "ClientMain": {
+          "$path": "src/client/ClientMain.client.luau"
+        },
+        "Client": {
+          "$path": "src/client/Client"
+        }
+      }
+    }
+  }
+}

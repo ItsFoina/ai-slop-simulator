@@ -102,7 +102,7 @@ Run roughly in this order; loop back as needed. Don't scale content until the co
 
 ### Where the code lives
 
-The game's Luau code and instances live in the **Roblox cloud experience** and are edited through Studio MCP (`roblox-studio-workflow`) — they are **not stored in Git**. Git / the tracker holds only **planning artifacts**: `ROADMAP.md`, PRDs, slices, and UI design briefs. Never commit game code here, and never treat a Git checkout as the source of truth for the place — the cloud experience is.
+All Luau scripts (`.luau` in `src/`) and `default.project.json` live locally in this Git repository (`https://github.com/ItsFoina/ai-slop-simulator.git`), are edited directly in local files, and sync into Roblox Studio via **Rojo (`v7.7.1`)** (`rojo serve`). Non-script 3D instances and Studio assets (`Workspace`, `WorldBlockout`, `Plots`, `StreetBillboard`, `ServerStorage.Templates`, `ReplicatedStorage.Remotes`) as well as live Playtest QA & console inspection are managed through **Roblox Studio MCP** (`roblox-studio-workflow`). **Never** edit Rojo-managed scripts directly through Studio MCP (`multi_edit` or mutating `.Source` via `execute_luau`). See [AGENTS.md](file:///d:/roblox/AGENTS.md), [ARCHITECTURE.md](file:///d:/roblox/ARCHITECTURE.md), and [PROGRESS.md](file:///d:/roblox/PROGRESS.md).
 
 ### Project config
 

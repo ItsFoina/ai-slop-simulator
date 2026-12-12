@@ -1,21 +1,22 @@
 # ARCHITECTURE.md — AI Slop Simulator
 
-> **Status Sinkronisasi:** Memetakan arsitektur aktif game di Studio cloud (`slop simulator`, `placeId: 79726775281619`, **v17**) sekaligus **struktur target Rojo (`src/` + `default.project.json`)** yang akan diekspor pada tahap migrasi Rojo.
+> **Status Sinkronisasi:** Seluruh **15 script `.luau`** telah dimigrasikan dari cloud Studio (**v17**) ke folder lokal `src/` dan dipetakan lewat [default.project.json](file:///d:/roblox/default.project.json) (`$ignoreUnknownInstances: true`). File lokal di `src/` merupakan **Source of Truth** kode yang disinkronkan ke Studio lewat `rojo serve`.
 
 ---
 
-## 1. Struktur Folder Rojo Target (`default.project.json`)
+## 1. Struktur Folder Rojo (`default.project.json`)
 
 ```text
 d:\roblox\
-├── default.project.json        # Mapping src/ -> DataModel Roblox (target migrasi)
+├── default.project.json        # Mapping src/ -> DataModel Roblox ($ignoreUnknownInstances: true)
+├── aftman.toml                 # Pinning Rojo v7.7.1
 ├── AGENTS.md                   # Aturan kerja Rojo + MCP + GitHub & standar Luau
 ├── ARCHITECTURE.md             # Dokumen arsitektur ini
 ├── PROGRESS.md                 # Checklist progres, known bugs, next steps
 ├── ROADMAP.md                  # Indeks Vertical Slices MVP
 ├── design/                     # DESIGN.md & UI brief mvp-core-ui
 ├── roadmap/                    # PRD.md & spesifikasi slice 01..07
-└── src/                        # Kode .luau lokal (Source of Truth setelah migrasi)
+└── src/                        # Kode .luau lokal (Source of Truth — 15 file)
     ├── shared/                 -> ReplicatedStorage.Shared
     │   ├── ItemCatalog.luau    # Katalog 9 item (PCs, Parts, Workers), harga, stats, FormatNumber
     │   ├── GridConfig.luau     # Grid 3x3 (Slot_1..9), adjacencies, ComputeProduction & preview sinergi

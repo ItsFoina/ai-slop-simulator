@@ -23,23 +23,21 @@
 - [x] **Bugfix Tembok/Slot & Raycast Build Mode (versi 17):**
   - Perbaikan `PlotService` (`ownerUserId ~= 0` untuk *Local Server* `-1/-2`), `BuildCameraController` (`ScreenPointToRay`/`WorldToScreenPoint`), guard RTBF `DataService` (`userId > 0`), dan `ModelStreamingMode` (`Persistent`/`Atomic`).
 - [x] **Update Toolchain Rojo (`v7.7.1`):** Rojo CLI (`aftman add --global rojo-rbx/rojo@7.7.1`) dan plugin Studio (`RojoManagedPlugin.rbxm`) sudah diperbarui; file memori `AGENTS.md`, `ARCHITECTURE.md`, dan `PROGRESS.md` dibuat.
-- [x] **Inisialisasi Git & Koneksi GitHub (`main`):** Menambahkan `.gitignore` dan menghubungkan workspace lokal ke `https://github.com/ItsFoina/ai-slop-simulator.git`.
+- [x] **Inisialisasi Git & Koneksi GitHub (`main`):** Menambahkan `.gitignore` dan menghubungkan workspace lokal ke `https://github.com/ItsFoina/ai-slop-simulator.git` (`5955cb2`).
+- [x] **Migrasi Penuh ke Rojo (`v7.7.1`):** Mengekspor seluruh **15 script `.luau`** dari Studio **v17** ke `src/{shared,server,client}`, membuat [default.project.json](file:///d:/roblox/default.project.json) (`$ignoreUnknownInstances: true`) & [aftman.toml](file:///d:/roblox/aftman.toml), lolos cek `rojo sourcemap` & `rojo build`, serta menyelaraskan [GEMINI.md](file:///d:/roblox/GEMINI.md) & [CLAUDE.md](file:///d:/roblox/CLAUDE.md).
 
 ---
 
 ## Sedang Dikerjakan
 
-- **Transisi Workflow Rojo + GitHub:** Memori proyek dan repository GitHub sudah siap; menunggu izin user untuk mengekspor script Studio ke folder lokal `src/` dan membuat `default.project.json`.
-- **Slice 07 — HITL Verification (`[~]` di `ROADMAP.md`):** Menunggu pengecekan manual user di Roblox Studio (Play Solo, 2-Player Local Server, dan Mobile Device Emulator) pasca-bugfix **v17**.
+- **Slice 07 — HITL Verification (`[~]` di `ROADMAP.md`):** Menunggu pengecekan manual user di Roblox Studio (Play Solo, 2-Player Local Server, dan Mobile Device Emulator) pasca-bugfix **v17**, sekaligus uji **Rojo Live Sync** (`rojo serve` → Connect).
 
 ---
 
 ## Berikutnya
 
-1. **Migrasi Rojo (dengan izin user):**
-   - Ekspor seluruh 11 script `.luau` dari Studio (`v17`) ke `src/{shared,server,client}` + buat `default.project.json`, tes `rojo serve`, selaraskan aturan [GEMINI.md](file:///d:/roblox/GEMINI.md), lalu commit & push ke GitHub.
-2. **Finalisasi Slice 07 (`[x]`):** Tandai MVP v0.1 selesai di [ROADMAP.md](file:///d:/roblox/ROADMAP.md) setelah uji manual HITL dinyatakan oke.
-3. **Pengembangan Fitur & Polish Lanjutan (sesuai urutan prioritas Anda):**
+1. **Finalisasi Slice 07 (`[x]`):** Tandai MVP v0.1 selesai di [ROADMAP.md](file:///d:/roblox/ROADMAP.md) setelah uji manual HITL dinyatakan oke.
+2. **Pengembangan Fitur & Polish Lanjutan (sesuai urutan prioritas Anda):**
    - Toko fisik interaktif di dalam `TOWN SHOP HUB` (Central Hub Lobby).
    - `roblox-economy-balancing`: penyempurnaan angka ekonomi & sistem gameplay.
    - `roblox-ui-implementation` & `roblox-animation-audio-feedback`: pemolesan gaya UI, SFX, dan VFX.
@@ -50,5 +48,4 @@
 ## Known Bugs & Catatan Terbuka
 
 - **Uji Manual Multi-Player & Mobile Pasca-Fix v17 Belum Dikonfirmasi User:** Perbaikan raycast Build Mode dan `UserId` negatif `-1/-2` sudah lolos simulasi QA otomatis di Studio, tetapi belum diuji langsung lewat jendela *2-Player Local Server* & *Device Emulator* oleh user.
-- **Plugin Rojo Baru Perlu Restart Studio:** Roblox Studio perlu di-restart sekali agar plugin `RojoManagedPlugin.rbxm` versi **7.7.1** termuat di toolbar Plugins.
-- **Aturan Lama di `GEMINI.md`:** [GEMINI.md](file:///d:/roblox/GEMINI.md) masih mencantumkan aturan lama "cloud-only tanpa file `.luau` lokal" dan baru boleh diubah setelah disetujui untuk migrasi Rojo.
+- **Plugin Rojo Baru Perlu Restart Studio:** Jika Studio sudah terbuka sebelum update ke Rojo **v7.7.1**, restart Roblox Studio sekali agar plugin `RojoManagedPlugin.rbxm` terbaru termuat sebelum menjalankan **Rojo > Connect**.

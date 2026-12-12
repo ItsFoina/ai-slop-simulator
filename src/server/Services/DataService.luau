@@ -1,0 +1,394 @@
+--!strict
+local DataStoreService = game:GetService("DataStoreService")
+local HttpService = game:GetService("HttpService")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
+local GridConfig = require(Shared:WaitForChild("GridConfig"))
+
+export type PersistedProfile = {
+	SchemaVersion: number,
+	Cash: number,
+	Slop: number,
+	Inventory: { [string]: number },
+	GridSlots: { [number]: string },
+	OnboardingStep: number,
+	OnboardingCompleted: boolean,
+}
+
+local DATASTORE_NAME = "PlayerProfile_v1"
+local SCHEMA_VERSION = 1
+local SESSION_LOCK_TTL = 120
+local AUTOSAVE_INTERVAL = 60
+local MAX_RETRIES = 3
+local RETRY_BACKOFF = { 0.5, 1.0, 2.0 }
+
+local SERVER_SESSION_ID = if game.JobId ~= "" then game.JobId else HttpService:GenerateGUID(false)
+
+local DataService = {}
+
+local playerStore: DataStore? = nil
+local cloudAvailable: boolean? = nil
+local canSaveByUserId: { [number]: boolean } = {}
+local dirtyUsers: { [number]: boolean } = {}
+local activeProfileGetter: ((number) -> any)? = nil
+local autosaveStarted = false
+local shutdownBound = false
+
+local function getKey(userId: number): string
+	return "User_" .. tostring(userId)
+end
+
+local function isFiniteNumber(val: any): boolean
+	return typeof(val) == "number" and val == val and val < math.huge and val > -math.huge
+end
+
+local function createDefaultProfile(): PersistedProfile
+	return {
+		SchemaVersion = SCHEMA_VERSION,
+		Cash = ItemCatalog.StarterCash,
+		Slop = 0,
+		Inventory = {},
+		GridSlots = {},
+		OnboardingStep = 1,
+		OnboardingCompleted = false,
+	}
+end
+
+local function isApiDisabledError(errMsg: string): boolean
+	local lower = string.lower(errMsg)
+	return string.find(lower, "502", 1, true) ~= nil
+		or string.find(lower, "403", 1, true) ~= nil
+		or string.find(lower, "api services", 1, true) ~= nil
+		or string.find(lower, "api access", 1, true) ~= nil
+		or string.find(lower, "studio access", 1, true) ~= nil
+		or string.find(lower, "studioaccesstoapisnotallowed", 1, true) ~= nil
+		or string.find(lower, "forbidden", 1, true) ~= nil
+end
+
+local function serializeForStore(runtimeData: any): { [string]: any }
+	local cleanGrid: { [string]: string } = {}
+	if typeof(runtimeData.GridSlots) == "table" then
+		for k, itemId in runtimeData.GridSlots do
+			local slotIdx = if typeof(k) == "number" then k else tonumber(k)
+			if slotIdx and GridConfig.IsValidSlot(slotIdx) and typeof(itemId) == "string" and ItemCatalog.GetItem(itemId) then
+				cleanGrid[tostring(slotIdx)] = itemId
+			end
+		end
+	end
+
+	local cleanInventory: { [string]: number } = {}
+	if typeof(runtimeData.Inventory) == "table" then
+		for itemId, count in runtimeData.Inventory do
+			if typeof(itemId) == "string" and ItemCatalog.GetItem(itemId) and isFiniteNumber(count) and count > 0 then
+				cleanInventory[itemId] = math.floor(count)
+			end
+		end
+	end
+
+	local step = if isFiniteNumber(runtimeData.OnboardingStep)
+		then math.clamp(math.floor(runtimeData.OnboardingStep), 1, 4)
+		else 1
+	local cash = if isFiniteNumber(runtimeData.Cash) then math.max(0, math.floor(runtimeData.Cash)) else 0
+	local slop = if isFiniteNumber(runtimeData.Slop) then math.max(0, runtimeData.Slop) else 0
+
+	return {
+		SchemaVersion = SCHEMA_VERSION,
+		Cash = cash,
+		Slop = slop,
+		Inventory = cleanInventory,
+		GridSlots = cleanGrid,
+		OnboardingStep = step,
+		OnboardingCompleted = step >= 4,
+	}
+end
+
+function DataService.SanitizeAndMigrate(raw: any): PersistedProfile
+	local clean = createDefaultProfile()
+	if typeof(raw) ~= "table" then
+		return clean
+	end
+
+	if isFiniteNumber(raw.Cash) then
+		clean.Cash = math.max(0, math.floor(raw.Cash))
+	end
+	if isFiniteNumber(raw.Slop) then
+		clean.Slop = math.max(0, raw.Slop)
+	end
+
+	if typeof(raw.Inventory) == "table" then
+		for itemId, count in raw.Inventory do
+			if typeof(itemId) == "string" and ItemCatalog.GetItem(itemId) and isFiniteNumber(count) and count > 0 then
+				clean.Inventory[itemId] = math.floor(count)
+			end
+		end
+	end
+
+	if typeof(raw.GridSlots) == "table" then
+		for k, itemId in raw.GridSlots do
+			local slotIdx = if typeof(k) == "number" then k else tonumber(k)
+			if slotIdx and GridConfig.IsValidSlot(slotIdx) and typeof(itemId) == "string" and ItemCatalog.GetItem(itemId) then
+				clean.GridSlots[slotIdx] = itemId
+			end
+		end
+	end
+
+	local step = if isFiniteNumber(raw.OnboardingStep)
+		then math.clamp(math.floor(raw.OnboardingStep), 1, 4)
+		else 1
+	if raw.OnboardingCompleted == true then
+		step = math.max(step, 4)
+	end
+	if clean.GridSlots[1] ~= nil then
+		step = math.max(step, 2)
+	end
+
+	clean.OnboardingStep = step
+	clean.OnboardingCompleted = step >= 4
+	clean.SchemaVersion = SCHEMA_VERSION
+
+	return clean
+end
+
+function DataService.Init()
+	if playerStore then
+		return
+	end
+	local ok, storeOrErr = pcall(function()
+		return DataStoreService:GetDataStore(DATASTORE_NAME)
+	end)
+	if ok then
+		playerStore = storeOrErr :: DataStore
+	else
+		cloudAvailable = false
+		warn("[DataService] Could not get DataStore:", storeOrErr)
+	end
+end
+
+function DataService.RegisterActiveGetter(getter: (number) -> any)
+	activeProfileGetter = getter
+end
+
+function DataService.MarkDirty(userId: number)
+	if canSaveByUserId[userId] then
+		dirtyUsers[userId] = true
+	end
+end
+
+function DataService.LoadProfile(player: Player): (PersistedProfile, boolean, string?)
+	local userId = player.UserId
+	canSaveByUserId[userId] = false
+	dirtyUsers[userId] = nil
+
+	if not playerStore then
+		DataService.Init()
+	end
+	if not playerStore then
+		return createDefaultProfile(), false, "Saves unavailable this session"
+	end
+
+	local store = playerStore :: DataStore
+	local key = getKey(userId)
+
+	for attempt = 1, MAX_RETRIES do
+		local lockConflict = false
+		local loadedClean: PersistedProfile? = nil
+
+		local ok, err = pcall(function()
+			store:UpdateAsync(key, function(existing: any)
+				local now = os.time()
+				if typeof(existing) == "table" and typeof(existing.SessionLock) == "table" then
+					local lock = existing.SessionLock
+					if lock.JobId ~= nil and lock.JobId ~= SERVER_SESSION_ID and typeof(lock.Timestamp) == "number" and (now - lock.Timestamp) < SESSION_LOCK_TTL then
+						lockConflict = true
+						return nil
+					end
+				end
+
+				local sanitized = DataService.SanitizeAndMigrate(existing)
+				local payload = serializeForStore(sanitized)
+				payload.SessionLock = {
+					JobId = SERVER_SESSION_ID,
+					Timestamp = now,
+				}
+				loadedClean = sanitized
+				local rtbfIds = if userId > 0 then { userId } else {}
+				return payload, rtbfIds
+			end)
+		end)
+
+		if ok and not lockConflict and loadedClean then
+			cloudAvailable = true
+			canSaveByUserId[userId] = true
+			return loadedClean :: PersistedProfile, true, nil
+		end
+
+		if not ok then
+			local errStr = tostring(err)
+			if isApiDisabledError(errStr) then
+				cloudAvailable = false
+				warn("[DataService] Studio API Services disabled or DataStore forbidden; using non-saving fallback:", errStr)
+				return createDefaultProfile(), false, "Saves disabled (enable Studio API Services)"
+			end
+			warn(string.format("[DataService] Load attempt %d failed for %s: %s", attempt, player.Name, errStr))
+		elseif lockConflict then
+			warn(string.format("[DataService] Session lock active for %s (attempt %d/%d)", player.Name, attempt, MAX_RETRIES))
+		end
+
+		if attempt < MAX_RETRIES then
+			task.wait(RETRY_BACKOFF[attempt])
+		end
+	end
+
+	cloudAvailable = false
+	warn("[DataService] Exhausted load retries for", player.Name, "— falling back to read-only defaults to protect cloud data")
+	return createDefaultProfile(), false, "Could not load save — progress won't save this session"
+end
+
+function DataService.SaveProfile(userId: number, runtimeData: any, releaseLock: boolean): boolean
+	if canSaveByUserId[userId] ~= true or not playerStore then
+		return false
+	end
+
+	local store = playerStore :: DataStore
+	local key = getKey(userId)
+	local payloadSnapshot = serializeForStore(runtimeData)
+
+	for attempt = 1, MAX_RETRIES do
+		local lockLost = false
+		local ok, err = pcall(function()
+			store:UpdateAsync(key, function(existing: any)
+				if typeof(existing) == "table" and typeof(existing.SessionLock) == "table" then
+					local lock = existing.SessionLock
+					if lock.JobId ~= nil and lock.JobId ~= SERVER_SESSION_ID then
+						lockLost = true
+						return nil
+					end
+				end
+
+				local out = table.clone(payloadSnapshot)
+				out.SessionLock = if releaseLock
+					then nil
+					else {
+						JobId = SERVER_SESSION_ID,
+						Timestamp = os.time(),
+					}
+				local rtbfIds = if userId > 0 then { userId } else {}
+				return out, rtbfIds
+			end)
+		end)
+
+		if lockLost then
+			warn("[DataService] Session lock lost for userId", userId, "— aborting save to prevent overwrite")
+			canSaveByUserId[userId] = false
+			dirtyUsers[userId] = nil
+			return false
+		end
+
+		if ok then
+			dirtyUsers[userId] = nil
+			if releaseLock then
+				canSaveByUserId[userId] = nil
+			end
+			return true
+		end
+
+		warn(string.format("[DataService] Save attempt %d failed for userId %d: %s", attempt, userId, tostring(err)))
+		if attempt < MAX_RETRIES then
+			task.wait(RETRY_BACKOFF[attempt])
+		end
+	end
+
+	return false
+end
+
+function DataService.StartAutosave()
+	if autosaveStarted then
+		return
+	end
+	autosaveStarted = true
+
+	task.spawn(function()
+		while true do
+			task.wait(AUTOSAVE_INTERVAL)
+			if not activeProfileGetter then
+				continue
+			end
+			local toSave: { number } = {}
+			for userId in dirtyUsers do
+				if canSaveByUserId[userId] then
+					table.insert(toSave, userId)
+				end
+			end
+			for _, userId in toSave do
+				local runtimeData = activeProfileGetter(userId)
+				if runtimeData then
+					DataService.SaveProfile(userId, runtimeData, false)
+					task.wait(0.2)
+				end
+			end
+		end
+	end)
+end
+
+function DataService.BindShutdown()
+	if shutdownBound then
+		return
+	end
+	shutdownBound = true
+
+	game:BindToClose(function()
+		if not activeProfileGetter then
+			return
+		end
+		local userIds: { number } = {}
+		for userId, allowed in canSaveByUserId do
+			if allowed then
+				table.insert(userIds, userId)
+			end
+		end
+		if #userIds == 0 then
+			return
+		end
+
+		local remaining = #userIds
+		for _, userId in userIds do
+			task.spawn(function()
+				local runtimeData = activeProfileGetter(userId)
+				if runtimeData then
+					DataService.SaveProfile(userId, runtimeData, true)
+				end
+				remaining -= 1
+			end)
+		end
+
+		local timeout = if RunService:IsStudio() then 4 else 20
+		local deadline = os.clock() + timeout
+		while remaining > 0 and os.clock() < deadline do
+			task.wait(0.05)
+		end
+	end)
+end
+
+function DataService.GetDiagnostics(): { [string]: any }
+	local loadedCount = 0
+	for _, allowed in canSaveByUserId do
+		if allowed then
+			loadedCount += 1
+		end
+	end
+	local dirtyCount = 0
+	for _ in dirtyUsers do
+		dirtyCount += 1
+	end
+	return {
+		CloudAvailable = cloudAvailable,
+		LoadedCount = loadedCount,
+		DirtyCount = dirtyCount,
+		SessionId = SERVER_SESSION_ID,
+	}
+end
+
+return DataService
