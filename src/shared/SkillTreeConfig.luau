@@ -1,7 +1,7 @@
 --!strict
 local SkillTreeConfig = {}
 
-export type SkillBranch = "Core" | "Economy" | "Expansion" | "Mobility" | "Future"
+export type SkillBranch = "Core" | "Economy" | "Production" | "Expansion" | "Mobility" | "Operations" | "Future"
 
 export type SkillNodeDef = {
 	Id: string,
@@ -38,6 +38,7 @@ SkillTreeConfig.WorkerCaps = {
 } :: { [number]: number }
 
 SkillTreeConfig.Nodes = {
+	-- Row 1: Root
 	core_startup = {
 		Id = "core_startup",
 		Name = "AI Startup Core",
@@ -49,13 +50,15 @@ SkillTreeConfig.Nodes = {
 		Costs = { 0 },
 		Requires = {},
 		PosX = 0.50,
-		PosY = 0.14,
+		PosY = 0.08,
 		IsRoot = true,
 		Description = "Foundation of your AI company. Unlocks all skill branches.",
 		FormatEffect = function(_level: number): string
 			return "Core Active"
 		end,
 	},
+
+	-- Row 2: Tier 1 Core Branches
 	money_mult = {
 		Id = "money_mult",
 		Name = "Money Multiplier",
@@ -66,28 +69,11 @@ SkillTreeConfig.Nodes = {
 		MaxLevel = 5,
 		Costs = { 800, 3000, 12000, 45000, 160000 },
 		Requires = { core_startup = 1 },
-		PosX = 0.22,
-		PosY = 0.44,
+		PosX = 0.18,
+		PosY = 0.24,
 		Description = "Permanently increases Cash earned from every Slop upload (+12% per level).",
 		FormatEffect = function(lvl: number): string
 			return string.format("+%d%% Cash/Slop", lvl * 12)
-		end,
-	},
-	money_surge = {
-		Id = "money_surge",
-		Name = "Viral Monetization",
-		ShortName = "Viral Profit",
-		Branch = "Economy",
-		IconText = "$$",
-		AccentHex = "#FF9F1C",
-		MaxLevel = 3,
-		Costs = { 120000, 450000, 1500000 },
-		Requires = { money_mult = 3 },
-		PosX = 0.20,
-		PosY = 0.78,
-		Description = "Supercharges viral monetization for massive permanent Cash payouts (+20% per level).",
-		FormatEffect = function(lvl: number): string
-			return string.format("+%d%% Extra Cash", lvl * 20)
 		end,
 	},
 	player_speed = {
@@ -101,7 +87,7 @@ SkillTreeConfig.Nodes = {
 		Costs = { 600, 2200, 8000, 28000, 95000 },
 		Requires = { core_startup = 1 },
 		PosX = 0.50,
-		PosY = 0.46,
+		PosY = 0.24,
 		Description = "Boosts your walking speed permanently (+12% WalkSpeed per level).",
 		FormatEffect = function(lvl: number): string
 			return string.format("+%d%% WalkSpeed (%.1f)", lvl * 12, SkillTreeConfig.BaseWalkSpeed * (1 + lvl * 0.12))
@@ -117,11 +103,47 @@ SkillTreeConfig.Nodes = {
 		MaxLevel = 4,
 		Costs = { 1500, 7500, 35000, 150000 },
 		Requires = { core_startup = 1 },
-		PosX = 0.78,
-		PosY = 0.42,
+		PosX = 0.82,
+		PosY = 0.24,
 		Description = "Unlocks additional PC desk rows in your office (+2 PC slots per level, up to 10).",
 		FormatEffect = function(lvl: number): string
 			return string.format("%d / 10 PC Slots", math.min(10, 2 + lvl * 2))
+		end,
+	},
+
+	-- Row 3: Tier 2 Output & Workforce
+	slop_boost = {
+		Id = "slop_boost",
+		Name = "Slop Efficiency",
+		ShortName = "Slop Boost",
+		Branch = "Production",
+		IconText = "SLP",
+		AccentHex = "#38E8FF",
+		MaxLevel = 5,
+		Costs = { 1200, 5000, 20000, 80000, 300000 },
+		Requires = { money_mult = 1 },
+		PosX = 0.18,
+		PosY = 0.41,
+		Description = "Optimizes every automated PC pipeline to generate +10% global Slop/s per level.",
+		FormatEffect = function(lvl: number): string
+			return string.format("+%d%% Global Slop/s", lvl * 10)
+		end,
+	},
+	click_mastery = {
+		Id = "click_mastery",
+		Name = "Click Overdrive",
+		ShortName = "Click Boost",
+		Branch = "Production",
+		IconText = "CLK",
+		AccentHex = "#FF4FD8",
+		MaxLevel = 5,
+		Costs = { 1000, 4500, 18000, 75000, 280000 },
+		Requires = { player_speed = 1 },
+		PosX = 0.50,
+		PosY = 0.41,
+		Description = "Supercharges manual typing when using PCs (+20% Click Slop per level).",
+		FormatEffect = function(lvl: number): string
+			return string.format("+%d%% Click Slop", lvl * 20)
 		end,
 	},
 	worker_slots = {
@@ -134,14 +156,122 @@ SkillTreeConfig.Nodes = {
 		MaxLevel = 4,
 		Costs = { 2000, 10000, 48000, 200000 },
 		Requires = { pc_slots = 1 },
-		PosX = 0.80,
-		PosY = 0.76,
+		PosX = 0.82,
+		PosY = 0.41,
 		Description = "Expands your maximum company team roster (2 -> 4 -> 7 -> 11 -> 15 workers).",
 		FormatEffect = function(lvl: number): string
 			local cap = SkillTreeConfig.WorkerCaps[math.clamp(lvl, 0, 4)] or 15
 			return string.format("%d Max Workers", cap)
 		end,
 	},
+
+	-- Row 4: Tier 3 Monetization, Storage & Training
+	money_surge = {
+		Id = "money_surge",
+		Name = "Viral Monetization",
+		ShortName = "Viral Profit",
+		Branch = "Economy",
+		IconText = "$$",
+		AccentHex = "#FF9F1C",
+		MaxLevel = 5,
+		Costs = { 120000, 450000, 1500000, 5000000, 18000000 },
+		Requires = { slop_boost = 2 },
+		PosX = 0.18,
+		PosY = 0.58,
+		Description = "Supercharges viral monetization for massive permanent Cash payouts (+20% per level).",
+		FormatEffect = function(lvl: number): string
+			return string.format("+%d%% Extra Cash", lvl * 20)
+		end,
+	},
+	storage_matrix = {
+		Id = "storage_matrix",
+		Name = "Cloud Compression",
+		ShortName = "Slop Storage",
+		Branch = "Production",
+		IconText = "CAP",
+		AccentHex = "#22D3EE",
+		MaxLevel = 5,
+		Costs = { 5000, 25000, 120000, 550000, 2500000 },
+		Requires = { click_mastery = 1 },
+		PosX = 0.50,
+		PosY = 0.58,
+		Description = "Compresses Slop cache buffers across all servers (+15% Max Slop capacity per level).",
+		FormatEffect = function(lvl: number): string
+			return string.format("+%d%% Max Slop", lvl * 15)
+		end,
+	},
+	worker_training = {
+		Id = "worker_training",
+		Name = "Staff Academy",
+		ShortName = "Staff Boost",
+		Branch = "Expansion",
+		IconText = "TRN",
+		AccentHex = "#C084FC",
+		MaxLevel = 5,
+		Costs = { 15000, 65000, 280000, 1200000, 5000000 },
+		Requires = { worker_slots = 2 },
+		PosX = 0.82,
+		PosY = 0.58,
+		Description = "Trains all PC Workers to prompt faster (+10% Worker Slop output per level).",
+		FormatEffect = function(lvl: number): string
+			return string.format("+%d%% Staff Output", lvl * 10)
+		end,
+	},
+
+	-- Row 5: Tier 4 Endgame & Operations Reliability
+	money_apex = {
+		Id = "money_apex",
+		Name = "Slop Monopoly",
+		ShortName = "Slop Monopoly",
+		Branch = "Economy",
+		IconText = "$$$",
+		AccentHex = "#FACC15",
+		MaxLevel = 5,
+		Costs = { 25000000, 100000000, 400000000, 1600000000, 6500000000 },
+		Requires = { money_surge = 3 },
+		PosX = 0.18,
+		PosY = 0.75,
+		Description = "Dominates platform feeds at galactic scale (+30% Apex Cash payout per level).",
+		FormatEffect = function(lvl: number): string
+			return string.format("+%d%% Apex Cash", lvl * 30)
+		end,
+	},
+	thermal_shield = {
+		Id = "thermal_shield",
+		Name = "Thermal Cooling",
+		ShortName = "Break Shield",
+		Branch = "Operations",
+		IconText = "CLD",
+		AccentHex = "#60A5FA",
+		MaxLevel = 5,
+		Costs = { 12000, 55000, 240000, 1000000, 4000000 },
+		Requires = { storage_matrix = 1 },
+		PosX = 0.50,
+		PosY = 0.75,
+		Description = "Liquid-cooling protection that reduces PC VGA & Server breakdown risk (-10% per level).",
+		FormatEffect = function(lvl: number): string
+			return string.format("-%d%% Break Risk", lvl * 10)
+		end,
+	},
+	quick_repair = {
+		Id = "quick_repair",
+		Name = "Rapid Diagnostics",
+		ShortName = "Fast Repair",
+		Branch = "Operations",
+		IconText = "FIX",
+		AccentHex = "#34D399",
+		MaxLevel = 4,
+		Costs = { 10000, 45000, 220000, 1500000 },
+		Requires = { worker_training = 1 },
+		PosX = 0.82,
+		PosY = 0.75,
+		Description = "Speeds up both manual hold repairs and roaming technician fixes (-12% repair time per level).",
+		FormatEffect = function(lvl: number): string
+			return string.format("-%d%% Repair Time", lvl * 12)
+		end,
+	},
+
+	-- Row 6: Future
 	future_branch = {
 		Id = "future_branch",
 		Name = "Mystery Tech",
@@ -151,9 +281,9 @@ SkillTreeConfig.Nodes = {
 		AccentHex = "#FF4FD8",
 		MaxLevel = 1,
 		Costs = { 0 },
-		Requires = { player_speed = 2 },
+		Requires = { thermal_shield = 2 },
 		PosX = 0.50,
-		PosY = 0.80,
+		PosY = 0.91,
 		IsComingSoon = true,
 		ComingSoonTag = "COMING SOON",
 		Description = "Reserved branch for upcoming major company systems & automation tech.",
@@ -166,10 +296,17 @@ SkillTreeConfig.Nodes = {
 SkillTreeConfig.NodeOrder = {
 	"core_startup",
 	"money_mult",
-	"money_surge",
 	"player_speed",
 	"pc_slots",
+	"slop_boost",
+	"click_mastery",
 	"worker_slots",
+	"money_surge",
+	"storage_matrix",
+	"worker_training",
+	"money_apex",
+	"thermal_shield",
+	"quick_repair",
 	"future_branch",
 }
 
@@ -285,7 +422,32 @@ end
 function SkillTreeConfig.GetMoneyMultiplier(levels: { [string]: number }?): number
 	local multLvl = SkillTreeConfig.GetLevel(levels, "money_mult")
 	local surgeLvl = SkillTreeConfig.GetLevel(levels, "money_surge")
-	return 1.0 + multLvl * 0.12 + surgeLvl * 0.20
+	local apexLvl = SkillTreeConfig.GetLevel(levels, "money_apex")
+	return 1.0 + multLvl * 0.12 + surgeLvl * 0.20 + apexLvl * 0.30
+end
+
+function SkillTreeConfig.GetSlopMultiplier(levels: { [string]: number }?): number
+	return 1.0 + SkillTreeConfig.GetLevel(levels, "slop_boost") * 0.10
+end
+
+function SkillTreeConfig.GetClickMultiplier(levels: { [string]: number }?): number
+	return 1.0 + SkillTreeConfig.GetLevel(levels, "click_mastery") * 0.20
+end
+
+function SkillTreeConfig.GetStorageMultiplier(levels: { [string]: number }?): number
+	return 1.0 + SkillTreeConfig.GetLevel(levels, "storage_matrix") * 0.15
+end
+
+function SkillTreeConfig.GetWorkerMultiplier(levels: { [string]: number }?): number
+	return 1.0 + SkillTreeConfig.GetLevel(levels, "worker_training") * 0.10
+end
+
+function SkillTreeConfig.GetBreakChanceMultiplier(levels: { [string]: number }?): number
+	return math.max(0.25, 1.0 - SkillTreeConfig.GetLevel(levels, "thermal_shield") * 0.10)
+end
+
+function SkillTreeConfig.GetRepairDurationMultiplier(levels: { [string]: number }?): number
+	return math.max(0.35, 1.0 - SkillTreeConfig.GetLevel(levels, "quick_repair") * 0.12)
 end
 
 function SkillTreeConfig.GetSpeedMultiplier(levels: { [string]: number }?): number

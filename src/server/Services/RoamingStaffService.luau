@@ -8,8 +8,15 @@ local GridConfig = require(Shared:WaitForChild("GridConfig"))
 local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
 local PCPartCatalog = require(Shared:WaitForChild("PCPartCatalog"))
 local WorkerConfig = require(Shared:WaitForChild("WorkerConfig"))
+local SkillTreeConfig = require(Shared:WaitForChild("SkillTreeConfig"))
 
 local RoamingStaffService = {}
+
+local function getScaledRepairDuration(roleId: string, level: number, skillLevels: { [string]: number }?): number
+	local baseDur = WorkerConfig.GetRepairDuration(roleId, level)
+	local mult = SkillTreeConfig.GetRepairDurationMultiplier(skillLevels)
+	return math.max(0.5, math.floor(baseDur * mult * 100 + 0.5) / 100)
+end
 
 export type Deps = {
 	GetProfile: (number) -> any,
@@ -530,7 +537,7 @@ function RoamingStaffService.SyncPlotStaff(userId: number, _player: Player?, plo
 					WaypointIdx = 1,
 					TargetSlot = nil,
 					RepairElapsed = 0,
-					RepairDuration = WorkerConfig.GetRepairDuration(worker.RoleId, worker.Level),
+					RepairDuration = getScaledRepairDuration(worker.RoleId, worker.Level, profile.SkillLevels),
 					WalkPhase = 0,
 				}
 				updateStatusLabel(agent, WorkerConfig.IsServerEngineer(worker.RoleId))
@@ -619,7 +626,7 @@ local function stepAgent(agent: RoamingAgent, profile: any, plot: Model, floorCF
 			end
 			agent.State = "Repairing"
 			agent.RepairElapsed = 0
-			agent.RepairDuration = WorkerConfig.GetRepairDuration(worker.RoleId, worker.Level)
+			agent.RepairDuration = getScaledRepairDuration(worker.RoleId, worker.Level, profile.SkillLevels)
 		end
 	elseif agent.State == "Repairing" then
 		agent.RepairElapsed += dt

@@ -478,7 +478,8 @@ function GridService.ComputeProduction(
 	customPCs: { [string]: PCPartCatalog.CustomPCRecord }?,
 	overclockMode: OverclockConfig.OverclockMode?,
 	brokenSlots: { [any]: boolean }?,
-	llmLevel: number?
+	llmLevel: number?,
+	skillLevels: { [string]: number }?
 ): (number, number)
 	local totalSlopPerSec, maxSlop = GridConfig.ComputeProduction(
 		gridSlots,
@@ -487,7 +488,8 @@ function GridService.ComputeProduction(
 		customPCs,
 		overclockMode,
 		brokenSlots,
-		llmLevel
+		llmLevel,
+		skillLevels
 	)
 	return totalSlopPerSec, maxSlop
 end

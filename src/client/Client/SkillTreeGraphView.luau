@@ -23,10 +23,14 @@ type NodeRef = {
 }
 
 local canvasRef: Frame? = nil
+local scrollRef: ScrollingFrame? = nil
+local contentRef: Frame? = nil
 local edgeRefs: { EdgeRef } = {}
 local nodeRefs: { [string]: NodeRef } = {}
 local lastState: { [string]: any }? = nil
 local lastSelectedId: string = "money_mult"
+
+local GRAPH_CONTENT_HEIGHT = 620
 
 local function addCorner(parent: Instance, radius: number)
 	local c = Instance.new("UICorner")
@@ -51,16 +55,16 @@ local function addTextConstraint(label: GuiObject, minSize: number, maxSize: num
 end
 
 local function layoutCanvasElements()
-	local canvas = canvasRef
-	if not canvas then
+	local content = contentRef
+	if not content then
 		return
 	end
-	local size = canvas.AbsoluteSize
+	local size = content.AbsoluteSize
 	if size.X <= 10 or size.Y <= 10 then
 		return
 	end
 
-	local nodeScale = math.clamp(math.min(size.X / 380, size.Y / 350), 0.72, 1.0)
+	local nodeScale = math.clamp(size.X / 350, 0.72, 1.0)
 	for _, ref in nodeRefs do
 		ref.Scale.Scale = nodeScale
 	end
@@ -82,6 +86,12 @@ local function layoutCanvasElements()
 	end
 end
 
+function SkillTreeGraphView.ResetScroll()
+	if scrollRef then
+		scrollRef.CanvasPosition = Vector2.zero
+	end
+end
+
 function SkillTreeGraphView.Create(canvas: Frame, onSelectNode: (nodeId: string) -> ())
 	canvasRef = canvas
 	table.clear(edgeRefs)
@@ -93,6 +103,24 @@ function SkillTreeGraphView.Create(canvas: Frame, onSelectNode: (nodeId: string)
 		end
 	end
 
+	local scroll = Instance.new("ScrollingFrame")
+	scroll.Name = "GraphScroll"
+	scroll.Size = UDim2.fromScale(1, 1)
+	scroll.BackgroundTransparency = 1
+	scroll.BorderSizePixel = 0
+	scroll.ScrollBarThickness = 5
+	scroll.ScrollBarImageColor3 = Color3.fromHex("#39FF88")
+	scroll.CanvasSize = UDim2.new(0, 0, 0, GRAPH_CONTENT_HEIGHT)
+	scroll.Parent = canvas
+	scrollRef = scroll
+
+	local content = Instance.new("Frame")
+	content.Name = "GraphContent"
+	content.Size = UDim2.new(1, -8, 0, GRAPH_CONTENT_HEIGHT)
+	content.BackgroundTransparency = 1
+	content.Parent = scroll
+	contentRef = content
+
 	for _, edge in SkillTreeConfig.Edges do
 		local line = Instance.new("Frame")
 		line.Name = "Edge_" .. edge.From .. "_" .. edge.To
@@ -103,7 +131,7 @@ function SkillTreeGraphView.Create(canvas: Frame, onSelectNode: (nodeId: string)
 		line.BorderSizePixel = 0
 		line.ZIndex = 1
 		addCorner(line, 2)
-		line.Parent = canvas
+		line.Parent = content
 
 		table.insert(edgeRefs, {
 			FromId = edge.From,
@@ -119,14 +147,14 @@ function SkillTreeGraphView.Create(canvas: Frame, onSelectNode: (nodeId: string)
 			btn.Name = "Node_" .. def.Id
 			btn.AnchorPoint = Vector2.new(0.5, 0.5)
 			btn.Position = UDim2.fromScale(def.PosX, def.PosY)
-			btn.Size = UDim2.fromOffset(94, 68)
+			btn.Size = UDim2.fromOffset(92, 64)
 			btn.BackgroundColor3 = Color3.fromHex("#141C2B")
 			btn.AutoButtonColor = false
 			btn.Text = ""
 			btn.ZIndex = 3
 			addCorner(btn, 10)
 			local stroke = addStroke(btn, "#2B364C", 1.8)
-			btn.Parent = canvas
+			btn.Parent = content
 
 			local scale = Instance.new("UIScale")
 			scale.Scale = 1
@@ -198,7 +226,7 @@ function SkillTreeGraphView.Create(canvas: Frame, onSelectNode: (nodeId: string)
 		end
 	end
 
-	canvas:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutCanvasElements)
+	content:GetPropertyChangedSignal("AbsoluteSize"):Connect(layoutCanvasElements)
 	task.defer(layoutCanvasElements)
 end
 

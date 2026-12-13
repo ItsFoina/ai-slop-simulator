@@ -81,12 +81,12 @@ local function refreshUI()
 		else nil
 	local cash = if currentState and typeof(currentState.Cash) == "number" then currentState.Cash else 0
 	local moneyMult = SkillTreeConfig.GetMoneyMultiplier(skillLevels)
-	local speedPct = math.floor(SkillTreeConfig.GetSpeedMultiplier(skillLevels) * 100 + 0.5)
+	local slopMult = SkillTreeConfig.GetSlopMultiplier(skillLevels)
 
 	summaryPill.Text = string.format(
-		"Cash x%.2f • Spd %d%% • %d PC • %d Staff",
+		"Cash x%.2f • Slop x%.2f • %d PC • %d Staff",
 		moneyMult,
-		speedPct,
+		slopMult,
 		SkillTreeConfig.GetMaxPCSlots(skillLevels),
 		SkillTreeConfig.GetMaxWorkers(skillLevels)
 	)
@@ -196,6 +196,7 @@ function SkillTreeController.Open()
 	end
 	selectedNodeId = "money_mult"
 	updateResponsiveSize()
+	SkillTreeGraphView.ResetScroll()
 	modalGui.Enabled = true
 	refreshUI()
 end

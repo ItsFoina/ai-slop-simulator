@@ -404,7 +404,7 @@ local function updateTileHighlights()
 				local placedItemId = getSlotItem(idx)
 				local existingWorkerId = getSlotWorker(idx)
 				if isSlotPC(placedItemId) then
-					local previewRate = GridConfig.PreviewWorkerAutoRate(gridMap, idx, assignWorker.RoleId, assignWorker.Level, customPCs, overclockMode, brokenSlots, llmLevel)
+					local previewRate = GridConfig.PreviewWorkerAutoRate(gridMap, idx, assignWorker.RoleId, assignWorker.Level, customPCs, overclockMode, brokenSlots, llmLevel, skillLevels)
 					if existingWorkerId == assignWorker.Id then
 						slotPart.Color = Color3.fromHex("#19404F")
 						if outline and outline:IsA("SelectionBox") then

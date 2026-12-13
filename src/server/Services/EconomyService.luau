@@ -124,6 +124,9 @@ local function buildSnapshot(profile: PlayerProfile): { [string]: any }
 		LLMSlopMultiplier = LLMConfig.GetSlopMultiplier(llmTier.Level),
 		SkillLevels = skillLevels,
 		SkillMoneyMultiplier = SkillTreeConfig.GetMoneyMultiplier(skillLevels),
+		SkillSlopMultiplier = SkillTreeConfig.GetSlopMultiplier(skillLevels),
+		SkillClickMultiplier = SkillTreeConfig.GetClickMultiplier(skillLevels),
+		SkillStorageMultiplier = SkillTreeConfig.GetStorageMultiplier(skillLevels),
 		SkillSpeedMultiplier = SkillTreeConfig.GetSpeedMultiplier(skillLevels),
 		MaxPCSlots = SkillTreeConfig.GetMaxPCSlots(skillLevels),
 		MaxWorkers = SkillTreeConfig.GetMaxWorkers(skillLevels),
@@ -204,7 +207,8 @@ local function refreshProductionAndSync(player: Player, profile: PlayerProfile, 
 		profile.CustomPCs,
 		profile.OverclockMode,
 		profile.BrokenSlots,
-		profile.LLMLevel
+		profile.LLMLevel,
+		profile.SkillLevels
 	)
 	profile.SlopPerSecond = slopPerSec
 	profile.MaxSlop = maxSlop
@@ -257,6 +261,11 @@ local function isPlayerNearSlot(player: Player, slotIndex: number): boolean
 	return (hrp.Position - slotPart.Position).Magnitude <= OverclockConfig.MaxRepairDistance
 end
 
+local function getScaledRepairHold(baseSeconds: number, minSeconds: number, skillLevels: { [string]: number }?): number
+	local mult = SkillTreeConfig.GetRepairDurationMultiplier(skillLevels)
+	return math.max(minSeconds, math.floor(baseSeconds * mult * 100 + 0.5) / 100)
+end
+
 local function triggerPCFault(
 	player: Player?,
 	userId: number,
@@ -279,7 +288,7 @@ local function triggerPCFault(
 			true,
 			"Broken VGA",
 			"Repair GPU",
-			OverclockConfig.PlayerRepairHoldSeconds
+			getScaledRepairHold(OverclockConfig.PlayerRepairHoldSeconds, 0.4, profile.SkillLevels)
 		)
 	end
 	if player then
@@ -315,7 +324,7 @@ local function triggerServerFault(
 			true,
 			"Server Fault",
 			"Maintain Server",
-			OverclockConfig.PlayerServerMaintainHoldSeconds,
+			getScaledRepairHold(OverclockConfig.PlayerServerMaintainHoldSeconds, 0.5, profile.SkillLevels),
 			"SERVER DOWN!"
 		)
 	end
@@ -363,7 +372,8 @@ function EconomyService.ApplyManualClick(player: Player, slotIndex: number): (bo
 		profile.CustomPCs,
 		profile.OverclockMode,
 		profile.BrokenSlots,
-		profile.LLMLevel
+		profile.LLMLevel,
+		profile.SkillLevels
 	)
 	if gain <= 0 then
 		return false, 0, false, "Cannot work on this PC"
@@ -383,14 +393,15 @@ function EconomyService.ApplyManualClick(player: Player, slotIndex: number): (bo
 		IsFull = isFull,
 	})
 
+	local breakRiskMult = SkillTreeConfig.GetBreakChanceMultiplier(profile.SkillLevels)
 	if profile.OverclockMode ~= "Off" then
 		local tier = OverclockConfig.GetTier(profile.OverclockMode)
-		if tier and math.random() < (tier.BreakChancePerTick * OverclockConfig.ManualClickBreakMultiplier) then
+		if tier and math.random() < (tier.BreakChancePerTick * OverclockConfig.ManualClickBreakMultiplier * breakRiskMult) then
 			triggerPCFault(player, player.UserId, profile, PlotService.GetPlayerPlot(player), slotIndex)
 		end
 	end
 
-	local serverBreakChance = OverclockConfig.GetServerBreakChance(profile.OverclockMode) * 0.25
+	local serverBreakChance = OverclockConfig.GetServerBreakChance(profile.OverclockMode) * 0.25 * breakRiskMult
 	if serverBreakChance > 0 then
 		for _, srvIdx in GridConfig.GetSlotsByType("Server") do
 			local srvId = profile.GridSlots[srvIdx]
@@ -1118,13 +1129,11 @@ function EconomyService.HandleUpgradeSkill(player: Player, nodeId: any, extraArg
 		local newLevel = curLevel + 1
 		profile.SkillLevels[nodeId] = newLevel
 
-		DataService.MarkDirty(player.UserId)
-		updateLeaderstats(player, profile)
-		PlotService.UpdatePlotCash(player, profile.Cash)
 		if node.Branch == "Mobility" then
 			EconomyService.ApplyPlayerSkillSpeed(player)
 		end
-		syncPlayer(player, profile)
+		refreshProductionAndSync(player, profile, true)
+		PCWorkService.RefreshSessionStats(player)
 
 		Remotes.FeedbackEvent:FireClient(player, {
 			Type = "Toast",
@@ -1505,7 +1514,8 @@ function EconomyService.OnPlayerAdded(player: Player)
 		loadedData.CustomPCs,
 		loadedData.OverclockMode,
 		{},
-		loadedData.LLMLevel
+		loadedData.LLMLevel,
+		loadedData.SkillLevels
 	)
 	local profile: PlayerProfile = {
 		Cash = loadedData.Cash,
@@ -1813,7 +1823,8 @@ function EconomyService.Start()
 								profile.CustomPCs,
 								profile.OverclockMode,
 								profile.BrokenSlots,
-								profile.LLMLevel
+								profile.LLMLevel,
+								profile.SkillLevels
 							)
 							profile.SlopPerSecond = newRate
 							profile.MaxSlop = newMax
@@ -1846,6 +1857,7 @@ function EconomyService.Start()
 							end
 						end
 
+						local breakRiskMult = SkillTreeConfig.GetBreakChanceMultiplier(profile.SkillLevels)
 						if profile.OverclockMode ~= "Off" then
 							local tier = OverclockConfig.GetTier(profile.OverclockMode)
 							if tier and tier.BreakChancePerTick > 0 then
@@ -1856,7 +1868,7 @@ function EconomyService.Start()
 										and profile.SlotWorkers[idx] ~= nil
 										and not profile.BrokenSlots[idx]
 									then
-										if math.random() < tier.BreakChancePerTick then
+										if math.random() < (tier.BreakChancePerTick * breakRiskMult) then
 											triggerPCFault(player, userId, profile, plot, idx)
 											break
 										end
@@ -1865,7 +1877,7 @@ function EconomyService.Start()
 							end
 						end
 
-						local serverBreakChance = OverclockConfig.GetServerBreakChance(profile.OverclockMode)
+						local serverBreakChance = OverclockConfig.GetServerBreakChance(profile.OverclockMode) * breakRiskMult
 						if serverBreakChance > 0 then
 							for _, srvIdx in GridConfig.GetSlotsByType("Server") do
 								local srvId = profile.GridSlots[srvIdx]

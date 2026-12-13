@@ -7,6 +7,7 @@ local WorkerConfig = require(Shared:WaitForChild("WorkerConfig"))
 local PCPartCatalog = require(Shared:WaitForChild("PCPartCatalog"))
 local OverclockConfig = require(Shared:WaitForChild("OverclockConfig"))
 local LLMConfig = require(Shared:WaitForChild("LLMConfig"))
+local SkillTreeConfig = require(Shared:WaitForChild("SkillTreeConfig"))
 
 local GridConfig = {}
 
@@ -176,7 +177,8 @@ function GridConfig.ComputeSlotManualClick(
 	customPCs: { [string]: PCPartCatalog.CustomPCRecord }?,
 	overclockMode: OverclockConfig.OverclockMode?,
 	brokenSlots: { [any]: boolean }?,
-	llmLevel: number?
+	llmLevel: number?,
+	skillLevels: { [string]: number }?
 ): number
 	if not GridConfig.IsValidSlot(slotIndex) then
 		return 0
@@ -203,7 +205,8 @@ function GridConfig.ComputeSlotManualClick(
 	local speedBonus = GridConfig.GetGlobalSpeedBonus(clean, nil, brokenSlots)
 	local ocMult = OverclockConfig.GetMultiplier(overclockMode)
 	local llmMult = LLMConfig.GetSlopMultiplier(llmLevel)
-	return round2(stats.SlopPerClick * (1 + speedBonus) * ocMult * llmMult)
+	local skillClickMult = SkillTreeConfig.GetClickMultiplier(skillLevels)
+	return round2(stats.SlopPerClick * (1 + speedBonus) * ocMult * llmMult * skillClickMult)
 end
 
 function GridConfig.ComputeSlotAutoRate(
@@ -214,7 +217,8 @@ function GridConfig.ComputeSlotAutoRate(
 	customPCs: { [string]: PCPartCatalog.CustomPCRecord }?,
 	overclockMode: OverclockConfig.OverclockMode?,
 	brokenSlots: { [any]: boolean }?,
-	llmLevel: number?
+	llmLevel: number?,
+	skillLevels: { [string]: number }?
 ): number
 	if not GridConfig.IsValidSlot(slotIndex) or typeof(workers) ~= "table" then
 		return 0
@@ -245,7 +249,8 @@ function GridConfig.ComputeSlotAutoRate(
 	local workerMult = WorkerConfig.GetEffectiveMultiplier(worker.RoleId, worker.Level or 1)
 	local ocMult = OverclockConfig.GetMultiplier(overclockMode)
 	local llmMult = LLMConfig.GetSlopMultiplier(llmLevel)
-	return round2(stats.AutoBaseSlopPerSecond * (1 + speedBonus) * workerMult * ocMult * llmMult)
+	local skillAutoMult = SkillTreeConfig.GetWorkerMultiplier(skillLevels) * SkillTreeConfig.GetSlopMultiplier(skillLevels)
+	return round2(stats.AutoBaseSlopPerSecond * (1 + speedBonus) * workerMult * ocMult * llmMult * skillAutoMult)
 end
 
 function GridConfig.PreviewWorkerAutoRate(
@@ -256,7 +261,8 @@ function GridConfig.PreviewWorkerAutoRate(
 	customPCs: { [string]: PCPartCatalog.CustomPCRecord }?,
 	overclockMode: OverclockConfig.OverclockMode?,
 	brokenSlots: { [any]: boolean }?,
-	llmLevel: number?
+	llmLevel: number?,
+	skillLevels: { [string]: number }?
 ): number
 	if not GridConfig.IsValidSlot(slotIndex) then
 		return 0
@@ -279,7 +285,8 @@ function GridConfig.PreviewWorkerAutoRate(
 	local workerMult = WorkerConfig.GetEffectiveMultiplier(roleId, level or 1)
 	local ocMult = OverclockConfig.GetMultiplier(overclockMode)
 	local llmMult = LLMConfig.GetSlopMultiplier(llmLevel)
-	return round2(stats.AutoBaseSlopPerSecond * (1 + speedBonus) * workerMult * ocMult * llmMult)
+	local skillAutoMult = SkillTreeConfig.GetWorkerMultiplier(skillLevels) * SkillTreeConfig.GetSlopMultiplier(skillLevels)
+	return round2(stats.AutoBaseSlopPerSecond * (1 + speedBonus) * workerMult * ocMult * llmMult * skillAutoMult)
 end
 
 function GridConfig.ComputeProduction(
@@ -289,7 +296,8 @@ function GridConfig.ComputeProduction(
 	customPCs: { [string]: PCPartCatalog.CustomPCRecord }?,
 	overclockMode: OverclockConfig.OverclockMode?,
 	brokenSlots: { [any]: boolean }?,
-	llmLevel: number?
+	llmLevel: number?,
+	skillLevels: { [string]: number }?
 ): (number, number, { SynergyLink })
 	local clean = normalizeGrid(gridSlots)
 	local cleanWorkers = normalizeSlotWorkers(slotWorkers)
@@ -312,12 +320,12 @@ function GridConfig.ComputeProduction(
 				})
 			end
 		elseif PCPartCatalog.GetCustomPC(customPCs, itemId) then
-			totalSlopPerSec += GridConfig.ComputeSlotAutoRate(clean, cleanWorkers, workers, slotIdx, customPCs, overclockMode, brokenSlots, llmLevel)
+			totalSlopPerSec += GridConfig.ComputeSlotAutoRate(clean, cleanWorkers, workers, slotIdx, customPCs, overclockMode, brokenSlots, llmLevel, skillLevels)
 		end
 	end
 
 	totalSlopPerSec = round2(totalSlopPerSec)
-	maxSlop = math.floor(maxSlop * LLMConfig.GetStorageMultiplier(llmLevel))
+	maxSlop = math.floor(maxSlop * LLMConfig.GetStorageMultiplier(llmLevel) * SkillTreeConfig.GetStorageMultiplier(skillLevels))
 	return totalSlopPerSec, maxSlop, activeLinks
 end
 

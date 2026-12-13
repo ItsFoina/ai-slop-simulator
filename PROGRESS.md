@@ -1,7 +1,7 @@
 # PROGRESS.md — AI Slop Simulator
 
 - **Place:** `slop simulator` (`placeId: 79726775281619`, `universeId: 10785761110`)
-- **Versi Cloud Terakhir:** **v59** (`TeamCreate`)
+- **Versi Cloud Terakhir:** **v60** (`TeamCreate`)
 - **Toolchain Lokal:** Rojo **`v7.7.1`** (via Aftman global) + Studio MCP + GitHub (`https://github.com/ItsFoina/ai-slop-simulator.git`)
 
 ---
@@ -45,23 +45,30 @@
   - Memperluas katalog Server menjadi **15 tier** di [ItemCatalog.luau](file:///d:/roblox/src/shared/ItemCatalog.luau) (`mini_server` T1 `650` s.d. `omega_server` T15 `3.2B` Cash, `+400..+2.5B Slop`, `+20%..+420%`, suffix `Q` di formatter), membuat [ServerVisualBuilder.luau](file:///d:/roblox/src/shared/ServerVisualBuilder.luau) (`5` siluet prosedural ber-`PromptAnchor` & part Neon), dan menyambungkan ke [GridService.luau](file:///d:/roblox/src/server/Services/GridService.luau).
   - Memperluas Model LLM menjadi **15 tier** (`SlopGPT-0.5` Lv.1 s.d. `SlopGPT-Infinity` Lv.15 `500B` Cash, `Value x18.00`, `Slop +400%`, `Cap x40.00`) di [LLMConfig.luau](file:///d:/roblox/src/shared/LLMConfig.luau), dan memperbaiki urutan kartu `LayoutOrder` + reset `CanvasPosition` di [ShopController.luau](file:///d:/roblox/src/client/Client/ShopController.luau) (`SCHEMA_VERSION = 11` tetap tidak berubah).
   - Lolos **`rojo build`** (`exit 0`), sync **41 script**, validasi 15/15 build PC (`90` part) & 15/15 model 3D Server/PC, tersimpan ke Cloud **v59**, dan lolos Playtest QA + inspeksi 3 screenshot (`E1_Shop_PCParts_15`, `E1_Shop_Servers_15`, `E1_Operator_LLM_15`): data lama utuh, beli `case_t4` (`-3,100 Cash`, `PartInventory = 1`), beli & pasang `neural_server` T4 (`-28,000 Cash`, `SlotModel_15` + `PromptAnchor` + 8 Neon parts, `MaxSlop -> 102,547`, `Slop/s 4063.05 -> 4302.05`, lalu pulihkan `quantum_server`), 15 kartu LLM ter-scroll rapi, dan `0` error Luau di console.
+- [x] **Ekspansi Skill Tree (`7 -> 14` Node / `57` Level + Scrollable Graph & 6 Efek Baru) — Slice E2 (`v60`):**
+  - Memperluas [SkillTreeConfig.luau](file:///d:/roblox/src/shared/SkillTreeConfig.luau) menjadi **14 node (`57` level upgradeable)** dalam layout 6 baris × 3 kolom tanpa persilangan garis (mempertahankan 7 ID lama + `money_surge` kini 5 level & 7 node baru: `slop_boost` +10%/lv global Slop/s, `click_mastery` +20%/lv Click Slop, `storage_matrix` +15%/lv MaxSlop, `worker_training` +10%/lv Staff Output, `money_apex` +30%/lv Cash, `thermal_shield` -10%/lv risiko rusak min 25%, `quick_repair` -12%/lv durasi repair min 35%, plus `future_branch` di baris 6).
+  - Mengintegrasikan seluruh efek server-authoritative ke [GridConfig.luau](file:///d:/roblox/src/shared/GridConfig.luau), [GridService.luau](file:///d:/roblox/src/server/Services/GridService.luau), [PCWorkService.luau](file:///d:/roblox/src/server/Services/PCWorkService.luau), [RoamingStaffService.luau](file:///d:/roblox/src/server/Services/RoamingStaffService.luau), dan [EconomyService.luau](file:///d:/roblox/src/server/Services/EconomyService.luau) (refresh `SlopPerSecond`, `MaxSlop`, `RefreshSessionStats` instan saat upgrade skill, `SkillSlopMultiplier`/`SkillClickMultiplier`/`SkillStorageMultiplier` di snapshot, diskon durasi repair & peluang fault OC/Server), serta menyamakan preview auto rate di [BuildCameraController.luau](file:///d:/roblox/src/client/Client/BuildCameraController.luau), [WorkerManagerController.luau](file:///d:/roblox/src/client/Client/WorkerManagerController.luau), & [WorkerProfilePanel.luau](file:///d:/roblox/src/client/Client/WorkerProfilePanel.luau).
+  - Mengupgrade [SkillTreeGraphView.luau](file:///d:/roblox/src/client/Client/SkillTreeGraphView.luau) dengan `GraphScroll` (`ScrollingFrame`, `620px`) + `GraphContent` dan memperbarui summary pill & reset scroll di [SkillTreeController.luau](file:///d:/roblox/src/client/Client/SkillTreeController.luau).
+  - Lolos **`rojo build`** (`exit 0`), sync **41 script**, tersimpan ke Cloud **v60**, dan lolos Playtest QA + inspeksi 2 screenshot (`E2_SkillTree_Top`, `E2_SkillTree_Bottom`): 14 node & konektor ter-scroll rapi tanpa overlap, `storage_matrix` ditolak `REQUIREMENTS_NOT_MET` sebelum syarat terpenuhi, upgrade `slop_boost` (`Slop/s 4063.05 -> 4469.35` persis `1.10x`), `click_mastery` (`SkillClickMult 1.2`), `storage_matrix` (`MaxSlop 66,247 -> 76,184` persis `1.15x`), `worker_training` (`Slop/s 4469.35 -> 4916.29` persis `1.21x`), `thermal_shield`, & `quick_repair` sukses bersih, dan `0` error Luau di console.
 
 ---
 
 ## Sedang Dikerjakan
 
-- **Slice E1 Selesai (`v59`):** 15 level PC Parts (`90` part), 15 level Servers (beserta model 3D prosedural), dan 15 level LLM sudah aktif & teruji; siap melanjutkan ke **Slice E2** (perluasan Skill Tree).
+- **Slices E1–E2 Selesai (`v60`):** Sistem progresi 15 level PC Parts (`90` part), 15 level Servers (beserta 3D prosedural), 15 level LLM, serta 14-node (`57` level) Skill Tree aktif & teruji lengkap tanpa migrasi break.
 
 ---
 
 ## Berikutnya
 
-1. **Slice E2 — Ekspansi Skill Tree (`7 -> 14` Node / `57` Level + Efek Gameplay Baru):**
-   - Menambahkan node aktif baru pada graf Skill Tree (seperti cooldown `UploadPad` lebih cepat, *Passive Slop Bank* / bunga, XP Worker lebih cepat, peluang *Overclock Safety* & pengurangan durasi repair, slot preset Custom PC, dll.) beserta kanvas graf yang mendukung scroll & koneksi graf bersih.
+1. **Penyeimbangan Kurva Endgame 15 Tier (`roblox-economy-balancing`):**
+   - Menyesuaikan biaya Rebirth / kurva hadiah untuk menopang ekonomi triliunan–kuadriliun dari tier `10..15` PC/Server/LLM/Skill Tree bila diinginkan *playtest tuning*.
 2. **Polish Gameplay, UI & Visual (`roblox-ui-implementation`, `roblox-animation-audio-feedback`, `roblox-asset-pipeline`):**
-   - Peningkatan kualitas visual UI, model 3D bangunan/PC/worker, dan audio/VFX polish setelah seluruh konten progresi lengkap.
+   - Peningkatan kualitas visual UI, model 3D bangunan/PC/worker, dan audio/VFX polish.
 3. **Keamanan & Instrumentasi Ekonomi (`roblox-security-economy`, `roblox-analytics-instrumentation`):**
    - Audit anti-dupe/rate-limit lanjutan dan pelacakan metrik funnel menuju soft launch.
+4. **Fitur Tambahan di Cabang `future_branch` Skill Tree (Opsional):**
+   - Menggantikan placeholder `COMING SOON` di baris 6 graf Skill Tree sesuai fitur baru berikutnya.
 
 ---
 

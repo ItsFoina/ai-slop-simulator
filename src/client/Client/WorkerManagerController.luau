@@ -384,7 +384,8 @@ local function refreshTeamList()
 				local overclockMode = if currentState then currentState.OverclockMode else nil
 				local brokenSlots = if currentState and typeof(currentState.BrokenSlots) == "table" then currentState.BrokenSlots else nil
 				local llmLevel = if currentState then currentState.LLMLevel else nil
-				local slotRate = GridConfig.PreviewWorkerAutoRate(gridSlots, assignedSlot, rec.RoleId, rec.Level, customPCs, overclockMode, brokenSlots, llmLevel)
+				local skillLevels = if currentState and typeof(currentState.SkillLevels) == "table" then currentState.SkillLevels else nil
+				local slotRate = GridConfig.PreviewWorkerAutoRate(gridSlots, assignedSlot, rec.RoleId, rec.Level, customPCs, overclockMode, brokenSlots, llmLevel, skillLevels)
 				refs.StatusLabel.Text = multStr .. " • Slot " .. tostring(assignedSlot) .. " (+" .. ItemCatalog.FormatNumber(slotRate) .. "/s)"
 				refs.StatusLabel.TextColor3 = Color3.fromHex("#39FF88")
 			else
