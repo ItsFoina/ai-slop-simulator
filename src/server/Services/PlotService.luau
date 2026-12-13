@@ -407,7 +407,7 @@ function PlotService.Init()
 					return false
 				end
 				local GridService = require(script.Parent:WaitForChild("GridService"))
-				local m = GridService.SpawnItemOnSlot(plot, tonumber(arg2) or 1, tostring(arg3 or "potato_pc"))
+				local m = GridService.SpawnItemOnSlot(plot, tonumber(arg2) or 11, tostring(arg3 or "mini_server"))
 				return m ~= nil
 			elseif action == "release" and typeof(arg1) == "number" then
 				releaseByUserId(arg1)

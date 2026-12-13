@@ -4,6 +4,8 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ItemCatalog = require(ReplicatedStorage.Shared.ItemCatalog)
 local GridConfig = require(ReplicatedStorage.Shared.GridConfig)
 local WorkerConfig = require(ReplicatedStorage.Shared.WorkerConfig)
+local PCPartCatalog = require(ReplicatedStorage.Shared.PCPartCatalog)
+local PCVisualBuilder = require(ReplicatedStorage.Shared.PCVisualBuilder)
 
 local GridService = {}
 
@@ -21,12 +23,6 @@ local function makePart(parent: Instance, name: string, size: Vector3, pos: Vect
 	part.Parent = parent
 	return part
 end
-
-local PC_SEAT_OFFSETS: { [string]: number } = {
-	potato_pc = 2.05,
-	gamer_rig = 2.15,
-	quantum_pc = 2.15,
-}
 
 local function attachWorkerBadge(head: BasePart, roleAccentHex: string, badgeText: string)
 	local bb = Instance.new("BillboardGui")
@@ -108,8 +104,8 @@ local function buildWorkerSubModel(workerRoleId: string, omitDeskProps: boolean,
 	return sub
 end
 
-local function attachPCInteraction(model: Model, itemId: string, workerRoleId: string?, workerBadge: string?)
-	local seatZ = PC_SEAT_OFFSETS[itemId] or 2.1
+local function attachPCInteraction(model: Model, pcName: string, workerRoleId: string?, workerBadge: string?)
+	local seatZ = 2.1
 
 	local seat = Instance.new("Seat")
 	seat.Name = "WorkSeat"
@@ -131,11 +127,10 @@ local function attachPCInteraction(model: Model, itemId: string, workerRoleId: s
 	promptAnchor.CanQuery = false
 
 	local hasWorker = workerRoleId ~= nil and WorkerConfig.IsValidRole(workerRoleId)
-	local def = ItemCatalog.GetItem(itemId)
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "UsePCPrompt"
 	prompt.ActionText = "Use PC"
-	prompt.ObjectText = if def then def.Name else "PC"
+	prompt.ObjectText = if #pcName > 0 then pcName else "Custom PC"
 	prompt.KeyboardKeyCode = Enum.KeyCode.E
 	prompt.HoldDuration = 0
 	prompt.MaxActivationDistance = 10
@@ -157,50 +152,48 @@ local function attachPCInteraction(model: Model, itemId: string, workerRoleId: s
 	end
 end
 
-function GridService.BuildItemModel(itemId: string, workerRoleId: string?, workerBadge: string?): Model?
+function GridService.BuildItemModel(
+	itemId: string,
+	workerRoleId: string?,
+	workerBadge: string?,
+	customPC: PCPartCatalog.CustomPCRecord?
+): Model?
 	local model = Instance.new("Model")
 	model.Name = "Item_" .. itemId
 
-	if itemId == "potato_pc" then
-		makePart(model, "DeskTop", Vector3.new(4.2, 0.25, 2.4), Vector3.new(0, 1.8, 0), "#2B364C")
-		makePart(model, "LegFL", Vector3.new(0.22, 1.68, 0.22), Vector3.new(-1.85, 0.84, 0.95), "#141923")
-		makePart(model, "LegFR", Vector3.new(0.22, 1.68, 0.22), Vector3.new(1.85, 0.84, 0.95), "#141923")
-		makePart(model, "LegBL", Vector3.new(0.22, 1.68, 0.22), Vector3.new(-1.85, 0.84, -0.95), "#141923")
-		makePart(model, "LegBR", Vector3.new(0.22, 1.68, 0.22), Vector3.new(1.85, 0.84, -0.95), "#141923")
-		makePart(model, "MonitorStand", Vector3.new(0.32, 0.45, 0.32), Vector3.new(0, 2.15, -0.45), "#141923")
-		makePart(model, "MonitorFrame", Vector3.new(1.9, 1.35, 0.22), Vector3.new(0, 2.9, -0.45), "#1E2636")
-		local screen = makePart(model, "MonitorScreen", Vector3.new(1.65, 1.1, 0.06), Vector3.new(0, 2.9, -0.33), "#39FF88", Enum.Material.Neon)
+	if customPC ~= nil then
+		local vgaDef = PCPartCatalog.GetPart(customPC.Parts.VGA)
+		local caseDef = PCPartCatalog.GetPart(customPC.Parts.Case)
+		local accentHex = if vgaDef
+			then vgaDef.AccentHex
+			elseif caseDef then caseDef.AccentHex
+			else "#38E8FF"
+
+		makePart(model, "DeskTop", Vector3.new(4.4, 0.25, 2.4), Vector3.new(0, 1.8, 0), "#233044")
+		makePart(model, "LegFL", Vector3.new(0.22, 1.68, 0.22), Vector3.new(-1.95, 0.84, 0.95), "#141923")
+		makePart(model, "LegFR", Vector3.new(0.22, 1.68, 0.22), Vector3.new(1.95, 0.84, 0.95), "#141923")
+		makePart(model, "LegBL", Vector3.new(0.22, 1.68, 0.22), Vector3.new(-1.95, 0.84, -0.95), "#141923")
+		makePart(model, "LegBR", Vector3.new(0.22, 1.68, 0.22), Vector3.new(1.95, 0.84, -0.95), "#141923")
+
+		local deskTrim = makePart(model, "DeskAccent", Vector3.new(4.2, 0.06, 0.08), Vector3.new(0, 1.80, 1.22), accentHex, Enum.Material.Neon)
+		deskTrim.CanCollide = false
+
+		makePart(model, "MonitorStand", Vector3.new(0.32, 0.45, 0.32), Vector3.new(-0.45, 2.15, -0.45), "#141923")
+		makePart(model, "MonitorFrame", Vector3.new(2.1, 1.3, 0.16), Vector3.new(-0.45, 2.75, -0.45), "#1E2636")
+		local screen = makePart(model, "MonitorScreen", Vector3.new(1.92, 1.12, 0.05), Vector3.new(-0.45, 2.75, -0.36), accentHex, Enum.Material.Neon)
 		screen.CanCollide = false
-		makePart(model, "Tower", Vector3.new(0.7, 1.3, 1.4), Vector3.new(1.45, 2.575, -0.15), "#A9B4C7")
-		local led = makePart(model, "PowerLED", Vector3.new(0.12, 0.12, 0.05), Vector3.new(1.45, 2.95, 0.56), "#FFD147", Enum.Material.Neon)
-		led.CanCollide = false
-		makePart(model, "Keyboard", Vector3.new(1.3, 0.08, 0.45), Vector3.new(0, 1.965, 0.45), "#394763")
-		attachPCInteraction(model, itemId, workerRoleId, workerBadge)
-	elseif itemId == "gamer_rig" then
-		makePart(model, "DeskTop", Vector3.new(4.8, 0.28, 2.6), Vector3.new(0, 1.85, 0), "#141923")
-		makePart(model, "LegL", Vector3.new(0.25, 1.71, 2.2), Vector3.new(-2.1, 0.855, 0), "#273145")
-		makePart(model, "LegR", Vector3.new(0.25, 1.71, 2.2), Vector3.new(2.1, 0.855, 0), "#273145")
-		makePart(model, "DeskRGB", Vector3.new(4.82, 0.1, 0.12), Vector3.new(0, 1.85, 1.28), "#38E8FF", Enum.Material.Neon).CanCollide = false
-		makePart(model, "MonFrameL", Vector3.new(1.75, 1.2, 0.16), Vector3.new(-0.95, 2.85, -0.45), "#1E2636")
-		makePart(model, "MonScreenL", Vector3.new(1.55, 1.0, 0.06), Vector3.new(-0.95, 2.85, -0.36), "#38E8FF", Enum.Material.Neon).CanCollide = false
-		makePart(model, "MonFrameR", Vector3.new(1.75, 1.2, 0.16), Vector3.new(0.9, 2.85, -0.45), "#1E2636")
-		makePart(model, "MonScreenR", Vector3.new(1.55, 1.0, 0.06), Vector3.new(0.9, 2.85, -0.36), "#38E8FF", Enum.Material.Neon).CanCollide = false
-		makePart(model, "RGBTower", Vector3.new(0.8, 1.6, 1.6), Vector3.new(1.9, 2.79, 0.1), "#1E2636")
-		makePart(model, "TowerStrip", Vector3.new(0.12, 1.4, 0.08), Vector3.new(1.9, 2.79, 0.92), "#FF4FD8", Enum.Material.Neon).CanCollide = false
-		attachPCInteraction(model, itemId, workerRoleId, workerBadge)
-	elseif itemId == "quantum_pc" then
-		makePart(model, "DeskTop", Vector3.new(5.0, 0.28, 2.6), Vector3.new(0, 1.85, 0), "#0F172A")
-		makePart(model, "LegL", Vector3.new(0.28, 1.71, 2.2), Vector3.new(-2.2, 0.855, 0), "#273145")
-		makePart(model, "LegR", Vector3.new(0.28, 1.71, 2.2), Vector3.new(2.2, 0.855, 0), "#273145")
-		makePart(model, "DeskGlow", Vector3.new(5.04, 0.1, 0.12), Vector3.new(0, 1.85, 1.28), "#FF4FD8", Enum.Material.Neon).CanCollide = false
-		makePart(model, "MonCenterFrame", Vector3.new(2.0, 1.35, 0.16), Vector3.new(0, 2.95, -0.55), "#1E2636")
-		makePart(model, "MonCenterScreen", Vector3.new(1.8, 1.15, 0.06), Vector3.new(0, 2.95, -0.46), "#FF4FD8", Enum.Material.Neon).CanCollide = false
-		makePart(model, "MonSideL", Vector3.new(1.2, 1.1, 0.14), Vector3.new(-1.55, 2.85, -0.3), "#1E2636")
-		makePart(model, "MonScreenL", Vector3.new(1.02, 0.92, 0.06), Vector3.new(-1.55, 2.85, -0.22), "#38E8FF", Enum.Material.Neon).CanCollide = false
-		makePart(model, "QuantumCore", Vector3.new(0.85, 1.65, 1.4), Vector3.new(1.9, 2.81, -0.1), "#141923")
-		makePart(model, "QuantumHalo", Vector3.new(0.55, 0.55, 0.55), Vector3.new(1.9, 4.0, -0.1), "#FFD147", Enum.Material.Neon).CanCollide = false
-		makePart(model, "Keyboard", Vector3.new(1.5, 0.08, 0.48), Vector3.new(0, 2.02, 0.45), "#FF4FD8", Enum.Material.Neon).CanCollide = false
-		attachPCInteraction(model, itemId, workerRoleId, workerBadge)
+
+		makePart(model, "Keyboard", Vector3.new(1.5, 0.1, 0.55), Vector3.new(-0.45, 1.97, 0.45), "#334155")
+		makePart(model, "MousePad", Vector3.new(0.55, 0.03, 0.65), Vector3.new(0.55, 1.94, 0.45), "#0F172A")
+		makePart(model, "Mouse", Vector3.new(0.24, 0.1, 0.36), Vector3.new(0.55, 1.99, 0.45), accentHex)
+
+		local towerCF = CFrame.new(1.55, 1.925, -0.10) * CFrame.Angles(0, -math.pi * 0.5, 0)
+		local towerModel = PCVisualBuilder.BuildCaseAssembly(customPC.Parts, towerCF, 0.65, false, nil, "CustomPCTower")
+		if towerModel then
+			towerModel.Parent = model
+		end
+
+		attachPCInteraction(model, customPC.Name, workerRoleId, workerBadge)
 	elseif itemId == "mini_server" then
 		makePart(model, "Base", Vector3.new(3.0, 0.3, 2.6), Vector3.new(0, 0.15, 0), "#1E2636")
 		makePart(model, "Chassis", Vector3.new(2.6, 3.2, 2.2), Vector3.new(0, 1.9, 0), "#141923")
@@ -268,7 +261,8 @@ function GridService.SpawnItemOnSlot(
 	itemId: string,
 	workerRoleId: string?,
 	ownerUserId: number?,
-	workerBadge: string?
+	workerBadge: string?,
+	customPC: PCPartCatalog.CustomPCRecord?
 ): Model?
 	local placedFolder = plot:FindFirstChild("PlacedModels")
 	local gridSlots = plot:FindFirstChild("GridSlots")
@@ -287,7 +281,7 @@ function GridService.SpawnItemOnSlot(
 		existing:Destroy()
 	end
 
-	local model = GridService.BuildItemModel(itemId, workerRoleId, workerBadge)
+	local model = GridService.BuildItemModel(itemId, workerRoleId, workerBadge, customPC)
 	if not model then
 		return nil
 	end
@@ -328,9 +322,10 @@ end
 function GridService.ComputeProduction(
 	gridSlots: { [number]: string },
 	slotWorkers: { [number]: string }?,
-	workers: { [string]: WorkerConfig.WorkerRecord }?
+	workers: { [string]: WorkerConfig.WorkerRecord }?,
+	customPCs: { [string]: PCPartCatalog.CustomPCRecord }?
 ): (number, number)
-	local totalSlopPerSec, maxSlop = GridConfig.ComputeProduction(gridSlots, slotWorkers, workers)
+	local totalSlopPerSec, maxSlop = GridConfig.ComputeProduction(gridSlots, slotWorkers, workers, customPCs)
 	return totalSlopPerSec, maxSlop
 end
 

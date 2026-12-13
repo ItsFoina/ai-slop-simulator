@@ -527,11 +527,11 @@ local function onFireWorkerRequested(workerId: string): { [string]: any }
 end
 
 local function hasPlacedPC(): boolean
-	if not latestState or typeof(latestState.GridSlots) ~= "table" then
+	if not latestState or typeof(latestState.GridSlots) ~= "table" or typeof(latestState.CustomPCs) ~= "table" then
 		return false
 	end
 	for _, itemId in latestState.GridSlots do
-		if typeof(itemId) == "string" and ItemCatalog.IsPC(itemId) then
+		if typeof(itemId) == "string" and latestState.CustomPCs[itemId] ~= nil then
 			return true
 		end
 	end
@@ -618,6 +618,9 @@ WorkstationCameraController.Init({
 		WorkstationBuilderController.OnWorkbenchClosed()
 		HUDController.SetVisible(true)
 		WorldSignifierController.SyncPlotInteractions()
+	end,
+	OnEscapeIntercept = function(): boolean
+		return WorkstationBuilderController.HandleEscape()
 	end,
 })
 WorkstationBuilderController.Init({

@@ -9,6 +9,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
 local GridConfig = require(Shared:WaitForChild("GridConfig"))
 local WorkerConfig = require(Shared:WaitForChild("WorkerConfig"))
+local PCPartCatalog = require(Shared:WaitForChild("PCPartCatalog"))
 
 local BuildCameraController = {}
 
@@ -136,6 +137,66 @@ local function getWorkerRecord(workerId: string): WorkerConfig.WorkerRecord?
 	return nil
 end
 
+local function getCustomPCs(): { [string]: PCPartCatalog.CustomPCRecord }
+	if currentState and typeof(currentState.CustomPCs) == "table" then
+		return currentState.CustomPCs
+	end
+	return {}
+end
+
+local function isCustomPCPlaced(pcId: string): boolean
+	if not currentState or typeof(currentState.GridSlots) ~= "table" then
+		return false
+	end
+	for _, slotItemId in currentState.GridSlots do
+		if slotItemId == pcId then
+			return true
+		end
+	end
+	return false
+end
+
+local function isSlotPC(itemId: string?): boolean
+	if typeof(itemId) ~= "string" then
+		return false
+	end
+	return PCPartCatalog.GetCustomPC(getCustomPCs(), itemId) ~= nil
+end
+
+local function getUnplacedCustomPCs(): { PCPartCatalog.CustomPCRecord }
+	local customPCs = getCustomPCs()
+	local list: { PCPartCatalog.CustomPCRecord } = {}
+	for pcId, rec in customPCs do
+		if typeof(rec) == "table" and typeof(rec.Id) == "string" and not isCustomPCPlaced(pcId) then
+			table.insert(list, rec)
+		end
+	end
+	table.sort(list, function(a, b)
+		local na = tonumber(string.match(a.Id, "^pc_(%d+)$")) or 0
+		local nb = tonumber(string.match(b.Id, "^pc_(%d+)$")) or 0
+		if na ~= nb then
+			return na < nb
+		end
+		return a.Id < b.Id
+	end)
+	return list
+end
+
+local function getPlaceableDisplayInfo(itemId: string?): (string, boolean, boolean)
+	if typeof(itemId) ~= "string" then
+		return "Item", false, false
+	end
+	local customPC = PCPartCatalog.GetCustomPC(getCustomPCs(), itemId)
+	if customPC then
+		return tostring(customPC.Name or itemId), true, false
+	end
+	local def = ItemCatalog.GetItem(itemId)
+	if def then
+		return def.Name, false, true
+	end
+	return itemId, false, false
+end
+
 local function setCharacterGhost(enabled: boolean)
 	local char = localPlayer.Character
 	if not char then
@@ -191,20 +252,20 @@ local function updateStatusPrompt()
 		end
 	elseif movingFromSlot then
 		local itemId = getSlotItem(movingFromSlot)
-		local def = if itemId then ItemCatalog.GetItem(itemId) else nil
-		local name = if def then def.Name else "Item"
-		if itemId and ItemCatalog.IsServer(itemId) then
+		local name, _, isServer = getPlaceableDisplayInfo(itemId)
+		if isServer then
 			statusLabel.Text = "MOVE SERVER: Tap a Green center slot for " .. name
 		else
 			statusLabel.Text = "MOVE PC: Tap a Cyan side-wall slot for " .. name
 		end
 	elseif selectedItemId then
-		local def = ItemCatalog.GetItem(selectedItemId)
-		local name = if def then def.Name else selectedItemId
+		local name, isCustom, isServer = getPlaceableDisplayInfo(selectedItemId)
 		local gridMap = if currentState then currentState.GridSlots else nil
-		if def and def.Category == "Servers" then
-			statusLabel.Text = "PLACE SERVER: Tap a Green center slot (" .. def.StatLabel .. ")"
-		elseif def and def.Category == "PCs" then
+		if isServer then
+			local def = ItemCatalog.GetItem(selectedItemId)
+			local statTxt = if def then def.StatLabel else "Buff"
+			statusLabel.Text = "PLACE SERVER: Tap a Green center slot (" .. statTxt .. ")"
+		elseif isCustom then
 			local bonus = GridConfig.GetGlobalSpeedBonus(gridMap)
 			if bonus > 0 then
 				statusLabel.Text = "PLACE PC: Tap a Cyan side-wall slot (" .. name .. " • +" .. tostring(math.floor(bonus * 100 + 0.5)) .. "% buff)"
@@ -312,6 +373,7 @@ local function updateTileHighlights()
 	local gridMap = if currentState then currentState.GridSlots else nil
 	local workerMap = if currentState then currentState.SlotWorkers else nil
 	local workersMap = if currentState then currentState.Workers else nil
+	local customPCs = getCustomPCs()
 	local visualsFolder = if isActive then getVisualsFolder() else nil
 	local assignWorker = if isActive and assigningWorkerId then getWorkerRecord(assigningWorkerId) else nil
 
@@ -324,8 +386,8 @@ local function updateTileHighlights()
 			elseif assignWorker then
 				local placedItemId = getSlotItem(idx)
 				local existingWorkerId = getSlotWorker(idx)
-				if ItemCatalog.IsPC(placedItemId) then
-					local previewRate = GridConfig.PreviewWorkerAutoRate(gridMap, idx, assignWorker.RoleId, assignWorker.Level)
+				if isSlotPC(placedItemId) then
+					local previewRate = GridConfig.PreviewWorkerAutoRate(gridMap, idx, assignWorker.RoleId, assignWorker.Level, customPCs)
 					if existingWorkerId == assignWorker.Id then
 						slotPart.Color = Color3.fromHex("#19404F")
 						if outline and outline:IsA("SelectionBox") then
@@ -392,7 +454,7 @@ local function updateTileHighlights()
 						outline.LineThickness = 0.06
 					end
 				elseif activeItemId ~= nil then
-					if GridConfig.CanSlotAcceptItem(idx, activeItemId) then
+					if GridConfig.CanSlotAcceptItem(idx, activeItemId, customPCs) then
 						local isServer = ItemCatalog.IsServer(activeItemId)
 						slotPart.Color = Color3.fromHex(if isServer then "#17472A" else "#19404F")
 						if outline and outline:IsA("SelectionBox") then
@@ -438,7 +500,7 @@ local function updateTileHighlights()
 	end
 
 	if isActive and not assignWorker and visualsFolder and gridMap then
-		local _, _, activeLinks = GridConfig.ComputeProduction(gridMap, workerMap, workersMap)
+		local _, _, activeLinks = GridConfig.ComputeProduction(gridMap, workerMap, workersMap, customPCs)
 		for _, link in activeLinks do
 			local slotA = gridSlots:FindFirstChild("Slot_" .. tostring(link.FromSlot))
 			if slotA and slotA:IsA("BasePart") then
@@ -467,32 +529,66 @@ local function rebuildInventoryStrip()
 	table.clear(cardFrames)
 
 	local inv = if currentState and typeof(currentState.Inventory) == "table" then currentState.Inventory else {}
+	local customPCs = getCustomPCs()
+	local unplacedPCs = getUnplacedCustomPCs()
 
-	-- Clear selectedItemId if count dropped to 0
-	if selectedItemId and (inv[selectedItemId] or 0) <= 0 then
-		selectedItemId = nil
+	-- Clear selectedItemId if item is no longer placeable
+	if selectedItemId then
+		local validServer = (inv[selectedItemId] or 0) > 0
+		local validCustomPC = PCPartCatalog.GetCustomPC(customPCs, selectedItemId) ~= nil and not isCustomPCPlaced(selectedItemId)
+		if not validServer and not validCustomPC then
+			selectedItemId = nil
+		end
 	end
 
-	local ownedDefs: { { Def: ItemCatalog.ItemDefinition, Count: number } } = {}
+	type StripEntry = {
+		Id: string,
+		Name: string,
+		AccentHex: string,
+		IconText: string,
+		BadgeText: string,
+		BadgeHex: string,
+	}
+
+	local stripEntries: { StripEntry } = {}
+	for _, rec in unplacedPCs do
+		local caseDef = PCPartCatalog.GetPart(rec.Parts.Case)
+		local stats = PCPartCatalog.ComputePCStats(rec.Parts)
+		table.insert(stripEntries, {
+			Id = rec.Id,
+			Name = tostring(rec.Name or rec.Id),
+			AccentHex = if caseDef then caseDef.AccentHex else "#38E8FF",
+			IconText = if caseDef then caseDef.IconText else "PC",
+			BadgeText = "+" .. ItemCatalog.FormatNumber(stats.SlopPerClick),
+			BadgeHex = "#38E8FF",
+		})
+	end
+
 	for _, catName in ItemCatalog.Categories do
 		for _, def in ItemCatalog.GetByCategory(catName) do
 			local count = inv[def.Id] or 0
 			if count > 0 then
-				table.insert(ownedDefs, { Def = def, Count = count })
+				table.insert(stripEntries, {
+					Id = def.Id,
+					Name = def.Name,
+					AccentHex = def.AccentHex,
+					IconText = def.IconText,
+					BadgeText = "x" .. tostring(count),
+					BadgeHex = "#39FF88",
+				})
 			end
 		end
 	end
 
-	local hasItems = #ownedDefs > 0
+	local hasItems = #stripEntries > 0
 	invScroll.Visible = hasItems
 	emptyBanner.Visible = not hasItems
 
-	for idx, entry in ownedDefs do
-		local def = entry.Def
-		local isSel = (selectedItemId == def.Id)
+	for idx, entry in stripEntries do
+		local isSel = (selectedItemId == entry.Id)
 
 		local card = Instance.new("TextButton")
-		card.Name = "Inv_" .. def.Id
+		card.Name = "Inv_" .. entry.Id
 		card.LayoutOrder = idx
 		card.Size = UDim2.fromOffset(84, 84)
 		card.BackgroundColor3 = Color3.fromHex("#1E2636")
@@ -505,9 +601,9 @@ local function rebuildInventoryStrip()
 		local icon = Instance.new("TextLabel")
 		icon.Size = UDim2.fromOffset(40, 34)
 		icon.Position = UDim2.new(0.5, -20, 0, 8)
-		icon.BackgroundColor3 = Color3.fromHex(def.AccentHex)
+		icon.BackgroundColor3 = Color3.fromHex(entry.AccentHex)
 		icon.Font = Enum.Font.GothamBold
-		icon.Text = def.IconText
+		icon.Text = entry.IconText
 		icon.TextColor3 = Color3.fromHex("#0F172A")
 		icon.TextScaled = true
 		addCorner(icon, 8)
@@ -518,14 +614,14 @@ local function rebuildInventoryStrip()
 		countBadge.Name = "CountBadge"
 		countBadge.AnchorPoint = Vector2.new(1, 0)
 		countBadge.Position = UDim2.new(1, -4, 0, 4)
-		countBadge.Size = UDim2.fromOffset(26, 20)
-		countBadge.BackgroundColor3 = Color3.fromHex("#39FF88")
+		countBadge.Size = UDim2.fromOffset(30, 20)
+		countBadge.BackgroundColor3 = Color3.fromHex(entry.BadgeHex)
 		countBadge.Font = Enum.Font.GothamBold
-		countBadge.Text = "x" .. tostring(entry.Count)
+		countBadge.Text = entry.BadgeText
 		countBadge.TextColor3 = Color3.fromHex("#0F172A")
 		countBadge.TextScaled = true
 		addCorner(countBadge, 6)
-		addTextConstraint(countBadge, 10, 14)
+		addTextConstraint(countBadge, 9, 13)
 		countBadge.Parent = card
 
 		local nameLbl = Instance.new("TextLabel")
@@ -536,19 +632,20 @@ local function rebuildInventoryStrip()
 		nameLbl.TextColor3 = Color3.fromHex("#FFFFFF")
 		nameLbl.TextWrapped = true
 		nameLbl.TextScaled = true
-		nameLbl.Text = def.Name
+		nameLbl.TextTruncate = Enum.TextTruncate.AtEnd
+		nameLbl.Text = entry.Name
 		addTextConstraint(nameLbl, 10, 13)
 		nameLbl.Parent = card
 
-		cardFrames[def.Id] = { Root = card, Stroke = stroke, CountLbl = countBadge }
+		cardFrames[entry.Id] = { Root = card, Stroke = stroke, CountLbl = countBadge }
 
 		card.Activated:Connect(function()
 			movingFromSlot = nil
 			hideActionPill()
-			if selectedItemId == def.Id then
+			if selectedItemId == entry.Id then
 				selectedItemId = nil
 			else
-				selectedItemId = def.Id
+				selectedItemId = entry.Id
 			end
 			for id, refs in cardFrames do
 				local active = (id == selectedItemId)
@@ -738,19 +835,25 @@ function BuildCameraController.Enter(preselectItemId: string?)
 	applyDoneButtonStyle(false)
 
 	local inv = if currentState and typeof(currentState.Inventory) == "table" then currentState.Inventory else {}
-	if preselectItemId and (inv[preselectItemId] or 0) > 0 then
+	local customPCs = getCustomPCs()
+	local unplacedPCs = getUnplacedCustomPCs()
+	if preselectItemId and ((inv[preselectItemId] or 0) > 0 or (PCPartCatalog.GetCustomPC(customPCs, preselectItemId) ~= nil and not isCustomPCPlaced(preselectItemId))) then
 		selectedItemId = preselectItemId
 	else
 		selectedItemId = nil
-		for _, catName in ItemCatalog.Categories do
-			for _, def in ItemCatalog.GetByCategory(catName) do
-				if (inv[def.Id] or 0) > 0 then
-					selectedItemId = def.Id
+		if #unplacedPCs > 0 then
+			selectedItemId = unplacedPCs[1].Id
+		else
+			for _, catName in ItemCatalog.Categories do
+				for _, def in ItemCatalog.GetByCategory(catName) do
+					if (inv[def.Id] or 0) > 0 then
+						selectedItemId = def.Id
+						break
+					end
+				end
+				if selectedItemId then
 					break
 				end
-			end
-			if selectedItemId then
-				break
 			end
 		end
 	end
@@ -964,7 +1067,7 @@ function BuildCameraController.Init(buildCallbacks: BuildCallbacks)
 	emptyTxt.TextColor3 = Color3.fromHex("#A9B4C7")
 	emptyTxt.TextScaled = true
 	emptyTxt.TextWrapped = true
-	emptyTxt.Text = "Inventory Empty — Visit Town Shop Hub to buy PCs & Servers"
+	emptyTxt.Text = "Nothing to place — Build PCs in Workstation or buy Servers at Town Hub"
 	addTextConstraint(emptyTxt, 13, 20)
 	emptyTxt.Parent = emptyBanner
 
@@ -1071,7 +1174,7 @@ function BuildCameraController.Init(buildCallbacks: BuildCallbacks)
 			end
 			local targetWorkerId = assigningWorkerId
 			local itemId = getSlotItem(slotIndex)
-			if not ItemCatalog.IsPC(itemId) or getSlotWorker(slotIndex) == targetWorkerId then
+			if not isSlotPC(itemId) or getSlotWorker(slotIndex) == targetWorkerId then
 				updateStatusPrompt()
 				return
 			end

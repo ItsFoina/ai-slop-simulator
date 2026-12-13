@@ -63,6 +63,19 @@ local function cloneCustomPCs(src: { [string]: PCPartCatalog.CustomPCRecord }): 
 	return out
 end
 
+local function isCustomPC(profile: PlayerProfile, itemId: any): boolean
+	return PCPartCatalog.GetCustomPC(profile.CustomPCs, itemId) ~= nil
+end
+
+local function isCustomPCPlacedAnywhere(profile: PlayerProfile, pcId: string): boolean
+	for _, slotItemId in profile.GridSlots do
+		if slotItemId == pcId then
+			return true
+		end
+	end
+	return false
+end
+
 local function buildSnapshot(profile: PlayerProfile): { [string]: any }
 	local serializedGrid: { [string]: string } = {}
 	for slotIndex, itemId in profile.GridSlots do
@@ -130,7 +143,12 @@ local function syncPlayer(player: Player, profile: PlayerProfile)
 end
 
 local function refreshProductionAndSync(player: Player, profile: PlayerProfile, updatePlotCash: boolean)
-	local slopPerSec, maxSlop = GridService.ComputeProduction(profile.GridSlots, profile.SlotWorkers, profile.Workers)
+	local slopPerSec, maxSlop = GridService.ComputeProduction(
+		profile.GridSlots,
+		profile.SlotWorkers,
+		profile.Workers,
+		profile.CustomPCs
+	)
 	profile.SlopPerSecond = slopPerSec
 	profile.MaxSlop = maxSlop
 	profile.Slop = math.min(profile.Slop, maxSlop)
@@ -149,7 +167,7 @@ function EconomyService.ApplyManualClick(player: Player, slotIndex: number): (bo
 		return false, 0, false, "Profile is still loading"
 	end
 	local itemId = profile.GridSlots[slotIndex]
-	if not ItemCatalog.IsPC(itemId) then
+	if not isCustomPC(profile, itemId) then
 		return false, 0, false, "No PC on this slot"
 	end
 	if profile.SlotWorkers[slotIndex] ~= nil then
@@ -163,7 +181,12 @@ function EconomyService.ApplyManualClick(player: Player, slotIndex: number): (bo
 		return false, 0, true, "Storage is full! Press UPLOAD"
 	end
 
-	local gain = GridConfig.ComputeSlotManualClick(profile.GridSlots, profile.SlotWorkers, slotIndex)
+	local gain = GridConfig.ComputeSlotManualClick(
+		profile.GridSlots,
+		profile.SlotWorkers,
+		slotIndex,
+		profile.CustomPCs
+	)
 	if gain <= 0 then
 		return false, 0, false, "Cannot work on this PC"
 	end
@@ -244,39 +267,12 @@ local function isPlayerNearTownStation(player: Player, stationModelName: string)
 	return false
 end
 
-function EconomyService.HandleStarterPlace(player: Player): { [string]: any }
-	return withPlayerLock(player, function(profile)
-		local plot = PlotService.GetPlayerPlot(player)
-		if not plot or plot:GetAttribute("OwnerUserId") ~= player.UserId then
-			return { Success = false, Code = "NO_PLOT", Message = "You do not own this office" }
-		end
-		if profile.OnboardingStep ~= 1 or profile.GridSlots[1] ~= nil then
-			return { Success = false, Message = "Starter PC already placed" }
-		end
-
-		local itemDef = ItemCatalog.GetItem("potato_pc")
-		if not itemDef then
-			return { Success = false, Message = "Starter item unavailable" }
-		end
-		if profile.Cash < itemDef.Price then
-			return { Success = false, Message = "Need " .. tostring(itemDef.Price - profile.Cash) .. " more Cash" }
-		end
-
-		profile.Cash -= itemDef.Price
-		profile.GridSlots[1] = itemDef.Id
-		profile.OnboardingStep = 2
-
-		GridService.SpawnItemOnSlot(plot, 1, itemDef.Id, nil, player.UserId)
-		PCWorkService.BindSlotPrompt(plot, 1)
-		refreshProductionAndSync(player, profile, true)
-		Remotes.FeedbackEvent:FireClient(player, {
-			Type = "Toast",
-			Message = "Potato PC placed! Use it [E] to make Slop!",
-			IsError = false,
-		})
-
-		return { Success = true, State = buildSnapshot(profile) }
-	end)
+function EconomyService.HandleStarterPlace(_player: Player): { [string]: any }
+	return {
+		Success = false,
+		Code = "DEPRECATED_STARTER",
+		Message = "Build your first PC at the Workstation next door!",
+	}
 end
 
 function EconomyService.HandleUpload(player: Player): { [string]: any }
@@ -370,7 +366,7 @@ function EconomyService.HandleBuyItem(player: Player, itemId: any, extraArg: any
 		if not itemDef or typeof(itemDef.Price) ~= "number" or itemDef.Price <= 0 then
 			return { Success = false, Code = "UNKNOWN_ITEM", Message = "Unknown item" }
 		end
-		if ItemCatalog.IsPC(itemDef.Id) then
+		if not ItemCatalog.IsServer(itemDef.Id) then
 			return {
 				Success = false,
 				Code = "DEPRECATED_PC",
@@ -531,12 +527,14 @@ function EconomyService.HandleWorkbenchFinish(player: Player, customName: any, e
 			return { Success = false, Code = "TOO_FAR", Message = "Walk to your Workstation desk first!" }
 		end
 
-		local ok, errCode, record, isUpdate, errMsg = PCBuilderService.FinishBuild(profile, customName)
+		local ok, errCode, record, isUpdate, errMsg = PCBuilderService.FinishBuild(profile, customName, player.UserId)
 		if not ok or not record then
 			return { Success = false, Code = errCode, Message = errMsg or "PC build is incomplete" }
 		end
 
-		if profile.OnboardingStep == 3 then
+		if profile.OnboardingStep == 1 then
+			profile.OnboardingStep = 2
+		elseif profile.OnboardingStep == 3 then
 			profile.OnboardingStep = 4
 		end
 
@@ -590,17 +588,24 @@ function EconomyService.HandlePlaceItem(player: Player, itemId: any, slotIndex: 
 		if extraArg ~= nil then
 			return { Success = false, Code = "INVALID_PAYLOAD", Message = "Invalid placement request" }
 		end
-		if typeof(itemId) ~= "string" or not ItemCatalog.GetItem(itemId) then
+		if typeof(itemId) ~= "string" then
 			return { Success = false, Code = "INVALID_ITEM", Message = "Unknown item" }
 		end
+
+		local customPC = PCPartCatalog.GetCustomPC(profile.CustomPCs, itemId)
+		local serverDef = if not customPC then ItemCatalog.GetItem(itemId) else nil
+		if not customPC and (not serverDef or not ItemCatalog.IsServer(serverDef.Id)) then
+			return { Success = false, Code = "INVALID_ITEM", Message = "Unknown item" }
+		end
+
 		if not GridConfig.IsValidSlot(slotIndex) then
 			return { Success = false, Code = "INVALID_SLOT", Message = "Invalid slot" }
 		end
-		if not GridConfig.CanSlotAcceptItem(slotIndex, itemId) then
+		if not GridConfig.CanSlotAcceptItem(slotIndex, itemId, profile.CustomPCs) then
 			return {
 				Success = false,
 				Code = "WRONG_SLOT_TYPE",
-				Message = if ItemCatalog.IsPC(itemId)
+				Message = if customPC
 					then "Place PCs on side-wall PC slots"
 					else "Place Servers on center Server slots",
 			}
@@ -611,25 +616,32 @@ function EconomyService.HandlePlaceItem(player: Player, itemId: any, slotIndex: 
 			return { Success = false, Code = "NO_PLOT", Message = "You do not own this office" }
 		end
 
-		local owned = profile.Inventory[itemId] or 0
-		if owned < 1 then
-			return { Success = false, Code = "NOT_OWNED", Message = "Item not in Inventory" }
-		end
 		if profile.GridSlots[slotIndex] ~= nil then
 			return { Success = false, Code = "SLOT_OCCUPIED", Message = "Tile occupied — tap Move/Store" }
 		end
 
-		if owned - 1 <= 0 then
-			profile.Inventory[itemId] = nil
+		if customPC then
+			if isCustomPCPlacedAnywhere(profile, itemId) then
+				return { Success = false, Code = "ALREADY_PLACED", Message = "This PC is already placed in your office!" }
+			end
 		else
-			profile.Inventory[itemId] = owned - 1
+			local owned = profile.Inventory[itemId] or 0
+			if owned < 1 then
+				return { Success = false, Code = "NOT_OWNED", Message = "Item not in Inventory" }
+			end
+			if owned - 1 <= 0 then
+				profile.Inventory[itemId] = nil
+			else
+				profile.Inventory[itemId] = owned - 1
+			end
 		end
+
 		profile.GridSlots[slotIndex] = itemId
-		if slotIndex == 1 and profile.OnboardingStep < 2 then
+		if customPC and profile.OnboardingStep < 2 then
 			profile.OnboardingStep = 2
 		end
 
-		GridService.SpawnItemOnSlot(plot, slotIndex, itemId, nil, player.UserId, nil)
+		GridService.SpawnItemOnSlot(plot, slotIndex, itemId, nil, player.UserId, nil, customPC)
 		PCWorkService.BindSlotPrompt(plot, slotIndex)
 		refreshProductionAndSync(player, profile, false)
 		PCWorkService.RefreshSessionStats(player)
@@ -656,11 +668,12 @@ function EconomyService.HandleMoveItem(player: Player, fromSlot: any, toSlot: an
 		if not itemId then
 			return { Success = false, Code = "SOURCE_EMPTY", Message = "Nothing on source tile" }
 		end
-		if not GridConfig.CanSlotAcceptItem(toSlot, itemId) then
+		local customPC = PCPartCatalog.GetCustomPC(profile.CustomPCs, itemId)
+		if not GridConfig.CanSlotAcceptItem(toSlot, itemId, profile.CustomPCs) then
 			return {
 				Success = false,
 				Code = "WRONG_SLOT_TYPE",
-				Message = if ItemCatalog.IsPC(itemId)
+				Message = if customPC
 					then "Move PCs to a side-wall PC slot"
 					else "Move Servers to a center Server slot",
 			}
@@ -685,7 +698,8 @@ function EconomyService.HandleMoveItem(player: Player, fromSlot: any, toSlot: an
 			itemId,
 			if attachedWorker then attachedWorker.RoleId else nil,
 			player.UserId,
-			if attachedWorker then WorkerService.FormatBadge(attachedWorker) else nil
+			if attachedWorker then WorkerService.FormatBadge(attachedWorker) else nil,
+			customPC
 		)
 		PCWorkService.BindSlotPrompt(plot, toSlot)
 
@@ -718,7 +732,9 @@ function EconomyService.HandleStoreItem(player: Player, slotIndex: any, extraArg
 		PCWorkService.ForceExitSlot(player.UserId, slotIndex)
 
 		profile.GridSlots[slotIndex] = nil
-		profile.Inventory[itemId] = (profile.Inventory[itemId] or 0) + 1
+		if ItemCatalog.GetItem(itemId) ~= nil then
+			profile.Inventory[itemId] = (profile.Inventory[itemId] or 0) + 1
+		end
 		profile.SlotWorkers[slotIndex] = nil
 
 		GridService.RemoveItemOnSlot(plot, slotIndex)
@@ -948,7 +964,12 @@ function EconomyService.OnPlayerAdded(player: Player)
 		return
 	end
 
-	local slopPerSec, maxSlop = GridService.ComputeProduction(loadedData.GridSlots, loadedData.SlotWorkers, loadedData.Workers)
+	local slopPerSec, maxSlop = GridService.ComputeProduction(
+		loadedData.GridSlots,
+		loadedData.SlotWorkers,
+		loadedData.Workers,
+		loadedData.CustomPCs
+	)
 	local profile: PlayerProfile = {
 		Cash = loadedData.Cash,
 		Slop = math.clamp(loadedData.Slop, 0, maxSlop),
@@ -978,13 +999,15 @@ function EconomyService.OnPlayerAdded(player: Player)
 		for slotIndex, itemId in profile.GridSlots do
 			local workerId = profile.SlotWorkers[slotIndex]
 			local worker = if workerId then profile.Workers[workerId] else nil
+			local customPC = PCPartCatalog.GetCustomPC(profile.CustomPCs, itemId)
 			GridService.SpawnItemOnSlot(
 				plot,
 				slotIndex,
 				itemId,
 				if worker then worker.RoleId else nil,
 				userId,
-				if worker then WorkerService.FormatBadge(worker) else nil
+				if worker then WorkerService.FormatBadge(worker) else nil,
+				customPC
 			)
 			PCWorkService.BindSlotPrompt(plot, slotIndex)
 		end
@@ -1148,26 +1171,6 @@ function EconomyService.Init()
 			syncPlayer(player, profile)
 		end
 	end)
-
-	-- Connect Slot 1 ClickDetector for world-click interaction
-	local plots = workspace:FindFirstChild("Plots")
-	if plots then
-		for _, plot in plots:GetChildren() do
-			if plot:IsA("Model") then
-				local slot1 = PlotService.GetSlotPart(plot, 1)
-				if slot1 then
-					local detector = slot1:FindFirstChildOfClass("ClickDetector")
-					if detector then
-						detector.MouseClick:Connect(function(clickingPlayer: Player)
-							if plot:GetAttribute("OwnerUserId") == clickingPlayer.UserId then
-								EconomyService.HandleStarterPlace(clickingPlayer)
-							end
-						end)
-					end
-				end
-			end
-		end
-	end
 end
 
 function EconomyService.Start()
@@ -1193,7 +1196,8 @@ function EconomyService.Start()
 							local newRate, newMax = GridService.ComputeProduction(
 								profile.GridSlots,
 								profile.SlotWorkers,
-								profile.Workers
+								profile.Workers,
+								profile.CustomPCs
 							)
 							profile.SlopPerSecond = newRate
 							profile.MaxSlop = newMax
@@ -1205,7 +1209,7 @@ function EconomyService.Start()
 							local feedbackSlot = 1
 							for idx = 1, GridConfig.TotalSlots do
 								local sid = profile.GridSlots[idx]
-								if ItemCatalog.IsPC(sid) and profile.SlotWorkers[idx] ~= nil then
+								if isCustomPC(profile, sid) and profile.SlotWorkers[idx] ~= nil then
 									feedbackSlot = idx
 									break
 								end

@@ -100,18 +100,25 @@ function PCWorkService.RefreshSessionStats(player: Player)
 
 	local itemId = profile.GridSlots[session.SlotIndex]
 	local workerId = profile.SlotWorkers[session.SlotIndex]
-	if not ItemCatalog.IsPC(itemId) or workerId ~= nil then
+	local customPC = if typeof(itemId) == "string" and typeof(profile.CustomPCs) == "table"
+		then profile.CustomPCs[itemId]
+		else nil
+	if not customPC or workerId ~= nil then
 		PCWorkService.ExitPC(player)
 		return
 	end
 
-	local def = ItemCatalog.GetItem(itemId)
-	local slopPerClick = GridConfig.ComputeSlotManualClick(profile.GridSlots, profile.SlotWorkers, session.SlotIndex)
+	local slopPerClick = GridConfig.ComputeSlotManualClick(
+		profile.GridSlots,
+		profile.SlotWorkers,
+		session.SlotIndex,
+		profile.CustomPCs
+	)
 	Remotes.WorkSessionChanged:FireClient(player, {
 		Active = true,
 		SlotIndex = session.SlotIndex,
 		ItemId = itemId,
-		ItemName = if def then def.Name else "PC",
+		ItemName = tostring(customPC.Name or "Custom PC"),
 		SlopPerClick = slopPerClick,
 	})
 end
@@ -135,7 +142,10 @@ function PCWorkService.EnterPC(player: Player, slotIndex: number): (boolean, str
 	end
 
 	local itemId = profile.GridSlots[slotIndex]
-	if not ItemCatalog.IsPC(itemId) then
+	local customPC = if typeof(itemId) == "string" and typeof(profile.CustomPCs) == "table"
+		then profile.CustomPCs[itemId]
+		else nil
+	if not customPC then
 		return false, "No PC on this slot"
 	end
 	if profile.SlotWorkers[slotIndex] ~= nil then
@@ -188,13 +198,17 @@ function PCWorkService.EnterPC(player: Player, slotIndex: number): (boolean, str
 		Conns = conns,
 	}
 
-	local def = ItemCatalog.GetItem(itemId)
-	local slopPerClick = GridConfig.ComputeSlotManualClick(profile.GridSlots, profile.SlotWorkers, slotIndex)
+	local slopPerClick = GridConfig.ComputeSlotManualClick(
+		profile.GridSlots,
+		profile.SlotWorkers,
+		slotIndex,
+		profile.CustomPCs
+	)
 	Remotes.WorkSessionChanged:FireClient(player, {
 		Active = true,
 		SlotIndex = slotIndex,
 		ItemId = itemId,
-		ItemName = if def then def.Name else "PC",
+		ItemName = tostring(customPC.Name or "Custom PC"),
 		SlopPerClick = slopPerClick,
 	})
 

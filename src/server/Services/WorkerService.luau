@@ -4,10 +4,18 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ItemCatalog = require(ReplicatedStorage.Shared.ItemCatalog)
 local GridConfig = require(ReplicatedStorage.Shared.GridConfig)
 local WorkerConfig = require(ReplicatedStorage.Shared.WorkerConfig)
+local PCPartCatalog = require(ReplicatedStorage.Shared.PCPartCatalog)
 
 local GridService = require(script.Parent.GridService)
 
 local WorkerService = {}
+
+local function getCustomPC(profile: any, itemId: any): PCPartCatalog.CustomPCRecord?
+	if typeof(profile) ~= "table" then
+		return nil
+	end
+	return PCPartCatalog.GetCustomPC(profile.CustomPCs, itemId)
+end
 
 function WorkerService.FormatBadge(worker: WorkerConfig.WorkerRecord): string
 	return worker.Name .. " • Lv." .. tostring(worker.Level)
@@ -91,7 +99,8 @@ function WorkerService.AssignWorker(
 	end
 
 	local pcItemId = profile.GridSlots[slotIndex]
-	if not ItemCatalog.IsPC(pcItemId) then
+	local customPC = getCustomPC(profile, pcItemId)
+	if not customPC then
 		return false, "NOT_A_PC", "Assign Workers onto a placed PC", nil
 	end
 	if profile.SlotWorkers[slotIndex] == workerId then
@@ -102,8 +111,9 @@ function WorkerService.AssignWorker(
 	if previousSlot and previousSlot ~= slotIndex then
 		profile.SlotWorkers[previousSlot] = nil
 		local prevPC = profile.GridSlots[previousSlot]
-		if prevPC and ItemCatalog.IsPC(prevPC) then
-			GridService.SpawnItemOnSlot(plot, previousSlot, prevPC, nil, player.UserId, nil)
+		local prevCustomPC = getCustomPC(profile, prevPC)
+		if prevPC and prevCustomPC then
+			GridService.SpawnItemOnSlot(plot, previousSlot, prevPC, nil, player.UserId, nil, prevCustomPC)
 		end
 	end
 
@@ -114,7 +124,8 @@ function WorkerService.AssignWorker(
 		pcItemId,
 		worker.RoleId,
 		player.UserId,
-		WorkerService.FormatBadge(worker)
+		WorkerService.FormatBadge(worker),
+		customPC
 	)
 
 	return true, nil, nil, previousSlot
@@ -134,12 +145,13 @@ function WorkerService.UnassignWorker(
 		return false, "NO_WORKER", "No Worker assigned to this PC"
 	end
 	local pcItemId = profile.GridSlots[slotIndex]
-	if not ItemCatalog.IsPC(pcItemId) then
+	local customPC = getCustomPC(profile, pcItemId)
+	if not customPC then
 		return false, "NOT_A_PC", "No PC on this slot"
 	end
 
 	profile.SlotWorkers[slotIndex] = nil
-	GridService.SpawnItemOnSlot(plot, slotIndex, pcItemId, nil, player.UserId, nil)
+	GridService.SpawnItemOnSlot(plot, slotIndex, pcItemId, nil, player.UserId, nil, customPC)
 	return true, nil, nil
 end
 
@@ -161,8 +173,9 @@ function WorkerService.FireWorker(
 	if assignedSlot ~= nil then
 		profile.SlotWorkers[assignedSlot] = nil
 		local pcItemId = profile.GridSlots[assignedSlot]
-		if pcItemId and ItemCatalog.IsPC(pcItemId) then
-			GridService.SpawnItemOnSlot(plot, assignedSlot, pcItemId, nil, player.UserId, nil)
+		local customPC = getCustomPC(profile, pcItemId)
+		if pcItemId and customPC then
+			GridService.SpawnItemOnSlot(plot, assignedSlot, pcItemId, nil, player.UserId, nil, customPC)
 		end
 	end
 
@@ -174,7 +187,7 @@ end
 function WorkerService.TickWorkingXp(profile: any, plot: Model?): { WorkerConfig.WorkerRecord }
 	local leveledUp: { WorkerConfig.WorkerRecord } = {}
 	for slotIdx, workerId in profile.SlotWorkers do
-		if ItemCatalog.IsPC(profile.GridSlots[slotIdx]) then
+		if getCustomPC(profile, profile.GridSlots[slotIdx]) then
 			local worker = profile.Workers[workerId]
 			if worker and WorkerConfig.IsValidRole(worker.RoleId) then
 				local didLevel = WorkerConfig.AddXp(worker, WorkerConfig.XpPerWorkTick)

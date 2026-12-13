@@ -8,6 +8,7 @@ local PCPartCatalog = require(Shared:WaitForChild("PCPartCatalog"))
 local PCVisualBuilder = require(Shared:WaitForChild("PCVisualBuilder"))
 
 local WorkstationCameraController = require(script.Parent:WaitForChild("WorkstationCameraController"))
+local PCNameModal = require(script.Parent:WaitForChild("PCNameModal"))
 
 export type BuilderCallbacks = {
 	OnInstallPart: (partId: string) -> { [string]: any },
@@ -557,11 +558,20 @@ end
 
 function WorkstationBuilderController.OnWorkbenchClosed()
 	isOpen = false
+	PCNameModal.Close()
 	if builderRoot then
 		builderRoot.Visible = false
 	end
 	WorkstationCameraController.SetStatusDockVisible(true)
 	activePlot = nil
+end
+
+function WorkstationBuilderController.HandleEscape(): boolean
+	if PCNameModal.IsOpen() then
+		PCNameModal.Close()
+		return true
+	end
+	return false
 end
 
 function WorkstationBuilderController.ApplyState(state: { [string]: any })
@@ -927,6 +937,18 @@ function WorkstationBuilderController.Init(cbs: BuilderCallbacks)
 		if busy or not callbacks then
 			return
 		end
+		local editing = isEditingExistingPC()
+		local stats = PCPartCatalog.ComputePCStats(getWorkbenchParts())
+		if not editing and stats.IsComplete then
+			local summary = string.format(
+				"+%s /clk • %s Auto/s",
+				ItemCatalog.FormatNumber(stats.SlopPerClick),
+				ItemCatalog.FormatNumber(stats.AutoBaseSlopPerSecond)
+			)
+			PCNameModal.Open(summary)
+			return
+		end
+
 		busy = true
 		local res = callbacks.OnFinishBuild(nil)
 		busy = false
@@ -949,6 +971,22 @@ function WorkstationBuilderController.Init(cbs: BuilderCallbacks)
 	end
 	Workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(bindViewport)
 	bindViewport()
+
+	PCNameModal.Init(overlayGui, {
+		OnSubmit = function(customName: string)
+			if not callbacks then
+				return { Success = false, Message = "Workbench unavailable" }
+			end
+			busy = true
+			local res = callbacks.OnFinishBuild(customName)
+			busy = false
+			if res and res.Success then
+				selectedCategory = "Case"
+				refreshAll()
+			end
+			return res
+		end,
+	})
 end
 
 return WorkstationBuilderController

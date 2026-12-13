@@ -11,6 +11,7 @@ export type ViewPreset = "Side" | "Angle" | "Top"
 export type WorkstationCallbacks = {
 	OnEnter: ((plot: Model) -> ())?,
 	OnExit: (() -> ())?,
+	OnEscapeIntercept: (() -> boolean)?,
 }
 
 type PresetDef = {
@@ -550,6 +551,12 @@ function WorkstationCameraController.Init(cbs: WorkstationCallbacks?)
 			return
 		end
 		if input.KeyCode == Enum.KeyCode.Escape then
+			if UserInputService:GetFocusedTextBox() ~= nil then
+				return
+			end
+			if callbacks and callbacks.OnEscapeIntercept and callbacks.OnEscapeIntercept() then
+				return
+			end
 			WorkstationCameraController.Exit()
 			return
 		end

@@ -30,7 +30,7 @@ export type PersistedProfile = {
 }
 
 local DATASTORE_NAME = "PlayerProfile_v1"
-local SCHEMA_VERSION = 6
+local SCHEMA_VERSION = 7
 local SESSION_LOCK_TTL = 120
 local AUTOSAVE_INTERVAL = 60
 local MAX_RETRIES = 3
@@ -64,7 +64,14 @@ local function createDefaultProfile(): PersistedProfile
 		Rebirths = 0,
 		ClaimedMilestones = {},
 		Inventory = {},
-		PartInventory = {},
+		PartInventory = {
+			case_office = 1,
+			mobo_basic = 1,
+			cpu_dual = 1,
+			vga_budget = 1,
+			ram_8gb = 1,
+			psu_350w = 1,
+		},
 		CustomPCs = {},
 		NextPCSeq = 1,
 		WorkbenchPC = {
@@ -199,7 +206,13 @@ local function serializeForStore(runtimeData: any): { [string]: any }
 		end
 	end
 
+	local cleanPartInventory = sanitizePartInventory(runtimeData.PartInventory)
+	local cleanCustomPCs, nextPCSeq = sanitizeCustomPCs(runtimeData.CustomPCs, runtimeData.NextPCSeq)
+	local cleanWorkbench: PCPartCatalog.WorkbenchState
+	cleanWorkbench, nextPCSeq = sanitizeWorkbenchPC(runtimeData.WorkbenchPC, nextPCSeq)
+
 	local cleanGrid: { [string]: string } = {}
+	local placedPCIds: { [string]: boolean } = {}
 	if typeof(runtimeData.GridSlots) == "table" then
 		for k, itemId in runtimeData.GridSlots do
 			local slotIdx = if typeof(k) == "number" then k else tonumber(k)
@@ -207,9 +220,15 @@ local function serializeForStore(runtimeData: any): { [string]: any }
 				slotIdx
 				and GridConfig.IsValidSlot(slotIdx)
 				and typeof(itemId) == "string"
-				and GridConfig.CanSlotAcceptItem(slotIdx, itemId)
+				and GridConfig.CanSlotAcceptItem(slotIdx, itemId, cleanCustomPCs)
 			then
-				cleanGrid[tostring(slotIdx)] = itemId
+				local isCustom = cleanCustomPCs[itemId] ~= nil
+				if not isCustom or not placedPCIds[itemId] then
+					cleanGrid[tostring(slotIdx)] = itemId
+					if isCustom then
+						placedPCIds[itemId] = true
+					end
+				end
 			end
 		end
 	end
@@ -226,7 +245,7 @@ local function serializeForStore(runtimeData: any): { [string]: any }
 				and typeof(workerId) == "string"
 				and cleanWorkersMap[workerId] ~= nil
 				and not assignedWorkers[workerId]
-				and ItemCatalog.IsPC(cleanGrid[slotKey])
+				and cleanCustomPCs[cleanGrid[slotKey]] ~= nil
 			then
 				cleanSlotWorkers[slotKey] = workerId
 				assignedWorkers[workerId] = true
@@ -242,11 +261,6 @@ local function serializeForStore(runtimeData: any): { [string]: any }
 			end
 		end
 	end
-
-	local cleanPartInventory = sanitizePartInventory(runtimeData.PartInventory)
-	local cleanCustomPCs, nextPCSeq = sanitizeCustomPCs(runtimeData.CustomPCs, runtimeData.NextPCSeq)
-	local cleanWorkbench: PCPartCatalog.WorkbenchState
-	cleanWorkbench, nextPCSeq = sanitizeWorkbenchPC(runtimeData.WorkbenchPC, nextPCSeq)
 
 	local nextSeq = if isFiniteNumber(runtimeData.NextWorkerSeq)
 		then math.max(1, math.floor(runtimeData.NextWorkerSeq))
@@ -405,6 +419,7 @@ function DataService.SanitizeAndMigrate(raw: any): PersistedProfile
 	end
 
 	local relocateList: { { OldSlot: number, ItemId: string } } = {}
+	local placedPCIds: { [string]: boolean } = {}
 	if typeof(raw.GridSlots) == "table" then
 		for k, rawItemId in raw.GridSlots do
 			local slotIdx = if typeof(k) == "number" then k else tonumber(k)
@@ -415,8 +430,17 @@ function DataService.SanitizeAndMigrate(raw: any): PersistedProfile
 					clean.Cash += refundPrice
 				elseif WorkerConfig.IsValidRole(mappedId) then
 					createMigratedWorker(mappedId)
+				elseif clean.CustomPCs[mappedId] ~= nil then
+					if not placedPCIds[mappedId] then
+						placedPCIds[mappedId] = true
+						if GridConfig.CanSlotAcceptItem(slotIdx, mappedId, clean.CustomPCs) then
+							clean.GridSlots[slotIdx] = mappedId
+						else
+							table.insert(relocateList, { OldSlot = slotIdx, ItemId = mappedId })
+						end
+					end
 				elseif ItemCatalog.GetItem(mappedId) then
-					if GridConfig.CanSlotAcceptItem(slotIdx, mappedId) then
+					if GridConfig.CanSlotAcceptItem(slotIdx, mappedId, clean.CustomPCs) then
 						clean.GridSlots[slotIdx] = mappedId
 					else
 						table.insert(relocateList, { OldSlot = slotIdx, ItemId = mappedId })
@@ -448,7 +472,8 @@ function DataService.SanitizeAndMigrate(raw: any): PersistedProfile
 	end
 
 	for _, entry in relocateList do
-		local slotType: GridConfig.SlotType = if ItemCatalog.IsPC(entry.ItemId) then "PC" else "Server"
+		local isCustomPC = clean.CustomPCs[entry.ItemId] ~= nil
+		local slotType: GridConfig.SlotType = if isCustomPC then "PC" else "Server"
 		local targetSlot: number? = nil
 		for _, candidateSlot in GridConfig.GetSlotsByType(slotType) do
 			if clean.GridSlots[candidateSlot] == nil then
@@ -463,18 +488,19 @@ function DataService.SanitizeAndMigrate(raw: any): PersistedProfile
 
 		if targetSlot then
 			clean.GridSlots[targetSlot] = entry.ItemId
-			if ItemCatalog.IsPC(entry.ItemId) and resolvedWorkerId then
+			if isCustomPC and resolvedWorkerId then
 				clean.SlotWorkers[targetSlot] = resolvedWorkerId
 				assignedWorkers[resolvedWorkerId] = true
 			end
-		else
+		elseif not isCustomPC then
 			clean.Inventory[entry.ItemId] = (clean.Inventory[entry.ItemId] or 0) + 1
 		end
 	end
 
 	for slotIdx, workerRef in rawWorkersBySlot do
 		local resolvedWorkerId = resolveWorkerId(workerRef)
-		if resolvedWorkerId and ItemCatalog.IsPC(clean.GridSlots[slotIdx]) and clean.SlotWorkers[slotIdx] == nil then
+		local placedId = clean.GridSlots[slotIdx]
+		if resolvedWorkerId and placedId and clean.CustomPCs[placedId] ~= nil and clean.SlotWorkers[slotIdx] == nil then
 			clean.SlotWorkers[slotIdx] = resolvedWorkerId
 			assignedWorkers[resolvedWorkerId] = true
 		end
@@ -486,11 +512,13 @@ function DataService.SanitizeAndMigrate(raw: any): PersistedProfile
 	if raw.OnboardingCompleted == true then
 		step = math.max(step, 4)
 	end
-	local hasAnyPC = false
-	for _, itemId in clean.GridSlots do
-		if ItemCatalog.IsPC(itemId) then
-			hasAnyPC = true
-			break
+	local hasAnyPC = next(clean.CustomPCs) ~= nil
+	if not hasAnyPC then
+		for _, itemId in clean.GridSlots do
+			if clean.CustomPCs[itemId] ~= nil then
+				hasAnyPC = true
+				break
+			end
 		end
 	end
 	if hasAnyPC then

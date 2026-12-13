@@ -354,22 +354,44 @@ function HUDController.ApplyState(state: { [string]: any })
 		end
 	end
 
+	local hasPlacedCustomPC = false
+	local placedPCSet: { [string]: boolean } = {}
+	if typeof(state.GridSlots) == "table" and typeof(state.CustomPCs) == "table" then
+		for _, itemId in state.GridSlots do
+			if typeof(itemId) == "string" and state.CustomPCs[itemId] ~= nil then
+				hasPlacedCustomPC = true
+				placedPCSet[itemId] = true
+			end
+		end
+	end
+
+	local unplacedCustomPCs = 0
+	if typeof(state.CustomPCs) == "table" then
+		for pcId in state.CustomPCs do
+			if not placedPCSet[pcId] then
+				unplacedCustomPCs += 1
+			end
+		end
+	end
+
 	if step == 1 then
-		showObjective("Tap Slot 1 to place your first PC!")
+		showObjective("Enter your WORKSTATION next door to build & name your first PC!")
 	elseif step == 2 then
-		if slop < 1 then
-			showObjective("Use your PC to make Slop!")
+		if not hasPlacedCustomPC then
+			showObjective("Press BUILD [B] to place your Custom PC in your office!")
+		elseif slop < 1 then
+			showObjective("Walk to your PC and press [E] to make Slop!")
 		else
 			showObjective("Step on your office UPLOAD PAD to get Cash!")
 		end
 	elseif step == 3 then
-		showObjective("Visit TOWN SHOP HUB in the center to buy PCs, Servers, or Staff!")
+		showObjective("Visit TOWN SHOP HUB in the center for PC Parts, Servers & Staff!")
 	else
 		hideObjectiveSmooth()
 	end
 
 	if inventoryBadge then
-		local invCount = ItemCatalog.CountInventory(state.Inventory)
+		local invCount = ItemCatalog.CountInventory(state.Inventory) + unplacedCustomPCs
 		inventoryBadge.Text = ItemCatalog.FormatNumber(invCount)
 		inventoryBadge.Visible = invCount > 0
 	end

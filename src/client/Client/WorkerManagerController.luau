@@ -371,7 +371,8 @@ local function refreshTeamList()
 			refs.LevelBadge.TextColor3 = Color3.fromHex(if isMax then "#39FF88" else "#FFD147")
 
 			if assignedSlot then
-				local slotRate = GridConfig.PreviewWorkerAutoRate(gridSlots, assignedSlot, rec.RoleId, rec.Level)
+				local customPCs = if currentState and typeof(currentState.CustomPCs) == "table" then currentState.CustomPCs else nil
+				local slotRate = GridConfig.PreviewWorkerAutoRate(gridSlots, assignedSlot, rec.RoleId, rec.Level, customPCs)
 				refs.StatusLabel.Text = multStr .. " • Slot " .. tostring(assignedSlot) .. " (+" .. ItemCatalog.FormatNumber(slotRate) .. "/s)"
 				refs.StatusLabel.TextColor3 = Color3.fromHex("#39FF88")
 			else

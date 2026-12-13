@@ -418,6 +418,24 @@ function PCPartCatalog.ComputePCStats(parts: PCBuildSlots?): ComputedPCStats
 	}
 end
 
+function PCPartCatalog.IsCustomPCId(itemId: any): boolean
+	return typeof(itemId) == "string" and string.match(itemId, "^pc_%d+$") ~= nil
+end
+
+function PCPartCatalog.GetCustomPC(
+	customPCs: { [string]: CustomPCRecord }?,
+	pcId: any
+): CustomPCRecord?
+	if typeof(customPCs) ~= "table" or typeof(pcId) ~= "string" then
+		return nil
+	end
+	local rec = customPCs[pcId]
+	if typeof(rec) == "table" and typeof(rec.Parts) == "table" then
+		return rec
+	end
+	return nil
+end
+
 function PCPartCatalog.ValidateBuild(parts: PCBuildSlots?): (boolean, string?, string?)
 	local stats = PCPartCatalog.ComputePCStats(parts)
 	if #stats.MissingCategories > 0 then

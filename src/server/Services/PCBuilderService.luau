@@ -1,5 +1,6 @@
 --!strict
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TextService = game:GetService("TextService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
@@ -171,7 +172,8 @@ end
 
 function PCBuilderService.FinishBuild(
 	profile: any,
-	customName: any
+	customName: any,
+	userId: number?
 ): (boolean, string?, PCPartCatalog.CustomPCRecord?, boolean?, string?)
 	local wb = ensureWorkbench(profile)
 	local ok, errCode, errMsg = PCPartCatalog.ValidateBuild(wb.Parts)
@@ -184,15 +186,50 @@ function PCBuilderService.FinishBuild(
 	end
 	local customPCs = profile.CustomPCs :: { [string]: PCPartCatalog.CustomPCRecord }
 
+	local isUpdate = typeof(wb.EditingPCId) == "string"
+		and #wb.EditingPCId > 0
+		and customPCs[wb.EditingPCId] == nil
+
+	local trimmedName = ""
+	if typeof(customName) == "string" then
+		local noCtrl = string.gsub(customName, "[%c]", "")
+		local trimmed = string.gsub(noCtrl, "^%s*(.-)%s*$", "%1")
+		trimmed = string.gsub(trimmed, "%s+", " ")
+		trimmedName = string.sub(trimmed, 1, 24)
+	end
+
+	if not isUpdate and #trimmedName == 0 then
+		return false, "NEED_NAME", nil, nil, "Please name your PC before saving!"
+	end
+
+	local resolvedName = trimmedName
+	if #resolvedName > 0 and typeof(userId) == "number" and userId > 0 then
+		local filterOk, filteredOrErr = pcall(function()
+			local result = TextService:FilterStringAsync(resolvedName, userId, Enum.TextFilterContext.PublicChat)
+			return result:GetNonChatStringForBroadcastAsync()
+		end)
+		if filterOk and typeof(filteredOrErr) == "string" then
+			local cleanFiltered = string.sub(string.gsub(filteredOrErr, "^%s*(.-)%s*$", "%1"), 1, 24)
+			if #cleanFiltered > 0 then
+				resolvedName = cleanFiltered
+			end
+		end
+	end
+
+	if resolvedName == "" and isUpdate and typeof(wb.EditingName) == "string" and #wb.EditingName > 0 then
+		resolvedName = string.sub(wb.EditingName, 1, 24)
+	end
+	if resolvedName == "" then
+		resolvedName = "Custom PC"
+	end
+
 	local nextSeq = if typeof(profile.NextPCSeq) == "number" and profile.NextPCSeq >= 1
 		then math.floor(profile.NextPCSeq)
 		else 1
 
 	local pcId = ""
-	local isUpdate = false
-	if typeof(wb.EditingPCId) == "string" and #wb.EditingPCId > 0 and customPCs[wb.EditingPCId] == nil then
+	if isUpdate and typeof(wb.EditingPCId) == "string" then
 		pcId = wb.EditingPCId
-		isUpdate = true
 	else
 		pcId = "pc_" .. tostring(nextSeq)
 		while customPCs[pcId] ~= nil do
@@ -201,21 +238,6 @@ function PCBuilderService.FinishBuild(
 		end
 		nextSeq += 1
 		profile.NextPCSeq = nextSeq
-	end
-
-	local resolvedName = ""
-	if typeof(customName) == "string" then
-		local trimmed = string.gsub(string.sub(customName, 1, 28), "^%s*(.-)%s*$", "%1")
-		if #trimmed > 0 then
-			resolvedName = trimmed
-		end
-	end
-	if resolvedName == "" and typeof(wb.EditingName) == "string" and #wb.EditingName > 0 then
-		resolvedName = string.sub(wb.EditingName, 1, 28)
-	end
-	if resolvedName == "" then
-		local seqNum = tonumber(string.match(pcId, "^pc_(%d+)$")) or math.max(1, nextSeq - 1)
-		resolvedName = "Custom PC #" .. tostring(seqNum)
 	end
 
 	local record: PCPartCatalog.CustomPCRecord = {

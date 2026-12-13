@@ -75,6 +75,10 @@ local function hideStarterPrompt()
 		starterPrompt:Destroy()
 		starterPrompt = nil
 	end
+	local existing = playerGui:FindFirstChild("StarterSlotPrompt")
+	if existing then
+		existing:Destroy()
+	end
 	if starterHighlightActive then
 		starterHighlightActive = false
 		local slot1 = getSlotPart(1)
@@ -91,80 +95,7 @@ local function hideStarterPrompt()
 end
 
 local function showStarterPrompt()
-	local slot1 = getSlotPart(1)
-	if not slot1 then
-		return
-	end
-
-	starterHighlightActive = true
-	slot1.Color = Color3.fromHex("#1B3B4B")
-	local outline = slot1:FindFirstChild("TileOutline")
-	if outline and outline:IsA("SelectionBox") then
-		outline.Color3 = Color3.fromHex("#38E8FF")
-		outline.Transparency = 0
-		outline.LineThickness = 0.08
-	end
-
-	if starterPrompt and starterPrompt.Parent then
-		return
-	end
-
-	local existing = playerGui:FindFirstChild("StarterSlotPrompt")
-	if existing then
-		existing:Destroy()
-	end
-
-	local bb = Instance.new("BillboardGui")
-	bb.Name = "StarterSlotPrompt"
-	bb.Adornee = slot1
-	bb.AlwaysOnTop = true
-	bb.MaxDistance = 45
-	bb.Active = true
-	bb.Size = UDim2.fromOffset(224, 64)
-	bb.StudsOffset = Vector3.new(0, 3.2, 0)
-	bb.Parent = playerGui
-
-	local btn = Instance.new("TextButton")
-	btn.Name = "PlaceButton"
-	btn.Size = UDim2.fromScale(1, 1)
-	btn.BackgroundColor3 = Color3.fromHex("#FFD147")
-	btn.AutoButtonColor = true
-	btn.Font = Enum.Font.GothamBold
-	btn.Text = "Tap: Potato PC (100 Cash)"
-	btn.TextColor3 = Color3.fromHex("#0F172A")
-	btn.TextScaled = true
-	btn.Parent = bb
-
-	local corner = Instance.new("UICorner")
-	corner.CornerRadius = UDim.new(0, 12)
-	corner.Parent = btn
-
-	local stroke = Instance.new("UIStroke")
-	stroke.Color = Color3.fromHex("#FFFFFF")
-	stroke.Thickness = 3
-	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	stroke.Parent = btn
-
-	local tc = Instance.new("UITextSizeConstraint")
-	tc.MinTextSize = 13
-	tc.MaxTextSize = 22
-	tc.Parent = btn
-
-	btn.Activated:Connect(function()
-		if starterPlaceCallback then
-			starterPlaceCallback()
-		end
-	end)
-
-	starterPrompt = bb
-	local startClock = os.clock()
-	bobConn = RunService.Heartbeat:Connect(function()
-		if not bb.Parent then
-			return
-		end
-		local offset = math.sin((os.clock() - startClock) * 3.5) * 0.35
-		bb.StudsOffset = Vector3.new(0, 3.3 + offset, 0)
-	end)
+	hideStarterPrompt()
 end
 
 local function ensurePopupPool()
@@ -258,8 +189,7 @@ function WorldSignifierController.SyncPlotInteractions()
 			if slot1 then
 				local detector = slot1:FindFirstChildOfClass("ClickDetector")
 				if detector then
-					local isOwner = (plot:GetAttribute("OwnerUserId") == localPlayer.UserId)
-					detector.MaxActivationDistance = if (isOwner and latestOnboardingStep == 1) then 32 else 0
+					detector.MaxActivationDistance = 0
 				end
 			end
 			syncPlotPrompts(plot)

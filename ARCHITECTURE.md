@@ -1,6 +1,6 @@
 # ARCHITECTURE.md — AI Slop Simulator
 
-> **Status Sinkronisasi:** Seluruh **29 script `.luau`** telah disinkronkan antara workspace lokal `src/` (via Rojo `v7.7.1`, [default.project.json](file:///d:/roblox/default.project.json) dengan `$ignoreUnknownInstances: true`) dan Roblox Studio Cloud (**v40**). File lokal di `src/` merupakan **Source of Truth** kode.
+> **Status Sinkronisasi:** Seluruh **30 script `.luau`** telah disinkronkan antara workspace lokal `src/` (via Rojo `v7.7.1`, [default.project.json](file:///d:/roblox/default.project.json) dengan `$ignoreUnknownInstances: true`) dan Roblox Studio Cloud (**v42**). File lokal di `src/` merupakan **Source of Truth** kode.
 
 ---
 
@@ -16,41 +16,42 @@ d:\roblox\
 ├── ROADMAP.md                  # Indeks Vertical Slices MVP
 ├── design/                     # DESIGN.md & UI brief mvp-core-ui
 ├── roadmap/                    # PRD.md & spesifikasi slice 01..07
-└── src/                        # Kode .luau lokal (Source of Truth — 29 file)
+└── src/                        # Kode .luau lokal (Source of Truth — 30 file)
     ├── shared/                 -> ReplicatedStorage.Shared
-    │   ├── ItemCatalog.luau    # Katalog Servers buff global/storage + legacy PCs, tabel rename & refund migrasi Parts lama
-    │   ├── PCPartCatalog.luau  # Katalog 18 PC Parts (Case/Motherboard/CPU/VGA/RAM/PSU × 3 tier), Watt & kalkulasi stat rakitan
-    │   ├── PCVisualBuilder.luau# Pembangun model 3D Case mid-tower open-side (Case, PSU, Mobo, CPU, RAM 1/2/4, VGA & ghost bay guides)
+    │   ├── ItemCatalog.luau    # Katalog Servers buff global/storage (mini/cloud/quantum) + tabel rename & refund migrasi PC/Parts lama
+    │   ├── PCPartCatalog.luau  # Katalog 18 PC Parts (Case/Motherboard/CPU/VGA/RAM/PSU × 3 tier), Watt, stat rakitan & helper CustomPC
+    │   ├── PCVisualBuilder.luau# Pembangun model 3D Case mid-tower (openSide true di meja Workstation, false berkaca di meja kantor)
     │   ├── WorkerConfig.luau   # 3 role Worker (Intern/Prompt Engineer/AI Architect), roster max 15, kurva XP & level 1..20
-    │   ├── GridConfig.luau     # Grid 15 slot (1..5 PC kiri, 6..10 PC kanan, 11..15 Server tengah), validasi tipe, buff & rate Worker
+    │   ├── GridConfig.luau     # Grid 15 slot (1..5 PC kiri, 6..10 PC kanan, 11..15 Server tengah), validasi tipe, stat CustomPC, buff & rate Worker
     │   ├── TrendConfig.luau    # 5 Global Trends (x1.0..x3.0), RotationSeconds = 120, formatter
     │   ├── RebirthConfig.luau  # Kurva biaya Rebirth (10K * 1.65^R), Money Multiplier (+0.5/R), & tier Building kelipatan 5/10
     │   └── Remotes.luau        # Resolver aman 26 RemoteEvent & RemoteFunction dari ReplicatedStorage.Remotes
     ├── server/                 -> ServerScriptService
     │   ├── ServerMain.server.luau
     │   └── Services/
-    │       ├── DataService.luau     # Load/Save Profile (v6), SessionLock, PartInventory/CustomPCs/WorkbenchPC (+ EditingName), RTBF
+    │       ├── DataService.luau     # Load/Save Profile (v7), SessionLock, starter PartInventory, refund PC lama, CustomPCs/WorkbenchPC, RTBF
     │       ├── PlotService.luau     # Assign/Release Plot_1..6, Building Upgrade tiers 0..4, Workstation lifecycle & RooftopSign
-    │       ├── GridService.luau     # Model prosedural PCs & Servers, WorkSeat + PromptAnchor UsePCPrompt, AssignedWorker + WorkerBadge
-    │       ├── PCBuilderService.luau# Beli PC Parts, Install/Swap/Remove (cascade) di meja, FinishBuild -> CustomPCs, & LoadPCForEdit
-    │       ├── PCWorkService.luau   # Otoritas sesi duduk Use PC, validasi jarak/slot, click cooldown 0.09s, exit
+    │       ├── GridService.luau     # Meja kantor + PCVisualBuilder CustomPC 3D & Servers, WorkSeat + PromptAnchor UsePCPrompt, AssignedWorker
+    │       ├── PCBuilderService.luau# Beli PC Parts, Install/Swap/Remove (cascade), FinishBuild (wajib nama saat rakit baru + filter), LoadPCForEdit
+    │       ├── PCWorkService.luau   # Otoritas sesi duduk Use PC CustomPC, validasi jarak/slot, click cooldown 0.09s, exit
     │       ├── TrendService.luau    # Rotasi Global Trend 120s tanpa pengulangan berurutan
-    │       ├── WorkerService.luau   # Hire/Assign/Unassign/Fire roster Worker & tick XP per detik produksi aktif + auto level-up
-    │       └── EconomyService.luau  # Player lock, BuyPCPart, Workbench Install/Remove/Finish/LoadPC, UploadPad, HandleRebirth
+    │       ├── WorkerService.luau   # Hire/Assign/Unassign/Fire roster Worker ke CustomPC & tick XP per detik produksi aktif + level-up
+    │       └── EconomyService.luau  # Player lock, BuyPCPart, Workbench, Place/Move/Store CustomPC & Server, UploadPad, HandleRebirth
     └── client/                 -> StarterPlayer.StarterPlayerScripts
         ├── ClientMain.client.luau
         └── Client/
-            ├── HUDController.luau                 # Top strip (Cash/Slop/Trend), tombol REBIRTH [T] (+badge !), WORKERS [R], BUILD [B], objektif, toasts
+            ├── HUDController.luau                 # Top strip (Cash/Slop/Trend), tombol REBIRTH [T] (+badge !), WORKERS [R], BUILD [B] (+badge), objektif, toasts
             ├── RebirthController.luau             # Modal AISlopRebirthModal: multiplier saat ini->berikutnya, progres milestone 5/10, CTA Rebirth
             ├── ShopController.luau                # Modal stasiun Town Hub ("PC PARTS STORE" 6 tab / "SERVER STORE" / "HIRE STAFF")
             ├── WorkerManagerController.luau       # Modal AISlopWorkerModal: My Team (baris selektif + split layout ke kanan)
             ├── WorkerProfilePanel.luau            # Panel profil pekerja kiri (foto dummy portrait, Lv/XP/status, Assign PC/Change & Fire 2-tap)
             ├── TownHubController.luau             # Integrasi ProximityPrompt Town Shop Hub ("PCParts"/"Servers"/"Workers"), auto-close, & UploadPad
-            ├── BuildCameraController.luau         # Kamera Top-Down 15 slot (Slot_13 center): mode Build PC/Server & Assign Worker ke PC
-            ├── WorkstationCameraController.luau   # Kamera orbit meja PC Builder Lab (SIDE/3/4/TOP + drag/zoom), sembunyikan avatar lokal, EXIT [Esc]
+            ├── BuildCameraController.luau         # Kamera Top-Down 15 slot (Slot_13 center): strip CustomPC tak terpasang + Server & Assign Worker ke PC
+            ├── WorkstationCameraController.luau   # Kamera orbit meja PC Builder Lab (SIDE/3/4/TOP + drag/zoom), sembunyikan avatar lokal, Esc intercept modal nama
             ├── WorkstationBuilderController.luau  # UI perakitan kiri/kanan (Build Slots, My PCs Edit, Owned Parts, Power/Output, Finish) & 3D assembly sync
+            ├── PCNameModal.luau                   # Modal input nama Custom PC wajib saat simpan rakitan baru pertama kali (validasi nama kosong)
             ├── PCWorkController.luau              # Overlay Work Mode (WORK / STORAGE FULL — USE UPLOAD PAD / EXIT), desktop click & Esc
-            └── WorldSignifierController.luau      # FloatingFeedbackPool, StarterPrompt, UsePCPrompt, WorkstationPrompt, Billboard
+            └── WorldSignifierController.luau      # FloatingFeedbackPool, UsePCPrompt, WorkstationPrompt, Billboard
 ```
 
 ---
@@ -78,18 +79,18 @@ d:\roblox\
 | :--- | :--- | :--- | :--- |
 | `RequestState` | `RemoteFunction` | C → S | Ambil snapshot awal profil + grid + `Workers` + `SlotWorkers` + `PartInventory` + `CustomPCs` + `WorkbenchPC` + `Rebirths` + `UploadCooldownEndsAt` |
 | `RequestTrend` | `RemoteFunction` | C → S | Ambil Global Trend aktif & `EndsAt` (`workspace:GetServerTimeNow()`) saat join |
-| `RequestStarterPlace` | `RemoteFunction` | C → S | Pasang starter `potato_pc` (`100 Cash`) di `Slot_1`; validasi pemilik & Step 1 |
+| `RequestStarterPlace` | `RemoteFunction` | C → S | *Deprecated* (`DEPRECATED_STARTER`, diarahkan ke Workstation); dipertahankan demi kompatibilitas signature |
 | `RequestUpload` | `RemoteFunction` | C → S | Konversi `Slop` menjadi `math.floor(Slop * TrendMultiplier * RebirthMultiplier) Cash`; wajib berdiri di `UploadPad` (`NOT_ON_PAD`) & cooldown server **2.0 detik** (`COOLDOWN`) |
 | `RequestRebirth` | `RemoteFunction` | C → S | Eksekusi Rebirth bila `Cash >= NextRebirthCost`: reset hanya `Cash` & `Slop` ke `0` (PC/Server/Inventory/Worker tetap utuh), tambah `Rebirths`, naikkan `RebirthMultiplier` (`+0.5x`/Rebirth), catat milestone `5/10`, & terapkan tier bangunan `PlotService.ApplyBuildingTier` |
 | `RequestBuyItem` | `RemoteFunction` | C → S | Beli `Servers` ke `Inventory`; wajib di dekat `ServerShopCounter` (`TOO_FAR`); pembelian PC beli-jadi lama ditolak (`DEPRECATED_PC`) |
 | `RequestBuyPCPart` | `RemoteFunction` | C → S | Beli komponen PC (`Case`/`Motherboard`/`CPU`/`VGA`/`RAM`/`PSU`) ke `PartInventory`; wajib di dekat `PCShopCounter` (`TOO_FAR`) & validasi `Cash` |
 | `RequestWorkbenchInstall` | `RemoteFunction` | C → S | Pasang/tukar part dari `PartInventory` ke `WorkbenchPC.Parts`; wajib di dekat Workstation sendiri (`<= 26` stud) & cek urutan (`NEED_CASE`, `NEED_MOTHERBOARD`) |
 | `RequestWorkbenchRemove` | `RemoteFunction` | C → S | Lepas part dari `WorkbenchPC.Parts` kembali ke `PartInventory` (cascade hapus anak part bila Case/Mobo dilepas) |
-| `RequestWorkbenchFinish` | `RemoteFunction` | C → S | Validasi kelengkapan 6 part & PSU Wattage (`INCOMPLETE_PARTS`, `INSUFFICIENT_POWER`), lalu simpan ke `CustomPCs[pcId]` & bersihkan meja |
+| `RequestWorkbenchFinish` | `RemoteFunction` | C → S | Validasi kelengkapan 6 part, PSU Wattage (`INCOMPLETE_PARTS`, `INSUFFICIENT_POWER`), & nama wajib saat rakit baru (`NEED_NAME`, filter `TextService` hingga `24` karakter), lalu simpan ke `CustomPCs[pcId]` |
 | `RequestWorkbenchLoadPC` | `RemoteFunction` | C → S | Pindahkan PC dari `CustomPCs` ke `WorkbenchPC` (anti-dupe, blokir jika terpasang di kantor `PC_IN_OFFICE` atau meja terisi `BENCH_OCCUPIED`) |
-| `RequestPlaceItem` | `RemoteFunction` | C → S | Taruh PC/Server dari `Inventory` ke `Slot_1..15`; validasi tipe (`WRONG_SLOT_TYPE`) |
-| `RequestMoveItem` | `RemoteFunction` | C → S | Pindah PC/Server antar slot kosong `Slot_1..15` sesuai tipe (`WRONG_SLOT_TYPE`); ikut memindahkan `workerId` & exit sesi manual |
-| `RequestStoreItem` | `RemoteFunction` | C → S | Kembalikan item dari `Slot_1..15` ke `Inventory`; Worker terpasang otomatis dilepas menjadi idle di roster |
+| `RequestPlaceItem` | `RemoteFunction` | C → S | Taruh `CustomPC` tak terpasang atau `Server` dari `Inventory` ke `Slot_1..15`; anti-dupe (`ALREADY_PLACED`) & validasi tipe (`WRONG_SLOT_TYPE`) |
+| `RequestMoveItem` | `RemoteFunction` | C → S | Pindah `CustomPC`/`Server` antar slot kosong `Slot_1..15` sesuai tipe (`WRONG_SLOT_TYPE`); ikut memindahkan `workerId` & exit sesi manual |
+| `RequestStoreItem` | `RemoteFunction` | C → S | Lepas `CustomPC` dari slot (tetap tersimpan di `CustomPCs` agar bisa dipasang ulang/edit) atau kembalikan `Server` ke `Inventory`; Worker otomatis dilepas idle |
 | `RequestHireWorker` | `RemoteFunction` | C → S | Rekrut Worker baru ke `Workers` (maks `15`); wajib berada di dekat `WorkerHireCounter` Town Shop Hub (`TOO_FAR`) & bayar 1x `HirePrice` |
 | `RequestAssignWorker` | `RemoteFunction` | C → S | Tugaskan `workerId` dari roster ke PC di `Slot_1..10` (pindah dari slot lama bila sedang aktif); nonaktifkan `UsePCPrompt` |
 | `RequestUnassignWorker` | `RemoteFunction` | C → S | Lepas Worker dari PC di `Slot_1..10` kembali idle di `Workers`; aktifkan lagi `UsePCPrompt` |
@@ -109,24 +110,24 @@ d:\roblox\
 
 - **DataStore:** `DataStoreService:GetDataStore("PlayerProfile_v1")`
 - **Key Format:** `"User_" .. tostring(userId)` · **RTBF UserIds:** `{ userId }` jika `userId > 0`, selain itu `{}`
-- **Keamanan & Locking:** `UpdateAsync` dengan `SessionLock = { JobId, Timestamp }` (`TTL = 120s`), `3x` retry backoff (`0.5s`, `1.0s`, `2.0s`), autosave tiap `60s` untuk profil `dirty`, `BindToClose`, fallback *read-only* (`CanSave = false`), migrasi **v1–v5 → v6**: mempertahankan data legacy + menambahkan sanitasi `PartInventory`, `CustomPCs`, `NextPCSeq`, dan `WorkbenchPC` (termasuk menjaga `EditingPCId` & `EditingName` saat disconnect di tengah proses edit).
+- **Keamanan & Locking:** `UpdateAsync` dengan `SessionLock = { JobId, Timestamp }` (`TTL = 120s`), `3x` retry backoff (`0.5s`, `1.0s`, `2.0s`), autosave tiap `60s` untuk profil `dirty`, `BindToClose`, fallback *read-only* (`CanSave = false`), migrasi **v1–v6 → v7**: refund `Cash` penuh atas legacy pre-built PCs (`potato_pc`/`gamer_rig`/`quantum_pc`/`ai_server_rack`) di `Inventory`/`GridSlots`, membebaskan Worker yang terpasang padanya menjadi idle, mencegah duplikasi `CustomPC` di `GridSlots`, membekali profil baru 1 set starter Part Tier 1 di `PartInventory`, serta menjaga sanitasi `CustomPCs` & `WorkbenchPC` (`EditingPCId`/`EditingName`).
 
 | Field | Tipe | Default / Aturan | Keterangan |
 | :--- | :--- | :--- | :--- |
-| `SchemaVersion` | `number` | `6` | Versi skema sanitasi/migrasi |
+| `SchemaVersion` | `number` | `7` | Versi skema sanitasi/migrasi |
 | `Cash` | `number` | `100` (`ItemCatalog.StarterCash`) | Integer `>= 0` (di-reset ke `0` saat Rebirth) |
 | `Slop` | `number` | `0` | Angka `>= 0`, di-clamp ke `MaxSlop` saat load (di-reset ke `0` saat Rebirth) |
-| `Inventory` | `{ [string]: number }` | `{}` | Jumlah item `Servers` (+ PC legacy sementara) per `itemId` (`>= 1`) |
-| `PartInventory` | `{ [string]: number }` | `{}` | Jumlah stok komponen PC (`Case`/`Motherboard`/`CPU`/`VGA`/`RAM`/`PSU`) per `partId` |
+| `Inventory` | `{ [string]: number }` | `{}` | Jumlah item `Servers` per `itemId` (`>= 1`) |
+| `PartInventory` | `{ [string]: number }` | `Starter Kit Tier 1` | Jumlah stok komponen PC (`case_office`, `mobo_basic`, `cpu_dual`, `vga_budget`, `ram_8gb`, `psu_350w` x1 pada akun baru) |
 | `CustomPCs` | `{ [string]: CustomPCRecord }` | `{}` | Peta PC rakitan lengkap & valid daya PSU (`Id`, `Name`, `Parts`) |
 | `NextPCSeq` | `number` | `1` | Counter unik pembuat ID `pc_<seq>` |
 | `WorkbenchPC` | `WorkbenchState` | `{ EditingPCId = nil, EditingName = nil, Parts = {} }` | Draft rakitan / PC yang sedang di-edit di meja Workstation |
 | `Workers` | `{ [string]: WorkerRecord }` | `{}` | Roster staff (`Id`, `RoleId`, `Name`, `Level` `1..20`, `XP`); maks `15` |
 | `NextWorkerSeq` | `number` | `1` | Counter unik pembuat ID `w_<seq>` |
-| `GridSlots` | `{ [string]: string }` | `{}` | Peta `"1".."15"` → `itemId` PC (`1..10`) / Server (`11..15`) valid |
-| `SlotWorkers` | `{ [string]: string }` | `{}` | Peta `"1".."10"` → `workerId` pada `Workers` yang ditugaskan ke PC tersebut |
+| `GridSlots` | `{ [string]: string }` | `{}` | Peta `"1".."15"` → `pc_<seq>` (`CustomPC` unik di `1..10`) / `Servers` (`11..15`) |
+| `SlotWorkers` | `{ [string]: string }` | `{}` | Peta `"1".."10"` → `workerId` pada `Workers` yang ditugaskan ke `CustomPC` tersebut |
 | `Rebirths` | `number` | `0` | Integer `>= 0`; total Rebirth untuk multiplier `1.0 + Rebirths * 0.5` & tier bangunan |
 | `ClaimedMilestones` | `{ [string]: boolean }` | `{}` | Peta milestone Rebirth kelipatan 5/10 (`"r_<n>"`) |
-| `OnboardingStep` | `number` | `1` (clamp `1..4`) | `1`=Slot 1, `2`=Use PC & Upload, `3`=Open Workers/Shop, `4`=Selesai |
+| `OnboardingStep` | `number` | `1` (clamp `1..4`) | `1`=Workstation rakit & namai PC, `2`=Place Custom PC / Use PC & Upload, `3`=Town Hub, `4`=Selesai |
 | `OnboardingCompleted` | `boolean` | `false` (`step >= 4`) | Akun lama dengan `true` otomatis bermigrasi ke `Step 4` |
 | `SessionLock` | `table?` | `{ JobId, Timestamp }` | Dilepas (`nil`) saat player keluar / `BindToClose` |

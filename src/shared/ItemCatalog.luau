@@ -4,15 +4,13 @@ local ItemCatalog = {}
 ItemCatalog.StarterCash = 100
 ItemCatalog.BaseMaxSlop = 100
 ItemCatalog.TickInterval = 1
-ItemCatalog.Categories = { "PCs", "Servers" }
+ItemCatalog.Categories = { "Servers" }
 
 export type ItemDefinition = {
 	Id: string,
 	Name: string,
-	Category: "PCs" | "Servers",
+	Category: "Servers",
 	Price: number,
-	SlopPerClick: number?,
-	AutoBaseSlopPerSecond: number?,
 	GlobalSpeedBonus: number?,
 	StorageBonus: number?,
 	StatLabel: string,
@@ -22,42 +20,6 @@ export type ItemDefinition = {
 }
 
 ItemCatalog.Items = {
-	potato_pc = {
-		Id = "potato_pc",
-		Name = "Potato PC",
-		Category = "PCs",
-		Price = 100,
-		SlopPerClick = 5,
-		AutoBaseSlopPerSecond = 5,
-		StatLabel = "+5/click | Auto 5/s",
-		Order = 1,
-		AccentHex = "#39FF88",
-		IconText = "PC",
-	},
-	gamer_rig = {
-		Id = "gamer_rig",
-		Name = "Gamer Rig",
-		Category = "PCs",
-		Price = 450,
-		SlopPerClick = 20,
-		AutoBaseSlopPerSecond = 20,
-		StatLabel = "+20/click | Auto 20/s",
-		Order = 2,
-		AccentHex = "#38E8FF",
-		IconText = "RIG",
-	},
-	quantum_pc = {
-		Id = "quantum_pc",
-		Name = "Quantum PC",
-		Category = "PCs",
-		Price = 1800,
-		SlopPerClick = 75,
-		AutoBaseSlopPerSecond = 75,
-		StatLabel = "+75/click | Auto 75/s",
-		Order = 3,
-		AccentHex = "#FF4FD8",
-		IconText = "QPC",
-	},
 	mini_server = {
 		Id = "mini_server",
 		Name = "Mini Server",
@@ -100,6 +62,9 @@ ItemCatalog.LegacyRefundPrices = {
 	cooling_fan = 250,
 	ssd_storage = 350,
 	liquid_cooler = 1200,
+	potato_pc = 100,
+	gamer_rig = 450,
+	quantum_pc = 1800,
 } :: { [string]: number }
 
 ItemCatalog.LegacyItemRenames = {
@@ -111,11 +76,7 @@ function ItemCatalog.GetItem(itemId: string): ItemDefinition?
 end
 
 function ItemCatalog.IsPC(itemId: string?): boolean
-	if typeof(itemId) ~= "string" then
-		return false
-	end
-	local def = ItemCatalog.Items[itemId]
-	return def ~= nil and def.Category == "PCs"
+	return typeof(itemId) == "string" and string.match(itemId, "^pc_%d+$") ~= nil
 end
 
 function ItemCatalog.IsServer(itemId: string?): boolean

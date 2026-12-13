@@ -1,8 +1,10 @@
 --!strict
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local ItemCatalog = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ItemCatalog"))
-local WorkerConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("WorkerConfig"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
+local WorkerConfig = require(Shared:WaitForChild("WorkerConfig"))
+local PCPartCatalog = require(Shared:WaitForChild("PCPartCatalog"))
 
 local GridConfig = {}
 
@@ -63,13 +65,20 @@ function GridConfig.GetSlotType(slotIndex: number): SlotType?
 	return if meta then meta.SlotType else nil
 end
 
-function GridConfig.CanSlotAcceptItem(slotIndex: number, itemId: string?): boolean
+function GridConfig.CanSlotAcceptItem(
+	slotIndex: number,
+	itemId: string?,
+	customPCs: { [string]: PCPartCatalog.CustomPCRecord }?
+): boolean
 	if not GridConfig.IsValidSlot(slotIndex) or typeof(itemId) ~= "string" then
 		return false
 	end
 	local slotType = GridConfig.GetSlotType(slotIndex)
 	if slotType == "PC" then
-		return ItemCatalog.IsPC(itemId)
+		if typeof(customPCs) == "table" then
+			return PCPartCatalog.GetCustomPC(customPCs, itemId) ~= nil
+		end
+		return PCPartCatalog.IsCustomPCId(itemId)
 	elseif slotType == "Server" then
 		return ItemCatalog.IsServer(itemId)
 	end
@@ -150,7 +159,8 @@ end
 function GridConfig.ComputeSlotManualClick(
 	gridSlots: { [any]: string }?,
 	slotWorkers: { [any]: string }?,
-	slotIndex: number
+	slotIndex: number,
+	customPCs: { [string]: PCPartCatalog.CustomPCRecord }?
 ): number
 	if not GridConfig.IsValidSlot(slotIndex) then
 		return 0
@@ -162,20 +172,25 @@ function GridConfig.ComputeSlotManualClick(
 	end
 
 	local itemId = clean[slotIndex]
-	local def = if itemId then ItemCatalog.GetItem(itemId) else nil
-	if not def or def.Category ~= "PCs" or not def.SlopPerClick or def.SlopPerClick <= 0 then
+	local pcRec = PCPartCatalog.GetCustomPC(customPCs, itemId)
+	if not pcRec then
+		return 0
+	end
+	local stats = PCPartCatalog.ComputePCStats(pcRec.Parts)
+	if not stats.IsComplete or stats.SlopPerClick <= 0 then
 		return 0
 	end
 
 	local speedBonus = GridConfig.GetGlobalSpeedBonus(clean)
-	return round2(def.SlopPerClick * (1 + speedBonus))
+	return round2(stats.SlopPerClick * (1 + speedBonus))
 end
 
 function GridConfig.ComputeSlotAutoRate(
 	gridSlots: { [any]: string }?,
 	slotWorkers: { [any]: string }?,
 	workers: { [string]: WorkerConfig.WorkerRecord }?,
-	slotIndex: number
+	slotIndex: number,
+	customPCs: { [string]: PCPartCatalog.CustomPCRecord }?
 ): number
 	if not GridConfig.IsValidSlot(slotIndex) or typeof(workers) ~= "table" then
 		return 0
@@ -184,8 +199,12 @@ function GridConfig.ComputeSlotAutoRate(
 	local cleanWorkers = normalizeSlotWorkers(slotWorkers)
 
 	local pcId = clean[slotIndex]
-	local pcDef = if pcId then ItemCatalog.GetItem(pcId) else nil
-	if not pcDef or pcDef.Category ~= "PCs" or not pcDef.AutoBaseSlopPerSecond or pcDef.AutoBaseSlopPerSecond <= 0 then
+	local pcRec = PCPartCatalog.GetCustomPC(customPCs, pcId)
+	if not pcRec then
+		return 0
+	end
+	local stats = PCPartCatalog.ComputePCStats(pcRec.Parts)
+	if not stats.IsComplete or stats.AutoBaseSlopPerSecond <= 0 then
 		return 0
 	end
 
@@ -197,22 +216,27 @@ function GridConfig.ComputeSlotAutoRate(
 
 	local speedBonus = GridConfig.GetGlobalSpeedBonus(clean)
 	local workerMult = WorkerConfig.GetEffectiveMultiplier(worker.RoleId, worker.Level or 1)
-	return round2(pcDef.AutoBaseSlopPerSecond * (1 + speedBonus) * workerMult)
+	return round2(stats.AutoBaseSlopPerSecond * (1 + speedBonus) * workerMult)
 end
 
 function GridConfig.PreviewWorkerAutoRate(
 	gridSlots: { [any]: string }?,
 	slotIndex: number,
 	roleId: string,
-	level: number?
+	level: number?,
+	customPCs: { [string]: PCPartCatalog.CustomPCRecord }?
 ): number
 	if not GridConfig.IsValidSlot(slotIndex) then
 		return 0
 	end
 	local clean = normalizeGrid(gridSlots)
 	local pcId = clean[slotIndex]
-	local pcDef = if pcId then ItemCatalog.GetItem(pcId) else nil
-	if not pcDef or pcDef.Category ~= "PCs" or not pcDef.AutoBaseSlopPerSecond or pcDef.AutoBaseSlopPerSecond <= 0 then
+	local pcRec = PCPartCatalog.GetCustomPC(customPCs, pcId)
+	if not pcRec then
+		return 0
+	end
+	local stats = PCPartCatalog.ComputePCStats(pcRec.Parts)
+	if not stats.IsComplete or stats.AutoBaseSlopPerSecond <= 0 then
 		return 0
 	end
 	if not WorkerConfig.IsValidRole(roleId) then
@@ -221,13 +245,14 @@ function GridConfig.PreviewWorkerAutoRate(
 
 	local speedBonus = GridConfig.GetGlobalSpeedBonus(clean)
 	local workerMult = WorkerConfig.GetEffectiveMultiplier(roleId, level or 1)
-	return round2(pcDef.AutoBaseSlopPerSecond * (1 + speedBonus) * workerMult)
+	return round2(stats.AutoBaseSlopPerSecond * (1 + speedBonus) * workerMult)
 end
 
 function GridConfig.ComputeProduction(
 	gridSlots: { [any]: string }?,
 	slotWorkers: { [any]: string }?,
-	workers: { [string]: WorkerConfig.WorkerRecord }?
+	workers: { [string]: WorkerConfig.WorkerRecord }?,
+	customPCs: { [string]: PCPartCatalog.CustomPCRecord }?
 ): (number, number, { SynergyLink })
 	local clean = normalizeGrid(gridSlots)
 	local cleanWorkers = normalizeSlotWorkers(slotWorkers)
@@ -249,9 +274,8 @@ function GridConfig.ComputeProduction(
 					Label = formatSpeedLabel(def.GlobalSpeedBonus) .. " ALL",
 				})
 			end
-			if def.Category == "PCs" then
-				totalSlopPerSec += GridConfig.ComputeSlotAutoRate(clean, cleanWorkers, workers, slotIdx)
-			end
+		elseif PCPartCatalog.GetCustomPC(customPCs, itemId) then
+			totalSlopPerSec += GridConfig.ComputeSlotAutoRate(clean, cleanWorkers, workers, slotIdx, customPCs)
 		end
 	end
 
