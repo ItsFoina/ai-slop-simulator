@@ -19,6 +19,7 @@ local Remotes = {
 	RequestStarterPlace = getRemote("RequestStarterPlace") :: RemoteFunction,
 	RequestUpload = getRemote("RequestUpload") :: RemoteFunction,
 	RequestBuyItem = getRemote("RequestBuyItem") :: RemoteFunction,
+	RequestBuyPCPart = getRemote("RequestBuyPCPart") :: RemoteFunction,
 	RequestPlaceItem = getRemote("RequestPlaceItem") :: RemoteFunction,
 	RequestMoveItem = getRemote("RequestMoveItem") :: RemoteFunction,
 	RequestStoreItem = getRemote("RequestStoreItem") :: RemoteFunction,

@@ -18,6 +18,7 @@ local PCWorkController = require(Client:WaitForChild("PCWorkController"))
 
 local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
 local WorkerConfig = require(Shared:WaitForChild("WorkerConfig"))
+local PCPartCatalog = require(Shared:WaitForChild("PCPartCatalog"))
 
 local actionInFlight = false
 local latestState: { [string]: any }? = nil
@@ -271,6 +272,40 @@ local function onBuyItemRequested(itemId: string): { [string]: any }
 	return res
 end
 
+local function onBuyPCPartRequested(partId: string): { [string]: any }
+	if not latestState or latestState.Ready ~= true then
+		HUDController.ShowToast("Profile is still loading", true)
+		return { Success = false, Message = "Profile is still loading" }
+	end
+	if actionInFlight then
+		return { Success = false, Message = "Action in progress" }
+	end
+
+	actionInFlight = true
+	local ok, res = pcall(function()
+		return Remotes.RequestBuyPCPart:InvokeServer(partId)
+	end)
+	actionInFlight = false
+
+	if not ok or typeof(res) ~= "table" then
+		HUDController.ShowToast("Purchase failed, try again", true)
+		return { Success = false, Message = "Purchase failed" }
+	end
+
+	if res.Success then
+		if res.State then
+			applySnapshot(res.State)
+		end
+		local def = PCPartCatalog.GetPart(partId)
+		local partName = if def then def.Name else partId
+		HUDController.ShowToast("Bought " .. partName .. "!", false)
+	elseif res.Message then
+		HUDController.ShowToast(tostring(res.Message), true)
+	end
+
+	return res
+end
+
 local function onPlaceNowRequested(itemId: string)
 	ShopController.Close()
 	if not WorldSignifierController.HasOwnedPlot() then
@@ -504,6 +539,7 @@ end
 HUDController.Init(onBuildRequested, onWorkersRequested, onRebirthRequested)
 ShopController.Init({
 	OnBuyItem = onBuyItemRequested,
+	OnBuyPCPart = onBuyPCPartRequested,
 	OnHireWorker = onHireWorkerRequested,
 	OnPlaceNow = onPlaceNowRequested,
 })

@@ -8,7 +8,7 @@ local RebirthConfig = require(Shared:WaitForChild("RebirthConfig"))
 
 local TownHubController = {}
 
-export type StationKind = "PCs" | "Servers" | "Workers"
+export type StationKind = "PCParts" | "Servers" | "Workers"
 
 export type TownHubCallbacks = {
 	OnOpenStation: (station: StationKind) -> (),
@@ -34,8 +34,13 @@ local activeStationPart: BasePart? = nil
 local connectedPrompts: { [ProximityPrompt]: boolean } = {}
 local started = false
 
-local function isValidStation(value: any): boolean
-	return value == "PCs" or value == "Servers" or value == "Workers"
+local function normalizeStation(value: any): StationKind?
+	if value == "PCParts" or value == "PCs" then
+		return "PCParts"
+	elseif value == "Servers" or value == "Workers" then
+		return value
+	end
+	return nil
 end
 
 local function bindPrompt(prompt: ProximityPrompt)
@@ -48,12 +53,12 @@ local function bindPrompt(prompt: ProximityPrompt)
 		if triggerPlayer ~= localPlayer or not callbacks then
 			return
 		end
-		local station = prompt:GetAttribute("ShopStation")
-		if not isValidStation(station) then
+		local station = normalizeStation(prompt:GetAttribute("ShopStation"))
+		if not station then
 			return
 		end
 		activeStationPart = if prompt.Parent and prompt.Parent:IsA("BasePart") then prompt.Parent else nil
-		callbacks.OnOpenStation(station :: StationKind)
+		callbacks.OnOpenStation(station)
 	end)
 end
 

@@ -1,7 +1,7 @@
 # PROGRESS.md — AI Slop Simulator
 
 - **Place:** `slop simulator` (`placeId: 79726775281619`, `universeId: 10785761110`)
-- **Versi Cloud Terakhir:** **v36** (`TeamCreate`)
+- **Versi Cloud Terakhir:** **v38** (`TeamCreate`)
 - **Toolchain Lokal:** Rojo **`v7.7.1`** (via Aftman global) + Studio MCP + GitHub (`https://github.com/ItsFoina/ai-slop-simulator.git`)
 
 ---
@@ -35,24 +35,23 @@
 - [x] **Town Shop Hub Fisik & `UploadPad` Cooldown 2 Detik (`v32`):** Memindahkan seluruh pembelian (`PCs`, `Servers`) dan perekrutan (`Workers`) ke 3 counter fisik ber-`ProximityPrompt` (`PCShopCounter`, `ServerShopCounter`, `WorkerHireCounter`) di dalam `TOWN SHOP HUB` ([TownHubController.luau](file:///d:/roblox/src/client/Client/TownHubController.luau), [ShopController.luau](file:///d:/roblox/src/client/Client/ShopController.luau)); menghapus tombol `SHOP` dan `UPLOAD` dari HUD ([HUDController.luau](file:///d:/roblox/src/client/Client/HUDController.luau)) serta menghapus tab `Hire Staff` dari `WorkerManager` ([WorkerManagerController.luau](file:///d:/roblox/src/client/Client/WorkerManagerController.luau)); serta menambahkan `UploadPad` per-kantor di template `OfficeBuilding` lengkap dengan validasi jarak server & cooldown **2.0 detik** ([EconomyService.luau](file:///d:/roblox/src/server/Services/EconomyService.luau)); **22 script** Rojo & **20 Remote** tersinkronisasi, tersimpan ke Cloud **v32**, serta lolos Playtest QA & inspeksi screenshot (`0` error skrip).
 - [x] **Sistem Rebirth & Upgrade Bangunan Kelipatan 5/10 (`v34`):** Menambahkan [RebirthConfig.luau](file:///d:/roblox/src/shared/RebirthConfig.luau) (`BaseCost = 10000`, `CostGrowth = 1.65`, `+0.5x` Money Multiplier per Rebirth, milestone setiap `5`/`10` Rebirth), remote `RequestRebirth`, migrasi `SchemaVersion = 5` (`Rebirths` & `ClaimedMilestones` di [DataService.luau](file:///d:/roblox/src/server/Services/DataService.luau)), eksekusi server `HandleRebirth` yang hanya me-reset `Cash` & `Slop` ke `0` sambil mempertahankan PC, Server, Inventory, dan Worker ([EconomyService.luau](file:///d:/roblox/src/server/Services/EconomyService.luau)), stacking Money Multiplier dengan Global Trend pada payout & preview `UploadPad` ([TownHubController.luau](file:///d:/roblox/src/client/Client/TownHubController.luau)), tombol HUD `REBIRTH [T]` + ready badge `!` ([HUDController.luau](file:///d:/roblox/src/client/Client/HUDController.luau)), modal [RebirthController.luau](file:///d:/roblox/src/client/Client/RebirthController.luau), serta upgrade visual bangunan `UpgradeDecor` Tier `0..4` (`Neon Studio HQ` R5, `Executive Gold Tower` R10, `Cyber Megacorp` R15, `Quantum Empire HQ` R20+) & hook placeholder hadiah milestone di [PlotService.luau](file:///d:/roblox/src/server/Services/PlotService.luau); **24 script** Rojo & **21 Remote** tersinkronisasi, tersimpan ke Cloud **v34**, dan lolos Playtest QA + inspeksi screenshot (`0` error luau game).
 - [x] **Workstation & PC Builder Desk Camera — Slice W1 (`v36`):** Membangun template `ServerStorage.Templates.WorkstationBuilding` (`Atomic`, `BuildDesk`, `CaseBuildPad` `"PC BUILD ZONE"`, `CaseAnchor`, `WorkstationPrompt`, lampu meja, serta pintu kaca samping kantor utama antara `RightGlassWall` dan `RightGlassWallFront` dengan `WalkwayConnector` `0` tabrakan); menambahkan lifecycle `Workstation` & pewarnaan tier Rebirth di [PlotService.luau](file:///d:/roblox/src/server/Services/PlotService.luau); membuat [WorkstationCameraController.luau](file:///d:/roblox/src/client/Client/WorkstationCameraController.luau) (zoom meja tanpa avatar lokal via `LocalTransparencyModifier = 1`, kamera orbit drag/zoom, preset `SIDE` / `3/4` / `TOP`, dan `EXIT [Esc]`); serta menyambungkannya lewat [WorldSignifierController.luau](file:///d:/roblox/src/client/Client/WorldSignifierController.luau) & [ClientMain.client.luau](file:///d:/roblox/src/client/ClientMain.client.luau); **25 script** Rojo tersinkronisasi, tersimpan ke Cloud **v36**, dan lolos Playtest QA + inspeksi screenshot (`0` error skrip Luau).
+- [x] **Katalog Komponen PC (`PCPartCatalog`) & `PC PARTS STORE` Town Hub — Slice W2 (`v38`):** Menambahkan [PCPartCatalog.luau](file:///d:/roblox/src/shared/PCPartCatalog.luau) (`18` komponen: `Case`, `Motherboard`, `CPU`, `VGA`, `RAM`, `PSU` × 3 tier lengkap dengan `Watts`, `WattCapacity`, `BonusMultiplier`, `ComputePCStats`, & `ValidateBuild`); membuat [PCBuilderService.luau](file:///d:/roblox/src/server/Services/PCBuilderService.luau) dan remote `RequestBuyPCPart` ([Remotes.luau](file:///d:/roblox/src/shared/Remotes.luau)); meningkatkan DataStore [DataService.luau](file:///d:/roblox/src/server/Services/DataService.luau) ke `SCHEMA_VERSION = 6` (`PartInventory`, `CustomPCs`, `NextPCSeq`, `WorkbenchPC`); menambahkan `HandleBuyPCPart` & menolak pembelian PC beli-jadi lama (`DEPRECATED_PC`) di [EconomyService.luau](file:///d:/roblox/src/server/Services/EconomyService.luau); serta mengubah counter & modal `PCShopCounter` menjadi **`PC PARTS STORE`** dengan 6 tab kategori di [TownHubController.luau](file:///d:/roblox/src/client/Client/TownHubController.luau) & [ShopController.luau](file:///d:/roblox/src/client/Client/ShopController.luau); **27 script** Rojo & **22 Remote** tersinkronisasi, tersimpan ke Cloud **v38**, dan lolos Playtest QA + inspeksi screenshot (`0` error skrip Luau).
 
 ---
 
 ## Sedang Dikerjakan
 
-- **Custom PC Builder Roadmap (Slices W2–W4):** Slice W1 (`Workstation` + kamera meja bebas avatar) selesai; siap lanjut ke **Slice W2** (Katalog `PCPartsConfig`: Case, Motherboard, CPU, VGA, RAM, PSU + ubah `PC STORE` Town Hub menjadi `PC PARTS STORE`, hapus sistem PC jadi lama).
+- **Custom PC Builder Roadmap (Slices W3–W4):** Slice W1 & W2 selesai; siap lanjut ke **Slice W3** (Perakitan PC detail di meja Workstation: pilih `Case` ke `CaseAnchor`, pasang `Motherboard`/`CPU`/`VGA`/`RAM`/`PSU` secara visual, cek daya PSU `Watt`, & simpan/edit `CustomPC`).
 
 ---
 
 ## Berikutnya
 
-1. **Slice W2 — Katalog Komponen PC (`PCPartsConfig`) & `PC PARTS STORE` Town Hub:**
-   - Mengganti `PC Store` di Town Shop Hub dengan pembelian part PC (`Case`, `Motherboard`, `CPU`, `VGA`, `RAM`, `PSU`) dan migrasi/penghapusan sistem PC beli-jadi lama.
-2. **Slice W3 — Perakitan PC Detail di Meja Workstation (`BuildPC`):**
-   - Memilih Case di `CaseAnchor` (Case transparan/terbuka untuk inspeksi internal), memasang `Motherboard`, `CPU`, `VGA`, `RAM`, `PSU` secara visual (placeholder 3D bersih), validasi kelengkapan 6 part & daya PSU (`Watt`), serta menyimpan rakitan sebagai `BuiltPC` ke Inventory (bisa diedit/upgrade ulang).
-3. **Slice W4 — Penempatan Rakitan PC ke Gedung Utama & Produksi Worker:**
-   - Memasang `BuiltPC` dari Inventory ke `Slot_1..10` gedung utama, menghubungkan stat hasil rakitan ke `Use PC` manual & otomasi Worker, serta QA end-to-end.
-4. **Polish Lanjutan:** `roblox-economy-balancing`, `roblox-ui-implementation`, `roblox-animation-audio-feedback`, dan `roblox-asset-pipeline` (upgrade model 3D detail).
+1. **Slice W3 — Perakitan PC Detail di Meja Workstation (`BuildPC`):**
+   - Memilih Case di `CaseAnchor` (Case terbuka/transparan untuk inspeksi internal), memasang `Motherboard`, `CPU`, `VGA`, `RAM`, `PSU` secara visual (placeholder 3D bersih), validasi kelengkapan 6 part & daya PSU (`Watt`), serta menyimpan rakitan sebagai `CustomPC` ke Inventory (bisa dibuka kembali di Workstation untuk di-upgrade/ganti part).
+2. **Slice W4 — Penempatan Rakitan PC ke Gedung Utama & Produksi Worker:**
+   - Memasang `CustomPC` dari Inventory ke `Slot_1..10` gedung utama, menghubungkan stat hasil rakitan ke `Use PC` manual & otomasi Worker, serta QA end-to-end.
+3. **Polish Lanjutan:** `roblox-economy-balancing`, `roblox-ui-implementation`, `roblox-animation-audio-feedback`, dan `roblox-asset-pipeline` (upgrade model 3D detail).
 
 ---
 

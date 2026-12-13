@@ -8,6 +8,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
 local GridConfig = require(Shared:WaitForChild("GridConfig"))
 local WorkerConfig = require(Shared:WaitForChild("WorkerConfig"))
+local PCPartCatalog = require(Shared:WaitForChild("PCPartCatalog"))
 
 export type PersistedProfile = {
 	SchemaVersion: number,
@@ -16,6 +17,10 @@ export type PersistedProfile = {
 	Rebirths: number,
 	ClaimedMilestones: { [string]: boolean },
 	Inventory: { [string]: number },
+	PartInventory: { [string]: number },
+	CustomPCs: { [string]: PCPartCatalog.CustomPCRecord },
+	NextPCSeq: number,
+	WorkbenchPC: PCPartCatalog.WorkbenchState,
 	GridSlots: { [number]: string },
 	SlotWorkers: { [number]: string },
 	Workers: { [string]: WorkerConfig.WorkerRecord },
@@ -25,7 +30,7 @@ export type PersistedProfile = {
 }
 
 local DATASTORE_NAME = "PlayerProfile_v1"
-local SCHEMA_VERSION = 5
+local SCHEMA_VERSION = 6
 local SESSION_LOCK_TTL = 120
 local AUTOSAVE_INTERVAL = 60
 local MAX_RETRIES = 3
@@ -59,6 +64,13 @@ local function createDefaultProfile(): PersistedProfile
 		Rebirths = 0,
 		ClaimedMilestones = {},
 		Inventory = {},
+		PartInventory = {},
+		CustomPCs = {},
+		NextPCSeq = 1,
+		WorkbenchPC = {
+			EditingPCId = nil,
+			Parts = {},
+		},
 		GridSlots = {},
 		SlotWorkers = {},
 		Workers = {},
@@ -66,6 +78,79 @@ local function createDefaultProfile(): PersistedProfile
 		OnboardingStep = 1,
 		OnboardingCompleted = false,
 	}
+end
+
+local function sanitizePartInventory(rawInv: any): { [string]: number }
+	local cleanInv: { [string]: number } = {}
+	if typeof(rawInv) ~= "table" then
+		return cleanInv
+	end
+	for partId, count in rawInv do
+		if typeof(partId) == "string" and PCPartCatalog.GetPart(partId) and isFiniteNumber(count) and count > 0 then
+			cleanInv[partId] = math.floor(count)
+		end
+	end
+	return cleanInv
+end
+
+local function sanitizePCBuildSlots(rawParts: any): PCPartCatalog.PCBuildSlots
+	local cleanParts: PCPartCatalog.PCBuildSlots = {}
+	if typeof(rawParts) ~= "table" then
+		return cleanParts
+	end
+	for _, category in PCPartCatalog.Categories do
+		local partId = rawParts[category]
+		if typeof(partId) == "string" and PCPartCatalog.IsPartInCategory(partId, category) then
+			(cleanParts :: { [string]: any })[category] = partId
+		end
+	end
+	return cleanParts
+end
+
+local function sanitizeCustomPCs(rawPCs: any, rawNextSeq: any): ({ [string]: PCPartCatalog.CustomPCRecord }, number)
+	local cleanPCs: { [string]: PCPartCatalog.CustomPCRecord } = {}
+	local nextPCSeq = if isFiniteNumber(rawNextSeq) then math.max(1, math.floor(rawNextSeq)) else 1
+	if typeof(rawPCs) ~= "table" then
+		return cleanPCs, nextPCSeq
+	end
+	for pcId, rec in rawPCs do
+		if typeof(pcId) == "string" and #pcId > 0 and #pcId <= 40 and typeof(rec) == "table" then
+			local parts = sanitizePCBuildSlots(rec.Parts)
+			if PCPartCatalog.ValidateBuild(parts) then
+				local pcName = if typeof(rec.Name) == "string" and #rec.Name > 0
+					then string.sub(rec.Name, 1, 32)
+					else "Custom PC"
+				cleanPCs[pcId] = {
+					Id = pcId,
+					Name = pcName,
+					Parts = parts,
+				}
+				local suffix = tonumber(string.match(pcId, "^pc_(%d+)$"))
+				if suffix and suffix >= nextPCSeq then
+					nextPCSeq = suffix + 1
+				end
+			end
+		end
+	end
+	return cleanPCs, nextPCSeq
+end
+
+local function sanitizeWorkbenchPC(
+	rawWb: any,
+	validCustomPCs: { [string]: PCPartCatalog.CustomPCRecord }
+): PCPartCatalog.WorkbenchState
+	local state: PCPartCatalog.WorkbenchState = {
+		EditingPCId = nil,
+		Parts = {},
+	}
+	if typeof(rawWb) ~= "table" then
+		return state
+	end
+	if typeof(rawWb.EditingPCId) == "string" and validCustomPCs[rawWb.EditingPCId] ~= nil then
+		state.EditingPCId = rawWb.EditingPCId
+	end
+	state.Parts = sanitizePCBuildSlots(rawWb.Parts)
+	return state
 end
 
 local function isApiDisabledError(errMsg: string): boolean
@@ -148,6 +233,10 @@ local function serializeForStore(runtimeData: any): { [string]: any }
 		end
 	end
 
+	local cleanPartInventory = sanitizePartInventory(runtimeData.PartInventory)
+	local cleanCustomPCs, nextPCSeq = sanitizeCustomPCs(runtimeData.CustomPCs, runtimeData.NextPCSeq)
+	local cleanWorkbench = sanitizeWorkbenchPC(runtimeData.WorkbenchPC, cleanCustomPCs)
+
 	local nextSeq = if isFiniteNumber(runtimeData.NextWorkerSeq)
 		then math.max(1, math.floor(runtimeData.NextWorkerSeq))
 		else 1
@@ -173,6 +262,10 @@ local function serializeForStore(runtimeData: any): { [string]: any }
 		Rebirths = rebirths,
 		ClaimedMilestones = cleanMilestones,
 		Inventory = cleanInventory,
+		PartInventory = cleanPartInventory,
+		CustomPCs = cleanCustomPCs,
+		NextPCSeq = nextPCSeq,
+		WorkbenchPC = cleanWorkbench,
 		GridSlots = cleanGrid,
 		SlotWorkers = cleanSlotWorkers,
 		Workers = cleanWorkersMap,
@@ -204,6 +297,12 @@ function DataService.SanitizeAndMigrate(raw: any): PersistedProfile
 			end
 		end
 	end
+
+	clean.PartInventory = sanitizePartInventory(raw.PartInventory)
+	local sanitizedPCs, nextPCSeq = sanitizeCustomPCs(raw.CustomPCs, raw.NextPCSeq)
+	clean.CustomPCs = sanitizedPCs
+	clean.NextPCSeq = nextPCSeq
+	clean.WorkbenchPC = sanitizeWorkbenchPC(raw.WorkbenchPC, clean.CustomPCs)
 
 	local nextSeq = if isFiniteNumber(raw.NextWorkerSeq) then math.max(1, math.floor(raw.NextWorkerSeq)) else 1
 	local workerCount = 0

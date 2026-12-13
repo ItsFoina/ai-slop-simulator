@@ -6,13 +6,15 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
 local WorkerConfig = require(Shared:WaitForChild("WorkerConfig"))
+local PCPartCatalog = require(Shared:WaitForChild("PCPartCatalog"))
 
 local ShopController = {}
 
-export type ShopMode = "PCs" | "Servers" | "Workers"
+export type ShopMode = "PCParts" | "Servers" | "Workers"
 
 export type ShopCallbacks = {
 	OnBuyItem: (itemId: string) -> { [string]: any },
+	OnBuyPCPart: ((partId: string) -> { [string]: any })?,
 	OnHireWorker: (roleId: string) -> { [string]: any },
 	OnPlaceNow: (itemId: string) -> (),
 }
@@ -23,6 +25,7 @@ type CardRefs = {
 	BuyStroke: UIStroke,
 	OwnedLabel: TextLabel,
 	ItemDef: ItemCatalog.ItemDefinition?,
+	PartDef: PCPartCatalog.PCPartDef?,
 	RoleDef: WorkerConfig.WorkerRoleDef?,
 	Pending: boolean,
 	FeedbackUntil: number,
@@ -39,11 +42,14 @@ local rosterBadgeLabel: TextLabel
 local cashBadgeFrame: Frame
 local cashBadgeLabel: TextLabel
 local closeButton: TextButton
+local partTabBar: Frame
+local partTabButtons: { [PCPartCatalog.PartCategory]: { Btn: TextButton, Stroke: UIStroke } } = {}
 local itemsScroll: ScrollingFrame
 local gridLayout: UIGridLayout
 
 local cardRefsById: { [string]: CardRefs } = {}
-local activeMode: ShopMode = "PCs"
+local activeMode: ShopMode = "PCParts"
+local activePartCategory: PCPartCatalog.PartCategory = "Case"
 local currentState: { [string]: any }? = nil
 local callbacks: ShopCallbacks? = nil
 local anyActionInFlight = false
@@ -93,11 +99,11 @@ local function updateResponsiveLayout()
 	local isNarrow = viewport.X < 600
 	local cols = if isNarrow then 2 else 3
 	if isNarrow then
-		sheet.Size = UDim2.fromScale(0.94, 0.74)
+		sheet.Size = UDim2.fromScale(0.94, 0.78)
 	elseif viewport.Y < 520 then
 		sheet.Size = UDim2.fromScale(0.86, 0.84)
 	else
-		sheet.Size = UDim2.fromScale(0.82, 0.72)
+		sheet.Size = UDim2.fromScale(0.82, 0.74)
 	end
 
 	local paddingAdjust = math.ceil((10 * (cols - 1)) / cols)
@@ -111,11 +117,50 @@ local function updateResponsiveLayout()
 	end
 end
 
+local function refreshPartTabVisuals()
+	for cat, refs in partTabButtons do
+		local selected = (activePartCategory == cat)
+		refs.Btn.BackgroundColor3 = if selected then Color3.fromHex("#1B3B4B") else Color3.fromHex("#1E2636")
+		refs.Btn.TextColor3 = if selected then Color3.fromHex("#38E8FF") else Color3.fromHex("#CBD5E1")
+		refs.Stroke.Color = if selected then Color3.fromHex("#38E8FF") else Color3.fromHex("#2B364C")
+		refs.Stroke.Thickness = if selected then 2 else 1.5
+	end
+end
+
 local function refreshCardVisual(refs: CardRefs)
 	local cash = if currentState then (currentState.Cash or 0) else 0
 	local now = os.clock()
 
-	if refs.ItemDef then
+	if refs.PartDef then
+		local partInv = if currentState and typeof(currentState.PartInventory) == "table"
+			then currentState.PartInventory
+			else {}
+		local owned = partInv[refs.PartDef.Id] or 0
+		refs.OwnedLabel.Visible = owned > 0
+		refs.OwnedLabel.Text = "Owned: " .. tostring(owned)
+
+		if refs.Pending then
+			refs.BuyButton.BackgroundColor3 = Color3.fromHex("#FFD147")
+			refs.BuyButton.TextColor3 = Color3.fromHex("#0F172A")
+			refs.BuyButton.Text = "..."
+			refs.BuyStroke.Color = Color3.fromHex("#FFFFFF")
+		elseif now < refs.FeedbackUntil then
+			refs.BuyButton.BackgroundColor3 = Color3.fromHex("#22C55E")
+			refs.BuyButton.TextColor3 = Color3.fromHex("#0F172A")
+			refs.BuyButton.Text = "Bought!"
+			refs.BuyStroke.Color = Color3.fromHex("#FFFFFF")
+		elseif cash >= refs.PartDef.Price then
+			refs.BuyButton.BackgroundColor3 = Color3.fromHex("#FFD147")
+			refs.BuyButton.TextColor3 = Color3.fromHex("#0F172A")
+			refs.BuyButton.Text = ItemCatalog.FormatNumber(refs.PartDef.Price) .. " Cash"
+			refs.BuyStroke.Color = Color3.fromHex("#2B364C")
+		else
+			refs.BuyButton.BackgroundColor3 = Color3.fromHex("#273145")
+			refs.BuyButton.TextColor3 = Color3.fromHex("#FF5A5F")
+			refs.BuyButton.Text = ItemCatalog.FormatNumber(refs.PartDef.Price) .. " Cash"
+			refs.BuyStroke.Color = Color3.fromHex("#FF5A5F")
+		end
+	elseif refs.ItemDef then
 		local inv = if currentState and typeof(currentState.Inventory) == "table" then currentState.Inventory else {}
 		local owned = inv[refs.ItemDef.Id] or 0
 		refs.OwnedLabel.Visible = owned > 0
@@ -181,6 +226,9 @@ end
 local function refreshAllCards()
 	for _, refs in cardRefsById do
 		refreshCardVisual(refs)
+	end
+	if activeMode == "PCParts" then
+		refreshPartTabVisuals()
 	end
 	if cashBadgeLabel then
 		local cash = if currentState then (currentState.Cash or 0) else 0
@@ -305,8 +353,8 @@ local function renderMode(mode: ShopMode)
 	activeMode = mode
 
 	if headerTitle then
-		if mode == "PCs" then
-			headerTitle.Text = "PC STORE"
+		if mode == "PCParts" then
+			headerTitle.Text = "PC PARTS STORE"
 			headerTitle.TextColor3 = Color3.fromHex("#38E8FF")
 		elseif mode == "Servers" then
 			headerTitle.Text = "SERVER STORE"
@@ -315,6 +363,15 @@ local function renderMode(mode: ShopMode)
 			headerTitle.Text = "HIRE STAFF"
 			headerTitle.TextColor3 = Color3.fromHex("#FFD147")
 		end
+	end
+
+	local isPCParts = (mode == "PCParts")
+	if partTabBar then
+		partTabBar.Visible = isPCParts
+	end
+	if itemsScroll then
+		itemsScroll.Position = if isPCParts then UDim2.fromOffset(0, 100) else UDim2.fromOffset(0, 62)
+		itemsScroll.Size = if isPCParts then UDim2.new(1, 0, 1, -100) else UDim2.new(1, 0, 1, -62)
 	end
 
 	for _, child in itemsScroll:GetChildren() do
@@ -334,6 +391,7 @@ local function renderMode(mode: ShopMode)
 				BuyStroke = buyStroke,
 				OwnedLabel = ownedLbl,
 				ItemDef = nil,
+				PartDef = nil,
 				RoleDef = def,
 				Pending = false,
 				FeedbackUntil = 0,
@@ -368,6 +426,52 @@ local function renderMode(mode: ShopMode)
 				end
 			end)
 		end
+	elseif mode == "PCParts" then
+		for _, def in PCPartCatalog.GetByCategory(activePartCategory) do
+			local statText = "T" .. tostring(def.Tier) .. " • " .. def.StatLabel
+			local card, buyBtn, buyStroke, ownedLbl = createCardFrame("Card_" .. def.Id, def.IconText, def.AccentHex, def.Name, statText)
+			local refs: CardRefs = {
+				Root = card,
+				BuyButton = buyBtn,
+				BuyStroke = buyStroke,
+				OwnedLabel = ownedLbl,
+				ItemDef = nil,
+				PartDef = def,
+				RoleDef = nil,
+				Pending = false,
+				FeedbackUntil = 0,
+			}
+			cardRefsById[def.Id] = refs
+			refreshCardVisual(refs)
+
+			buyBtn.Activated:Connect(function()
+				if not callbacks or not callbacks.OnBuyPCPart or anyActionInFlight or refs.Pending then
+					return
+				end
+
+				anyActionInFlight = true
+				refs.Pending = true
+				refreshCardVisual(refs)
+
+				local res = callbacks.OnBuyPCPart(def.Id)
+
+				refs.Pending = false
+				anyActionInFlight = false
+
+				if res and res.Success then
+					refs.FeedbackUntil = os.clock() + 1.2
+					refreshAllCards()
+					task.delay(1.25, function()
+						if cardRefsById[def.Id] == refs then
+							refreshCardVisual(refs)
+						end
+					end)
+				else
+					refreshCardVisual(refs)
+					shakeButton(buyBtn)
+				end
+			end)
+		end
 	else
 		for _, def in ItemCatalog.GetByCategory(mode) do
 			local card, buyBtn, buyStroke, ownedLbl = createCardFrame("Card_" .. def.Id, def.IconText, def.AccentHex, def.Name, def.StatLabel)
@@ -377,6 +481,7 @@ local function renderMode(mode: ShopMode)
 				BuyStroke = buyStroke,
 				OwnedLabel = ownedLbl,
 				ItemDef = def,
+				PartDef = nil,
 				RoleDef = nil,
 				Pending = false,
 				FeedbackUntil = 0,
@@ -584,6 +689,46 @@ function ShopController.Init(shopCallbacks: ShopCallbacks)
 	addStroke(closeButton, "#FF5A5F", 2)
 	addTextConstraint(closeButton, 18, 26)
 	closeButton.Parent = header
+
+	table.clear(partTabButtons)
+	partTabBar = Instance.new("Frame")
+	partTabBar.Name = "PartTabBar"
+	partTabBar.Position = UDim2.fromOffset(0, 56)
+	partTabBar.Size = UDim2.new(1, 0, 0, 36)
+	partTabBar.BackgroundTransparency = 1
+	partTabBar.Visible = false
+	partTabBar.Parent = sheet
+
+	local catCount = #PCPartCatalog.Categories
+	for idx, category in PCPartCatalog.Categories do
+		local tabBtn = Instance.new("TextButton")
+		tabBtn.Name = "Tab_" .. category
+		tabBtn.Position = UDim2.new((idx - 1) / catCount, 3, 0, 0)
+		tabBtn.Size = UDim2.new(1 / catCount, -6, 1, 0)
+		tabBtn.BackgroundColor3 = Color3.fromHex("#1E2636")
+		tabBtn.Font = Enum.Font.GothamBold
+		tabBtn.Text = PCPartCatalog.CategoryLabels[category] or category
+		tabBtn.TextColor3 = Color3.fromHex("#CBD5E1")
+		tabBtn.TextScaled = true
+		addCorner(tabBtn, 8)
+		local tabStroke = addStroke(tabBtn, "#2B364C", 1.5)
+		addTextConstraint(tabBtn, 10, 15)
+		tabBtn.Parent = partTabBar
+
+		partTabButtons[category] = {
+			Btn = tabBtn,
+			Stroke = tabStroke,
+		}
+
+		tabBtn.Activated:Connect(function()
+			if activePartCategory ~= category then
+				activePartCategory = category
+				if activeMode == "PCParts" then
+					renderMode("PCParts")
+				end
+			end
+		end)
+	end
 
 	itemsScroll = Instance.new("ScrollingFrame")
 	itemsScroll.Name = "ItemsScroll"

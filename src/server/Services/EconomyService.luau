@@ -6,6 +6,7 @@ local ItemCatalog = require(ReplicatedStorage.Shared.ItemCatalog)
 local GridConfig = require(ReplicatedStorage.Shared.GridConfig)
 local WorkerConfig = require(ReplicatedStorage.Shared.WorkerConfig)
 local RebirthConfig = require(ReplicatedStorage.Shared.RebirthConfig)
+local PCPartCatalog = require(ReplicatedStorage.Shared.PCPartCatalog)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local PlotService = require(script.Parent.PlotService)
@@ -14,6 +15,7 @@ local DataService = require(script.Parent.DataService)
 local TrendService = require(script.Parent.TrendService)
 local PCWorkService = require(script.Parent.PCWorkService)
 local WorkerService = require(script.Parent.WorkerService)
+local PCBuilderService = require(script.Parent.PCBuilderService)
 
 export type PlayerProfile = {
 	Cash: number,
@@ -30,6 +32,10 @@ export type PlayerProfile = {
 	Workers: { [string]: WorkerConfig.WorkerRecord },
 	NextWorkerSeq: number,
 	Inventory: { [string]: number },
+	PartInventory: { [string]: number },
+	CustomPCs: { [string]: PCPartCatalog.CustomPCRecord },
+	NextPCSeq: number,
+	WorkbenchPC: PCPartCatalog.WorkbenchState,
 	LastUploadTime: number,
 	LastActionTime: number,
 	ActionLocked: boolean,
@@ -44,6 +50,18 @@ local profiles: { [number]: PlayerProfile } = {}
 local loadingUsers: { [number]: boolean } = {}
 local removingUsers: { [number]: boolean } = {}
 local started = false
+
+local function cloneCustomPCs(src: { [string]: PCPartCatalog.CustomPCRecord }): { [string]: PCPartCatalog.CustomPCRecord }
+	local out: { [string]: PCPartCatalog.CustomPCRecord } = {}
+	for pcId, rec in src do
+		out[pcId] = {
+			Id = rec.Id,
+			Name = rec.Name,
+			Parts = table.clone(rec.Parts) :: PCPartCatalog.PCBuildSlots,
+		}
+	end
+	return out
+end
 
 local function buildSnapshot(profile: PlayerProfile): { [string]: any }
 	local serializedGrid: { [string]: string } = {}
@@ -76,6 +94,13 @@ local function buildSnapshot(profile: PlayerProfile): { [string]: any }
 		Workers = serializedRoster,
 		NextWorkerSeq = profile.NextWorkerSeq,
 		Inventory = table.clone(profile.Inventory),
+		PartInventory = table.clone(profile.PartInventory),
+		CustomPCs = cloneCustomPCs(profile.CustomPCs),
+		NextPCSeq = profile.NextPCSeq,
+		WorkbenchPC = {
+			EditingPCId = profile.WorkbenchPC.EditingPCId,
+			Parts = table.clone(profile.WorkbenchPC.Parts) :: PCPartCatalog.PCBuildSlots,
+		},
 		UploadCooldownEndsAt = if profile.LastUploadTime > 0 then (profile.LastUploadTime + UPLOAD_COOLDOWN) else 0,
 	}
 end
@@ -344,8 +369,15 @@ function EconomyService.HandleBuyItem(player: Player, itemId: any, extraArg: any
 		if not itemDef or typeof(itemDef.Price) ~= "number" or itemDef.Price <= 0 then
 			return { Success = false, Code = "UNKNOWN_ITEM", Message = "Unknown item" }
 		end
+		if ItemCatalog.IsPC(itemDef.Id) then
+			return {
+				Success = false,
+				Code = "DEPRECATED_PC",
+				Message = "Buy PC Parts and build PCs at your Workstation!",
+			}
+		end
 
-		local stationName = if ItemCatalog.IsPC(itemDef.Id) then "PCShopCounter" else "ServerShopCounter"
+		local stationName = "ServerShopCounter"
 		if not isPlayerNearTownStation(player, stationName) then
 			return { Success = false, Code = "TOO_FAR", Message = "Walk to the Town Shop Hub to buy!" }
 		end
@@ -372,6 +404,46 @@ function EconomyService.HandleBuyItem(player: Player, itemId: any, extraArg: any
 		return {
 			Success = true,
 			ItemId = itemDef.Id,
+			NewCount = newCount,
+			State = buildSnapshot(profile),
+		}
+	end)
+end
+
+function EconomyService.HandleBuyPCPart(player: Player, partId: any, extraArg: any): { [string]: any }
+	return withPlayerLock(player, function(profile)
+		if extraArg ~= nil then
+			return { Success = false, Code = "INVALID_PAYLOAD", Message = "Invalid purchase request" }
+		end
+		if not isPlayerNearTownStation(player, "PCShopCounter") then
+			return {
+				Success = false,
+				Code = "TOO_FAR",
+				Message = "Walk to PC Parts Store at Town Shop Hub!",
+			}
+		end
+
+		local ok, errCode, def, newCount, errMsg = PCBuilderService.BuyPart(profile, partId)
+		if not ok or not def then
+			return {
+				Success = false,
+				Code = errCode,
+				Message = errMsg or "Could not buy PC part",
+			}
+		end
+
+		if profile.OnboardingStep == 3 then
+			profile.OnboardingStep = 4
+		end
+
+		DataService.MarkDirty(player.UserId)
+		updateLeaderstats(player, profile)
+		PlotService.UpdatePlotCash(player, profile.Cash)
+		syncPlayer(player, profile)
+
+		return {
+			Success = true,
+			PartId = def.Id,
 			NewCount = newCount,
 			State = buildSnapshot(profile),
 		}
@@ -757,6 +829,10 @@ function EconomyService.OnPlayerAdded(player: Player)
 		Workers = loadedData.Workers,
 		NextWorkerSeq = loadedData.NextWorkerSeq,
 		Inventory = loadedData.Inventory,
+		PartInventory = loadedData.PartInventory,
+		CustomPCs = loadedData.CustomPCs,
+		NextPCSeq = loadedData.NextPCSeq,
+		WorkbenchPC = loadedData.WorkbenchPC,
 		LastUploadTime = 0,
 		LastActionTime = 0,
 		ActionLocked = false,
@@ -872,6 +948,10 @@ function EconomyService.Init()
 
 	Remotes.RequestBuyItem.OnServerInvoke = function(player: Player, itemId: any, extraArg: any)
 		return EconomyService.HandleBuyItem(player, itemId, extraArg)
+	end
+
+	Remotes.RequestBuyPCPart.OnServerInvoke = function(player: Player, partId: any, extraArg: any)
+		return EconomyService.HandleBuyPCPart(player, partId, extraArg)
 	end
 
 	Remotes.RequestPlaceItem.OnServerInvoke = function(player: Player, itemId: any, slotIndex: any, extraArg: any)
