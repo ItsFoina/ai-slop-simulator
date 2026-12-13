@@ -11,6 +11,7 @@ local ShopController = require(Client:WaitForChild("ShopController"))
 local BuildCameraController = require(Client:WaitForChild("BuildCameraController"))
 local WorkerManagerController = require(Client:WaitForChild("WorkerManagerController"))
 local RebirthController = require(Client:WaitForChild("RebirthController"))
+local WorkstationCameraController = require(Client:WaitForChild("WorkstationCameraController"))
 local TownHubController = require(Client:WaitForChild("TownHubController"))
 local WorldSignifierController = require(Client:WaitForChild("WorldSignifierController"))
 local PCWorkController = require(Client:WaitForChild("PCWorkController"))
@@ -112,6 +113,9 @@ local function onUploadRequested()
 end
 
 local function onWorkersRequested()
+	if WorkstationCameraController.IsActive() then
+		return
+	end
 	if not latestState or latestState.Ready ~= true then
 		HUDController.ShowToast("Profile is still loading", true)
 		return
@@ -132,6 +136,9 @@ local function onWorkersRequested()
 end
 
 local function onBuildRequested()
+	if WorkstationCameraController.IsActive() then
+		return
+	end
 	if not latestState or latestState.Ready ~= true then
 		HUDController.ShowToast("Profile is still loading", true)
 		return
@@ -156,6 +163,9 @@ local function onBuildRequested()
 end
 
 local function onRebirthRequested()
+	if WorkstationCameraController.IsActive() then
+		return
+	end
 	if not latestState or latestState.Ready ~= true then
 		HUDController.ShowToast("Profile is still loading", true)
 		return
@@ -173,6 +183,29 @@ local function onRebirthRequested()
 		WorkerManagerController.Close()
 	end
 	RebirthController.Toggle()
+end
+
+local function onWorkstationRequested(plot: Model)
+	if not latestState or latestState.Ready ~= true then
+		HUDController.ShowToast("Profile is still loading", true)
+		return
+	end
+	if PCWorkController.IsActive() then
+		PCWorkController.RequestExit()
+	end
+	if BuildCameraController.IsActive() then
+		BuildCameraController.Exit(true)
+	end
+	if ShopController.IsOpen() then
+		ShopController.Close()
+	end
+	if WorkerManagerController.IsOpen() then
+		WorkerManagerController.Close()
+	end
+	if RebirthController.IsOpen() then
+		RebirthController.Close()
+	end
+	WorkstationCameraController.Enter(plot)
 end
 
 local function onExecuteRebirthRequested(): { [string]: any }
@@ -508,7 +541,22 @@ BuildCameraController.Init({
 		HUDController.SetVisible(true)
 	end,
 })
-WorldSignifierController.Init(onStarterPlaceRequested)
+WorkstationCameraController.Init({
+	OnEnter = function()
+		HUDController.SetVisible(false)
+	end,
+	OnExit = function()
+		HUDController.SetVisible(true)
+		WorldSignifierController.SyncPlotInteractions()
+	end,
+})
+WorldSignifierController.Init(
+	onStarterPlaceRequested,
+	onWorkstationRequested,
+	function()
+		return WorkstationCameraController.IsActive()
+	end
+)
 PCWorkController.Init({
 	OnSessionChanged = function(active: boolean)
 		HUDController.SetWorkMode(active)
@@ -516,6 +564,9 @@ PCWorkController.Init({
 })
 TownHubController.Init({
 	OnOpenStation = function(station)
+		if WorkstationCameraController.IsActive() then
+			return
+		end
 		if not latestState or latestState.Ready ~= true then
 			return
 		end
@@ -606,7 +657,7 @@ end)
 
 -- Desktop convenience shortcuts: [B] Build, [R] Workers, [T] Rebirth
 UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
-	if gameProcessed then
+	if gameProcessed or WorkstationCameraController.IsActive() then
 		return
 	end
 	if UserInputService.PreferredInput ~= Enum.PreferredInput.KeyboardAndMouse then

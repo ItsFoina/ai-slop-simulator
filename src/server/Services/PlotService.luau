@@ -30,6 +30,15 @@ local function getBuildingTemplate(): Model
 	return template
 end
 
+local function getWorkstationTemplate(): Model?
+	local templates = ServerStorage:FindFirstChild("Templates")
+	local template = if templates then templates:FindFirstChild("WorkstationBuilding") else nil
+	if template and template:IsA("Model") then
+		return template
+	end
+	return nil
+end
+
 local function setPlotOccupiedVisuals(plot: Model, occupied: boolean): Model?
 	local floor = plot:FindFirstChild("Floor")
 	if floor and floor:IsA("BasePart") then
@@ -61,14 +70,15 @@ local function setPlotOccupiedVisuals(plot: Model, occupied: boolean): Model?
 		end
 	end
 
+	local buildingResult: Model? = nil
 	local existingBuilding = plot:FindFirstChild("Building")
 	if occupied then
 		if existingBuilding and existingBuilding:IsA("Model") then
-			return existingBuilding
+			buildingResult = existingBuilding
 		elseif existingBuilding then
 			existingBuilding:Destroy()
 		end
-		if floor and floor:IsA("BasePart") then
+		if not buildingResult and floor and floor:IsA("BasePart") then
 			local building = getBuildingTemplate():Clone()
 			building.Name = "Building"
 			if building.PrimaryPart then
@@ -76,15 +86,39 @@ local function setPlotOccupiedVisuals(plot: Model, occupied: boolean): Model?
 			end
 			building:PivotTo(floor.CFrame)
 			building.Parent = plot
-			return building
+			buildingResult = building
 		end
-		return nil
 	else
 		if existingBuilding then
 			existingBuilding:Destroy()
 		end
-		return nil
 	end
+
+	local existingWorkstation = plot:FindFirstChild("Workstation")
+	if occupied then
+		if existingWorkstation and not existingWorkstation:IsA("Model") then
+			existingWorkstation:Destroy()
+			existingWorkstation = nil
+		end
+		if not existingWorkstation and floor and floor:IsA("BasePart") then
+			local wsTemplate = getWorkstationTemplate()
+			if wsTemplate then
+				local ws = wsTemplate:Clone()
+				ws.Name = "Workstation"
+				if ws.PrimaryPart then
+					ws.WorldPivot = ws.PrimaryPart.CFrame
+				end
+				ws:PivotTo(floor.CFrame * CFrame.new(33, 0, 4))
+				ws.Parent = plot
+			end
+		end
+	else
+		if existingWorkstation then
+			existingWorkstation:Destroy()
+		end
+	end
+
+	return buildingResult
 end
 
 local function addDecorPart(
@@ -145,7 +179,7 @@ local function applyBuildingTierVisuals(plot: Model, rebirths: number)
 	if accentStrip and accentStrip:IsA("BasePart") then
 		accentStrip.Color = Color3.fromHex(tier.AccentHex)
 	end
-	for _, glassName in { "LeftGlassWall", "RightGlassWall" } do
+	for _, glassName in { "LeftGlassWall", "RightGlassWall", "RightGlassWallFront" } do
 		local gWall = building:FindFirstChild(glassName)
 		if gWall and gWall:IsA("BasePart") then
 			gWall.Color = Color3.fromHex(tier.GlassHex)
@@ -154,6 +188,18 @@ local function applyBuildingTierVisuals(plot: Model, rebirths: number)
 	local rooftopBorder = building:FindFirstChild("RooftopNeonBorder")
 	if rooftopBorder and rooftopBorder:IsA("BasePart") then
 		rooftopBorder.Color = Color3.fromHex(tier.AccentHex)
+	end
+
+	local workstation = plot:FindFirstChild("Workstation")
+	if workstation then
+		local wsAccent = workstation:FindFirstChild("RoofAccentStrip")
+		if wsAccent and wsAccent:IsA("BasePart") then
+			wsAccent.Color = Color3.fromHex(tier.AccentHex)
+		end
+		local wsGlass = workstation:FindFirstChild("LeftGlassWall")
+		if wsGlass and wsGlass:IsA("BasePart") then
+			wsGlass.Color = Color3.fromHex(tier.GlassHex)
+		end
 	end
 
 	local oldDecor = building:FindFirstChild("UpgradeDecor")
@@ -380,6 +426,7 @@ function PlotService.Init()
 							OwnerCash = child:GetAttribute("OwnerCash"),
 							PlacedCount = if placedFolder then #placedFolder:GetChildren() else 0,
 							HasBuilding = child:FindFirstChild("Building") ~= nil,
+							HasWorkstation = child:FindFirstChild("Workstation") ~= nil,
 							FloorHex = if floorPart and floorPart:IsA("BasePart") then floorPart.Color:ToHex() else "",
 						})
 					end

@@ -27,10 +27,14 @@ local starterPrompt: BillboardGui? = nil
 local bobConn: RBXScriptConnection? = nil
 local popupPool: { PopupSlot } = {}
 local starterPlaceCallback: (() -> ())? = nil
+local workstationCallback: ((plot: Model) -> ())? = nil
+local isWorkstationActiveFn: (() -> boolean)? = nil
 local currentTrend: { [string]: any }? = nil
 local latestOnboardingStep = 1
 local trendLoopStarted = false
 local watchedPlotModels: { [Model]: boolean } = {}
+local watchedPlotWorkstations: { [Model]: boolean } = {}
+local boundWorkstationPrompts: { [ProximityPrompt]: boolean } = {}
 local starterHighlightActive = false
 
 local function getOwnedPlot(): Model?
@@ -215,13 +219,29 @@ end
 local function syncPlotPrompts(plot: Model)
 	local isOwner = (plot:GetAttribute("OwnerUserId") == localPlayer.UserId)
 	local placed = plot:FindFirstChild("PlacedModels")
-	if not placed then
-		return
+	if placed then
+		for _, desc in placed:GetDescendants() do
+			if desc:IsA("ProximityPrompt") and desc.Name == "UsePCPrompt" then
+				local workerAttr = tostring(desc:GetAttribute("WorkerId") or "")
+				desc.Enabled = isOwner and (workerAttr == "")
+			end
+		end
 	end
-	for _, desc in placed:GetDescendants() do
-		if desc:IsA("ProximityPrompt") and desc.Name == "UsePCPrompt" then
-			local workerAttr = tostring(desc:GetAttribute("WorkerId") or "")
-			desc.Enabled = isOwner and (workerAttr == "")
+
+	local ws = plot:FindFirstChild("Workstation")
+	if ws then
+		local wsPrompt = ws:FindFirstChild("WorkstationPrompt", true)
+		if wsPrompt and wsPrompt:IsA("ProximityPrompt") then
+			local wsActive = if isWorkstationActiveFn then isWorkstationActiveFn() else false
+			wsPrompt.Enabled = isOwner and (not wsActive)
+			if not boundWorkstationPrompts[wsPrompt] then
+				boundWorkstationPrompts[wsPrompt] = true
+				wsPrompt.Triggered:Connect(function()
+					if plot:GetAttribute("OwnerUserId") == localPlayer.UserId and workstationCallback then
+						workstationCallback(plot)
+					end
+				end)
+			end
 		end
 	end
 end
@@ -248,6 +268,14 @@ function WorldSignifierController.SyncPlotInteractions()
 				watchedPlotModels[plot] = true
 				placed.DescendantAdded:Connect(function(desc)
 					if desc:IsA("ProximityPrompt") and desc.Name == "UsePCPrompt" then
+						task.defer(syncPlotPrompts, plot)
+					end
+				end)
+			end
+			if not watchedPlotWorkstations[plot] then
+				watchedPlotWorkstations[plot] = true
+				plot.DescendantAdded:Connect(function(desc)
+					if desc.Name == "Workstation" or (desc:IsA("ProximityPrompt") and desc.Name == "WorkstationPrompt") then
 						task.defer(syncPlotPrompts, plot)
 					end
 				end)
@@ -387,8 +415,14 @@ function WorldSignifierController.ApplyTrend(trend: { [string]: any })
 	refreshStreetBillboard()
 end
 
-function WorldSignifierController.Init(onStarterPlaceRequested: () -> ())
+function WorldSignifierController.Init(
+	onStarterPlaceRequested: () -> (),
+	onWorkstationRequested: ((plot: Model) -> ())?,
+	isWorkstationActive: (() -> boolean)?
+)
 	starterPlaceCallback = onStarterPlaceRequested
+	workstationCallback = onWorkstationRequested
+	isWorkstationActiveFn = isWorkstationActive
 	ensurePopupPool()
 	WorldSignifierController.SyncPlotInteractions()
 	if not trendLoopStarted then
