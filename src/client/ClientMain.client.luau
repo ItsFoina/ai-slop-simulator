@@ -12,6 +12,7 @@ local BuildCameraController = require(Client:WaitForChild("BuildCameraController
 local WorkerManagerController = require(Client:WaitForChild("WorkerManagerController"))
 local RebirthController = require(Client:WaitForChild("RebirthController"))
 local WorkstationCameraController = require(Client:WaitForChild("WorkstationCameraController"))
+local WorkstationBuilderController = require(Client:WaitForChild("WorkstationBuilderController"))
 local TownHubController = require(Client:WaitForChild("TownHubController"))
 local WorldSignifierController = require(Client:WaitForChild("WorldSignifierController"))
 local PCWorkController = require(Client:WaitForChild("PCWorkController"))
@@ -45,6 +46,7 @@ local function applySnapshot(state: { [string]: any })
 	BuildCameraController.ApplyState(state)
 	WorkerManagerController.ApplyState(state)
 	RebirthController.ApplyState(state)
+	WorkstationBuilderController.ApplyState(state)
 	TownHubController.ApplyState(state)
 	WorldSignifierController.ApplyState(state)
 	PCWorkController.ApplyState(state)
@@ -536,6 +538,36 @@ local function hasPlacedPC(): boolean
 	return false
 end
 
+local function invokeWorkbenchRemote(remote: RemoteFunction, ...: any): { [string]: any }
+	if not latestState or latestState.Ready ~= true then
+		return { Success = false, Message = "Profile is still loading" }
+	end
+	if actionInFlight then
+		return { Success = false, Message = "Action in progress" }
+	end
+
+	local args = table.pack(...)
+	actionInFlight = true
+	local ok, res = pcall(function()
+		return remote:InvokeServer(table.unpack(args, 1, args.n))
+	end)
+	actionInFlight = false
+
+	if not ok or typeof(res) ~= "table" then
+		HUDController.ShowToast("Workbench error, try again", true)
+		return { Success = false, Message = "Workbench error" }
+	end
+
+	if res.Success then
+		if res.State then
+			applySnapshot(res.State)
+		end
+	elseif res.Message then
+		HUDController.ShowToast(tostring(res.Message), true)
+	end
+	return res
+end
+
 HUDController.Init(onBuildRequested, onWorkersRequested, onRebirthRequested)
 ShopController.Init({
 	OnBuyItem = onBuyItemRequested,
@@ -578,12 +610,28 @@ BuildCameraController.Init({
 	end,
 })
 WorkstationCameraController.Init({
-	OnEnter = function()
+	OnEnter = function(plot: Model)
 		HUDController.SetVisible(false)
+		WorkstationBuilderController.OnWorkbenchOpened(plot)
 	end,
 	OnExit = function()
+		WorkstationBuilderController.OnWorkbenchClosed()
 		HUDController.SetVisible(true)
 		WorldSignifierController.SyncPlotInteractions()
+	end,
+})
+WorkstationBuilderController.Init({
+	OnInstallPart = function(partId: string)
+		return invokeWorkbenchRemote(Remotes.RequestWorkbenchInstall, partId)
+	end,
+	OnRemovePart = function(category)
+		return invokeWorkbenchRemote(Remotes.RequestWorkbenchRemove, category)
+	end,
+	OnFinishBuild = function(customName: string?)
+		return invokeWorkbenchRemote(Remotes.RequestWorkbenchFinish, customName)
+	end,
+	OnLoadPC = function(pcId: string)
+		return invokeWorkbenchRemote(Remotes.RequestWorkbenchLoadPC, pcId)
 	end,
 })
 WorldSignifierController.Init(

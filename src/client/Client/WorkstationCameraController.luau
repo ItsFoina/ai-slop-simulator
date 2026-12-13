@@ -9,7 +9,7 @@ local WorkstationCameraController = {}
 export type ViewPreset = "Side" | "Angle" | "Top"
 
 export type WorkstationCallbacks = {
-	OnEnter: (() -> ())?,
+	OnEnter: ((plot: Model) -> ())?,
 	OnExit: (() -> ())?,
 }
 
@@ -248,6 +248,20 @@ function WorkstationCameraController.IsActive(): boolean
 	return isActive
 end
 
+function WorkstationCameraController.GetOverlayGui(): ScreenGui?
+	return overlayGui
+end
+
+function WorkstationCameraController.GetActivePlot(): Model?
+	return activePlot
+end
+
+function WorkstationCameraController.SetStatusDockVisible(visible: boolean)
+	if statusDock then
+		statusDock.Visible = visible
+	end
+end
+
 function WorkstationCameraController.Enter(plot: Model): boolean
 	if typeof(plot) ~= "Instance" or not plot:IsA("Model") then
 		return false
@@ -338,7 +352,7 @@ function WorkstationCameraController.Enter(plot: Model): boolean
 	updateCameraTransform(0.016)
 
 	if callbacks and callbacks.OnEnter then
-		callbacks.OnEnter()
+		callbacks.OnEnter(plot)
 	end
 	return true
 end

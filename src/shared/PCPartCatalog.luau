@@ -39,6 +39,7 @@ export type CustomPCRecord = {
 
 export type WorkbenchState = {
 	EditingPCId: string?,
+	EditingName: string?,
 	Parts: PCBuildSlots,
 }
 

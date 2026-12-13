@@ -137,20 +137,30 @@ end
 
 local function sanitizeWorkbenchPC(
 	rawWb: any,
-	validCustomPCs: { [string]: PCPartCatalog.CustomPCRecord }
-): PCPartCatalog.WorkbenchState
+	nextPCSeq: number
+): (PCPartCatalog.WorkbenchState, number)
 	local state: PCPartCatalog.WorkbenchState = {
 		EditingPCId = nil,
+		EditingName = nil,
 		Parts = {},
 	}
 	if typeof(rawWb) ~= "table" then
-		return state
-	end
-	if typeof(rawWb.EditingPCId) == "string" and validCustomPCs[rawWb.EditingPCId] ~= nil then
-		state.EditingPCId = rawWb.EditingPCId
+		return state, nextPCSeq
 	end
 	state.Parts = sanitizePCBuildSlots(rawWb.Parts)
-	return state
+	if next(state.Parts :: { [any]: any }) ~= nil then
+		if typeof(rawWb.EditingPCId) == "string" and #rawWb.EditingPCId > 0 and #rawWb.EditingPCId <= 40 then
+			state.EditingPCId = rawWb.EditingPCId
+			local suffix = tonumber(string.match(rawWb.EditingPCId, "^pc_(%d+)$"))
+			if suffix and suffix >= nextPCSeq then
+				nextPCSeq = suffix + 1
+			end
+		end
+		if typeof(rawWb.EditingName) == "string" and #rawWb.EditingName > 0 then
+			state.EditingName = string.sub(rawWb.EditingName, 1, 32)
+		end
+	end
+	return state, nextPCSeq
 end
 
 local function isApiDisabledError(errMsg: string): boolean
@@ -235,7 +245,8 @@ local function serializeForStore(runtimeData: any): { [string]: any }
 
 	local cleanPartInventory = sanitizePartInventory(runtimeData.PartInventory)
 	local cleanCustomPCs, nextPCSeq = sanitizeCustomPCs(runtimeData.CustomPCs, runtimeData.NextPCSeq)
-	local cleanWorkbench = sanitizeWorkbenchPC(runtimeData.WorkbenchPC, cleanCustomPCs)
+	local cleanWorkbench: PCPartCatalog.WorkbenchState
+	cleanWorkbench, nextPCSeq = sanitizeWorkbenchPC(runtimeData.WorkbenchPC, nextPCSeq)
 
 	local nextSeq = if isFiniteNumber(runtimeData.NextWorkerSeq)
 		then math.max(1, math.floor(runtimeData.NextWorkerSeq))
@@ -301,8 +312,8 @@ function DataService.SanitizeAndMigrate(raw: any): PersistedProfile
 	clean.PartInventory = sanitizePartInventory(raw.PartInventory)
 	local sanitizedPCs, nextPCSeq = sanitizeCustomPCs(raw.CustomPCs, raw.NextPCSeq)
 	clean.CustomPCs = sanitizedPCs
+	clean.WorkbenchPC, nextPCSeq = sanitizeWorkbenchPC(raw.WorkbenchPC, nextPCSeq)
 	clean.NextPCSeq = nextPCSeq
-	clean.WorkbenchPC = sanitizeWorkbenchPC(raw.WorkbenchPC, clean.CustomPCs)
 
 	local nextSeq = if isFiniteNumber(raw.NextWorkerSeq) then math.max(1, math.floor(raw.NextWorkerSeq)) else 1
 	local workerCount = 0

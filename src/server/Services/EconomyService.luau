@@ -99,6 +99,7 @@ local function buildSnapshot(profile: PlayerProfile): { [string]: any }
 		NextPCSeq = profile.NextPCSeq,
 		WorkbenchPC = {
 			EditingPCId = profile.WorkbenchPC.EditingPCId,
+			EditingName = profile.WorkbenchPC.EditingName,
 			Parts = table.clone(profile.WorkbenchPC.Parts) :: PCPartCatalog.PCBuildSlots,
 		},
 		UploadCooldownEndsAt = if profile.LastUploadTime > 0 then (profile.LastUploadTime + UPLOAD_COOLDOWN) else 0,
@@ -445,6 +446,140 @@ function EconomyService.HandleBuyPCPart(player: Player, partId: any, extraArg: a
 			Success = true,
 			PartId = def.Id,
 			NewCount = newCount,
+			State = buildSnapshot(profile),
+		}
+	end)
+end
+
+local function isPlayerNearOwnWorkstation(player: Player): boolean
+	local plot = PlotService.GetPlayerPlot(player)
+	if not plot or plot:GetAttribute("OwnerUserId") ~= player.UserId then
+		return false
+	end
+	local char = player.Character
+	local hrp = if char then char:FindFirstChild("HumanoidRootPart") else nil
+	if not hrp or not hrp:IsA("BasePart") then
+		return false
+	end
+	local ws = plot:FindFirstChild("Workstation")
+	if not ws or not ws:IsA("Model") then
+		return false
+	end
+	local buildDesk = ws:FindFirstChild("BuildDesk")
+	local caseAnchor = if buildDesk then buildDesk:FindFirstChild("CaseAnchor") else nil
+	local targetPos = if caseAnchor and caseAnchor:IsA("BasePart")
+		then caseAnchor.Position
+		else ws:GetPivot().Position
+	return (hrp.Position - targetPos).Magnitude <= 26
+end
+
+function EconomyService.HandleWorkbenchInstall(player: Player, partId: any, extraArg: any): { [string]: any }
+	return withPlayerLock(player, function(profile)
+		if extraArg ~= nil then
+			return { Success = false, Code = "INVALID_PAYLOAD", Message = "Invalid install request" }
+		end
+		if not isPlayerNearOwnWorkstation(player) then
+			return { Success = false, Code = "TOO_FAR", Message = "Walk to your Workstation desk first!" }
+		end
+
+		local ok, errCode, def, errMsg = PCBuilderService.InstallPart(profile, partId)
+		if not ok or not def then
+			return { Success = false, Code = errCode, Message = errMsg or "Could not install part" }
+		end
+
+		DataService.MarkDirty(player.UserId)
+		syncPlayer(player, profile)
+		return {
+			Success = true,
+			PartId = def.Id,
+			Category = def.Category,
+			State = buildSnapshot(profile),
+		}
+	end)
+end
+
+function EconomyService.HandleWorkbenchRemove(player: Player, category: any, extraArg: any): { [string]: any }
+	return withPlayerLock(player, function(profile)
+		if extraArg ~= nil then
+			return { Success = false, Code = "INVALID_PAYLOAD", Message = "Invalid remove request" }
+		end
+		if not isPlayerNearOwnWorkstation(player) then
+			return { Success = false, Code = "TOO_FAR", Message = "Walk to your Workstation desk first!" }
+		end
+
+		local ok, errCode, removedIds, errMsg = PCBuilderService.RemovePart(profile, category)
+		if not ok then
+			return { Success = false, Code = errCode, Message = errMsg or "Could not remove part" }
+		end
+
+		DataService.MarkDirty(player.UserId)
+		syncPlayer(player, profile)
+		return {
+			Success = true,
+			RemovedIds = removedIds,
+			State = buildSnapshot(profile),
+		}
+	end)
+end
+
+function EconomyService.HandleWorkbenchFinish(player: Player, customName: any, extraArg: any): { [string]: any }
+	return withPlayerLock(player, function(profile)
+		if extraArg ~= nil then
+			return { Success = false, Code = "INVALID_PAYLOAD", Message = "Invalid finish request" }
+		end
+		if not isPlayerNearOwnWorkstation(player) then
+			return { Success = false, Code = "TOO_FAR", Message = "Walk to your Workstation desk first!" }
+		end
+
+		local ok, errCode, record, isUpdate, errMsg = PCBuilderService.FinishBuild(profile, customName)
+		if not ok or not record then
+			return { Success = false, Code = errCode, Message = errMsg or "PC build is incomplete" }
+		end
+
+		if profile.OnboardingStep == 3 then
+			profile.OnboardingStep = 4
+		end
+
+		DataService.MarkDirty(player.UserId)
+		syncPlayer(player, profile)
+
+		Remotes.FeedbackEvent:FireClient(player, {
+			Type = "Toast",
+			Message = (if isUpdate then "Updated " else "Built ") .. record.Name .. "!",
+			IsError = false,
+		})
+
+		return {
+			Success = true,
+			PCId = record.Id,
+			Name = record.Name,
+			IsUpdate = isUpdate == true,
+			State = buildSnapshot(profile),
+		}
+	end)
+end
+
+function EconomyService.HandleWorkbenchLoadPC(player: Player, pcId: any, extraArg: any): { [string]: any }
+	return withPlayerLock(player, function(profile)
+		if extraArg ~= nil then
+			return { Success = false, Code = "INVALID_PAYLOAD", Message = "Invalid load request" }
+		end
+		if not isPlayerNearOwnWorkstation(player) then
+			return { Success = false, Code = "TOO_FAR", Message = "Walk to your Workstation desk first!" }
+		end
+
+		local ok, errCode, record, errMsg = PCBuilderService.LoadPCForEdit(profile, pcId)
+		if not ok or not record then
+			return { Success = false, Code = errCode, Message = errMsg or "Could not load PC" }
+		end
+
+		DataService.MarkDirty(player.UserId)
+		syncPlayer(player, profile)
+
+		return {
+			Success = true,
+			PCId = record.Id,
+			Name = record.Name,
 			State = buildSnapshot(profile),
 		}
 	end)
@@ -952,6 +1087,22 @@ function EconomyService.Init()
 
 	Remotes.RequestBuyPCPart.OnServerInvoke = function(player: Player, partId: any, extraArg: any)
 		return EconomyService.HandleBuyPCPart(player, partId, extraArg)
+	end
+
+	Remotes.RequestWorkbenchInstall.OnServerInvoke = function(player: Player, partId: any, extraArg: any)
+		return EconomyService.HandleWorkbenchInstall(player, partId, extraArg)
+	end
+
+	Remotes.RequestWorkbenchRemove.OnServerInvoke = function(player: Player, category: any, extraArg: any)
+		return EconomyService.HandleWorkbenchRemove(player, category, extraArg)
+	end
+
+	Remotes.RequestWorkbenchFinish.OnServerInvoke = function(player: Player, customName: any, extraArg: any)
+		return EconomyService.HandleWorkbenchFinish(player, customName, extraArg)
+	end
+
+	Remotes.RequestWorkbenchLoadPC.OnServerInvoke = function(player: Player, pcId: any, extraArg: any)
+		return EconomyService.HandleWorkbenchLoadPC(player, pcId, extraArg)
 	end
 
 	Remotes.RequestPlaceItem.OnServerInvoke = function(player: Player, itemId: any, slotIndex: any, extraArg: any)
