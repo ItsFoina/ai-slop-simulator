@@ -11,6 +11,7 @@ local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
 local RebirthConfig = require(Shared:WaitForChild("RebirthConfig"))
 local TrendConfig = require(Shared:WaitForChild("TrendConfig"))
 local WorkerConfig = require(Shared:WaitForChild("WorkerConfig"))
+local SkillTreeConfig = require(Shared:WaitForChild("SkillTreeConfig"))
 
 local HUDController = {}
 
@@ -44,6 +45,9 @@ local idleWorkersBadge: TextLabel
 local rebirthButton: TextButton
 local rebirthKeyHint: TextLabel
 local rebirthReadyBadge: TextLabel
+local skillsButton: TextButton
+local skillsKeyHint: TextLabel
+local skillsReadyBadge: TextLabel
 local buildButton: TextButton
 local buildKeyHint: TextLabel
 local inventoryBadge: TextLabel
@@ -87,6 +91,9 @@ local function updateKeyHintVisibility()
 	end
 	if rebirthKeyHint then
 		rebirthKeyHint.Visible = isKeyboard
+	end
+	if skillsKeyHint then
+		skillsKeyHint.Visible = isKeyboard
 	end
 	if buildKeyHint then
 		buildKeyHint.Visible = isKeyboard
@@ -194,6 +201,9 @@ function HUDController.SetWorkMode(active: boolean)
 	end
 	if rebirthButton then
 		rebirthButton.Visible = not active
+	end
+	if skillsButton then
+		skillsButton.Visible = not active
 	end
 end
 
@@ -424,12 +434,18 @@ function HUDController.ApplyState(state: { [string]: any })
 		local nextCost = state.NextRebirthCost or RebirthConfig.GetRebirthCost(rebirths)
 		rebirthReadyBadge.Visible = (state.Cash or 0) >= nextCost
 	end
+
+	if skillsReadyBadge then
+		local skillLevels = if typeof(state.SkillLevels) == "table" then state.SkillLevels else nil
+		skillsReadyBadge.Visible = SkillTreeConfig.CanAffordAny(skillLevels, state.Cash or 0)
+	end
 end
 
 function HUDController.Init(
 	onBuildRequested: (() -> ())?,
 	onWorkersRequested: (() -> ())?,
-	onRebirthRequested: (() -> ())?
+	onRebirthRequested: (() -> ())?,
+	onSkillsRequested: (() -> ())?
 )
 	local existing = playerGui:FindFirstChild("AISlopHUD")
 	if existing then
@@ -833,6 +849,32 @@ function HUDController.Init(
 		UDim2.new(1, -16, 1, -140),
 		UDim2.fromOffset(152, 52)
 	)
+	skillsButton, skillsKeyHint = createThumbButton(
+		screenGui,
+		"SkillsButton",
+		"SKILLS",
+		"#39FF88",
+		"K",
+		Vector2.new(1, 1),
+		UDim2.new(1, -16, 1, -202),
+		UDim2.fromOffset(152, 52)
+	)
+
+	skillsReadyBadge = Instance.new("TextLabel")
+	skillsReadyBadge.Name = "SkillsReadyBadge"
+	skillsReadyBadge.AnchorPoint = Vector2.new(0.5, 0.5)
+	skillsReadyBadge.Position = UDim2.new(0, 6, 0, 4)
+	skillsReadyBadge.Size = UDim2.fromOffset(24, 24)
+	skillsReadyBadge.BackgroundColor3 = Color3.fromHex("#39FF88")
+	skillsReadyBadge.Font = Enum.Font.GothamBold
+	skillsReadyBadge.TextColor3 = Color3.fromHex("#0F172A")
+	skillsReadyBadge.TextScaled = true
+	skillsReadyBadge.Text = "!"
+	skillsReadyBadge.Visible = false
+	addCorner(skillsReadyBadge, 12)
+	addStroke(skillsReadyBadge, "#141923", 2)
+	addTextConstraint(skillsReadyBadge, 11, 16)
+	skillsReadyBadge.Parent = skillsButton
 
 	rebirthReadyBadge = Instance.new("TextLabel")
 	rebirthReadyBadge.Name = "RebirthReadyBadge"
@@ -895,6 +937,11 @@ function HUDController.Init(
 	rebirthButton.Activated:Connect(function()
 		if onRebirthRequested then
 			onRebirthRequested()
+		end
+	end)
+	skillsButton.Activated:Connect(function()
+		if onSkillsRequested then
+			onSkillsRequested()
 		end
 	end)
 

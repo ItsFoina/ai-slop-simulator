@@ -17,9 +17,11 @@ local function setupPlayer(player: Player)
 	PlotService.AssignPlot(player)
 	player.CharacterAdded:Connect(function(character: Model)
 		PlotService.TeleportToPlotSpawn(player, character)
+		EconomyService.ApplyPlayerSkillSpeed(player, character)
 	end)
 	if player.Character then
 		PlotService.TeleportToPlotSpawn(player, player.Character)
+		EconomyService.ApplyPlayerSkillSpeed(player, player.Character)
 	end
 	task.spawn(EconomyService.OnPlayerAdded, player)
 end

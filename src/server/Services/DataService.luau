@@ -11,6 +11,7 @@ local WorkerConfig = require(Shared:WaitForChild("WorkerConfig"))
 local PCPartCatalog = require(Shared:WaitForChild("PCPartCatalog"))
 local OverclockConfig = require(Shared:WaitForChild("OverclockConfig"))
 local LLMConfig = require(Shared:WaitForChild("LLMConfig"))
+local SkillTreeConfig = require(Shared:WaitForChild("SkillTreeConfig"))
 
 export type PersistedProfile = {
 	SchemaVersion: number,
@@ -19,6 +20,7 @@ export type PersistedProfile = {
 	Rebirths: number,
 	OverclockMode: OverclockConfig.OverclockMode,
 	LLMLevel: number,
+	SkillLevels: { [string]: number },
 	ClaimedMilestones: { [string]: boolean },
 	Inventory: { [string]: number },
 	PartInventory: { [string]: number },
@@ -34,7 +36,7 @@ export type PersistedProfile = {
 }
 
 local DATASTORE_NAME = "PlayerProfile_v1"
-local SCHEMA_VERSION = 9
+local SCHEMA_VERSION = 10
 local SESSION_LOCK_TTL = 120
 local AUTOSAVE_INTERVAL = 60
 local MAX_RETRIES = 3
@@ -68,6 +70,7 @@ local function createDefaultProfile(): PersistedProfile
 		Rebirths = 0,
 		OverclockMode = "Off",
 		LLMLevel = 1,
+		SkillLevels = SkillTreeConfig.CreateDefaultLevels(),
 		ClaimedMilestones = {},
 		Inventory = {},
 		PartInventory = {
@@ -290,6 +293,7 @@ local function serializeForStore(runtimeData: any): { [string]: any }
 		then runtimeData.OverclockMode
 		else "Off"
 	local llmLevel = LLMConfig.ClampLevel(runtimeData.LLMLevel)
+	local skillLevels = SkillTreeConfig.SanitizeLevels(runtimeData.SkillLevels)
 
 	return {
 		SchemaVersion = SCHEMA_VERSION,
@@ -298,6 +302,7 @@ local function serializeForStore(runtimeData: any): { [string]: any }
 		Rebirths = rebirths,
 		OverclockMode = overclockMode,
 		LLMLevel = llmLevel,
+		SkillLevels = skillLevels,
 		ClaimedMilestones = cleanMilestones,
 		Inventory = cleanInventory,
 		PartInventory = cleanPartInventory,
@@ -334,6 +339,7 @@ function DataService.SanitizeAndMigrate(raw: any): PersistedProfile
 	if isFiniteNumber(raw.LLMLevel) then
 		clean.LLMLevel = LLMConfig.ClampLevel(raw.LLMLevel)
 	end
+	clean.SkillLevels = SkillTreeConfig.SanitizeLevels(raw.SkillLevels)
 	if typeof(raw.ClaimedMilestones) == "table" then
 		for key, unlocked in raw.ClaimedMilestones do
 			if typeof(key) == "string" and #key > 0 and unlocked == true then

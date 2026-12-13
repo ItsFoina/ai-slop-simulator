@@ -6,6 +6,7 @@ local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
 local RebirthConfig = require(Shared:WaitForChild("RebirthConfig"))
 local LLMConfig = require(Shared:WaitForChild("LLMConfig"))
+local SkillTreeConfig = require(Shared:WaitForChild("SkillTreeConfig"))
 
 local TownHubController = {}
 
@@ -111,7 +112,11 @@ local function updateUploadPad(hrp: BasePart?)
 		else 1.0
 	local rebirths = if currentState and typeof(currentState.Rebirths) == "number" then currentState.Rebirths else 0
 	local llmLevel = if currentState and typeof(currentState.LLMLevel) == "number" then currentState.LLMLevel else 1
-	local totalMult = trendMult * RebirthConfig.GetMoneyMultiplier(rebirths) * LLMConfig.GetValueMultiplier(llmLevel)
+	local skillLevels = if currentState and typeof(currentState.SkillLevels) == "table" then currentState.SkillLevels else nil
+	local totalMult = trendMult
+		* RebirthConfig.GetMoneyMultiplier(rebirths)
+		* LLMConfig.GetValueMultiplier(llmLevel)
+		* SkillTreeConfig.GetMoneyMultiplier(skillLevels)
 
 	local serverNow = Workspace:GetServerTimeNow()
 	local cooldownEnds = math.max(stateCooldownEndsAt, localCooldownEndsAt)

@@ -11,6 +11,7 @@ local RebirthConfig = require(ReplicatedStorage.Shared.RebirthConfig)
 local PCPartCatalog = require(ReplicatedStorage.Shared.PCPartCatalog)
 local OverclockConfig = require(ReplicatedStorage.Shared.OverclockConfig)
 local LLMConfig = require(ReplicatedStorage.Shared.LLMConfig)
+local SkillTreeConfig = require(ReplicatedStorage.Shared.SkillTreeConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local PlotService = require(script.Parent.PlotService)
@@ -31,6 +32,7 @@ export type PlayerProfile = {
 	Rebirths: number,
 	OverclockMode: OverclockConfig.OverclockMode,
 	LLMLevel: number,
+	SkillLevels: { [string]: number },
 	BrokenSlots: { [number]: boolean },
 	ClaimedMilestones: { [string]: boolean },
 	OnboardingStep: number,
@@ -104,6 +106,7 @@ local function buildSnapshot(profile: PlayerProfile): { [string]: any }
 		end
 	end
 	local llmTier = LLMConfig.GetTier(profile.LLMLevel)
+	local skillLevels = SkillTreeConfig.SanitizeLevels(profile.SkillLevels)
 	return {
 		Ready = true,
 		Cash = profile.Cash,
@@ -119,6 +122,9 @@ local function buildSnapshot(profile: PlayerProfile): { [string]: any }
 		LLMName = llmTier.Name,
 		LLMValueMultiplier = llmTier.ValueMultiplier,
 		LLMSlopMultiplier = LLMConfig.GetSlopMultiplier(llmTier.Level),
+		SkillLevels = skillLevels,
+		SkillMoneyMultiplier = SkillTreeConfig.GetMoneyMultiplier(skillLevels),
+		SkillSpeedMultiplier = SkillTreeConfig.GetSpeedMultiplier(skillLevels),
 		BrokenSlots = serializedBroken,
 		ClaimedMilestones = table.clone(profile.ClaimedMilestones),
 		OnboardingStep = profile.OnboardingStep,
@@ -161,6 +167,31 @@ end
 
 local function syncPlayer(player: Player, profile: PlayerProfile)
 	Remotes.StateSync:FireClient(player, buildSnapshot(profile))
+end
+
+local function applyWalkSpeedToCharacter(character: Model, walkSpeed: number)
+	local hum = character:FindFirstChildOfClass("Humanoid")
+	if hum then
+		hum.WalkSpeed = walkSpeed
+		return
+	end
+	task.spawn(function()
+		local loaded = character:WaitForChild("Humanoid", 3)
+		if loaded and loaded:IsA("Humanoid") then
+			loaded.WalkSpeed = walkSpeed
+		end
+	end)
+end
+
+function EconomyService.ApplyPlayerSkillSpeed(player: Player, characterOpt: Model?)
+	local profile = profiles[player.UserId]
+	if not profile then
+		return
+	end
+	local char = characterOpt or player.Character
+	if char then
+		applyWalkSpeedToCharacter(char, SkillTreeConfig.GetWalkSpeed(profile.SkillLevels))
+	end
 end
 
 local function refreshProductionAndSync(player: Player, profile: PlayerProfile, updatePlotCash: boolean)
@@ -488,7 +519,8 @@ function EconomyService.HandleUpload(player: Player): { [string]: any }
 		local activeMultiplier = TrendService.GetMultiplier()
 		local rebirthMult = RebirthConfig.GetMoneyMultiplier(profile.Rebirths)
 		local llmValueMult = LLMConfig.GetValueMultiplier(profile.LLMLevel)
-		local totalMultiplier = activeMultiplier * rebirthMult * llmValueMult
+		local skillMoneyMult = SkillTreeConfig.GetMoneyMultiplier(profile.SkillLevels)
+		local totalMultiplier = activeMultiplier * rebirthMult * llmValueMult * skillMoneyMult
 		profile.TrendMultiplier = activeMultiplier
 		local payout = math.floor(profile.Slop * totalMultiplier)
 		profile.Slop = 0
@@ -1017,6 +1049,82 @@ function EconomyService.HandleUpgradeLLM(player: Player, extraArg: any): { [stri
 	end)
 end
 
+function EconomyService.HandleUpgradeSkill(player: Player, nodeId: any, extraArg: any): { [string]: any }
+	return withPlayerLock(player, function(profile)
+		if extraArg ~= nil then
+			return { Success = false, Code = "INVALID_PAYLOAD", Message = "Invalid skill upgrade request" }
+		end
+		if typeof(nodeId) ~= "string" then
+			return { Success = false, Code = "INVALID_NODE", Message = "Invalid skill node" }
+		end
+		local node = SkillTreeConfig.GetNode(nodeId)
+		if not node then
+			return { Success = false, Code = "INVALID_NODE", Message = "Unknown skill node" }
+		end
+		if node.IsComingSoon == true then
+			return { Success = false, Code = "COMING_SOON", Message = "Coming soon in a future update!" }
+		end
+		local curLevel = SkillTreeConfig.GetLevel(profile.SkillLevels, nodeId)
+		if node.IsRoot == true or curLevel >= node.MaxLevel then
+			return { Success = false, Code = "MAX_LEVEL", Message = "Skill is already at max level!" }
+		end
+
+		local reqMet, reqMsg = SkillTreeConfig.AreRequirementsMet(profile.SkillLevels, nodeId)
+		if not reqMet then
+			return {
+				Success = false,
+				Code = "REQUIREMENTS_NOT_MET",
+				Message = reqMsg or "Unlock prerequisite skill first!",
+			}
+		end
+
+		local cost = SkillTreeConfig.GetNextCost(profile.SkillLevels, nodeId)
+		if not cost then
+			return { Success = false, Code = "MAX_LEVEL", Message = "Skill is already at max level!" }
+		end
+		if profile.Cash < cost then
+			local missing = cost - profile.Cash
+			return {
+				Success = false,
+				Code = "INSUFFICIENT_CASH",
+				Missing = missing,
+				Message = "Need " .. ItemCatalog.FormatNumber(missing) .. " more Cash",
+			}
+		end
+
+		profile.Cash -= cost
+		local newLevel = curLevel + 1
+		profile.SkillLevels[nodeId] = newLevel
+
+		DataService.MarkDirty(player.UserId)
+		updateLeaderstats(player, profile)
+		PlotService.UpdatePlotCash(player, profile.Cash)
+		if node.Branch == "Mobility" then
+			EconomyService.ApplyPlayerSkillSpeed(player)
+		end
+		syncPlayer(player, profile)
+
+		Remotes.FeedbackEvent:FireClient(player, {
+			Type = "Toast",
+			Message = string.format("%s upgraded to Lv.%d! (%s)", node.Name, newLevel, node.FormatEffect(newLevel)),
+			IsError = false,
+		})
+		Remotes.FeedbackEvent:FireClient(player, {
+			Type = "SkillUpgrade",
+			NodeId = nodeId,
+			Name = node.Name,
+			Level = newLevel,
+		})
+
+		return {
+			Success = true,
+			NodeId = nodeId,
+			Level = newLevel,
+			State = buildSnapshot(profile),
+		}
+	end)
+end
+
 function EconomyService.HandleRepairSlot(player: Player, slotIndex: any, extraArg: any): { [string]: any }
 	return withPlayerLock(player, function(profile)
 		if extraArg ~= nil then
@@ -1386,6 +1494,7 @@ function EconomyService.OnPlayerAdded(player: Player)
 		Rebirths = loadedData.Rebirths,
 		OverclockMode = loadedData.OverclockMode,
 		LLMLevel = loadedData.LLMLevel,
+		SkillLevels = loadedData.SkillLevels,
 		BrokenSlots = {},
 		ClaimedMilestones = loadedData.ClaimedMilestones,
 		OnboardingStep = loadedData.OnboardingStep,
@@ -1446,6 +1555,7 @@ function EconomyService.OnPlayerAdded(player: Player)
 
 	updateLeaderstats(player, profile)
 	PlotService.UpdatePlotStats(player, profile.Cash, profile.Rebirths)
+	EconomyService.ApplyPlayerSkillSpeed(player)
 	syncPlayer(player, profile)
 
 	if warningMsg then
@@ -1591,6 +1701,10 @@ function EconomyService.Init()
 
 	Remotes.RequestUpgradeLLM.OnServerInvoke = function(player: Player, extraArg: any)
 		return EconomyService.HandleUpgradeLLM(player, extraArg)
+	end
+
+	Remotes.RequestUpgradeSkill.OnServerInvoke = function(player: Player, nodeId: any, extraArg: any)
+		return EconomyService.HandleUpgradeSkill(player, nodeId, extraArg)
 	end
 
 	if RunService:IsStudio() then

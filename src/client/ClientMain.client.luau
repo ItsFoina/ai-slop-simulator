@@ -11,6 +11,7 @@ local ShopController = require(Client:WaitForChild("ShopController"))
 local BuildCameraController = require(Client:WaitForChild("BuildCameraController"))
 local WorkerManagerController = require(Client:WaitForChild("WorkerManagerController"))
 local RebirthController = require(Client:WaitForChild("RebirthController"))
+local SkillTreeController = require(Client:WaitForChild("SkillTreeController"))
 local WorkstationCameraController = require(Client:WaitForChild("WorkstationCameraController"))
 local WorkstationBuilderController = require(Client:WaitForChild("WorkstationBuilderController"))
 local OperatorConsoleController = require(Client:WaitForChild("OperatorConsoleController"))
@@ -48,6 +49,7 @@ local function applySnapshot(state: { [string]: any })
 	BuildCameraController.ApplyState(state)
 	WorkerManagerController.ApplyState(state)
 	RebirthController.ApplyState(state)
+	SkillTreeController.ApplyState(state)
 	WorkstationBuilderController.ApplyState(state)
 	OperatorConsoleController.ApplyState(state)
 	TownHubController.ApplyState(state)
@@ -141,6 +143,9 @@ local function onWorkersRequested()
 	if OperatorConsoleController.IsOpen() then
 		OperatorConsoleController.Close()
 	end
+	if SkillTreeController.IsOpen() then
+		SkillTreeController.Close()
+	end
 	WorkerManagerController.Toggle()
 end
 
@@ -171,6 +176,9 @@ local function onBuildRequested()
 	if OperatorConsoleController.IsOpen() then
 		OperatorConsoleController.Close()
 	end
+	if SkillTreeController.IsOpen() then
+		SkillTreeController.Close()
+	end
 	BuildCameraController.Toggle()
 end
 
@@ -197,7 +205,39 @@ local function onRebirthRequested()
 	if OperatorConsoleController.IsOpen() then
 		OperatorConsoleController.Close()
 	end
+	if SkillTreeController.IsOpen() then
+		SkillTreeController.Close()
+	end
 	RebirthController.Toggle()
+end
+
+local function onSkillsRequested()
+	if WorkstationCameraController.IsActive() then
+		return
+	end
+	if not latestState or latestState.Ready ~= true then
+		HUDController.ShowToast("Profile is still loading", true)
+		return
+	end
+	if PCWorkController.IsActive() then
+		PCWorkController.RequestExit()
+	end
+	if BuildCameraController.IsActive() then
+		BuildCameraController.Exit(true)
+	end
+	if ShopController.IsOpen() then
+		ShopController.Close()
+	end
+	if WorkerManagerController.IsOpen() then
+		WorkerManagerController.Close()
+	end
+	if RebirthController.IsOpen() then
+		RebirthController.Close()
+	end
+	if OperatorConsoleController.IsOpen() then
+		OperatorConsoleController.Close()
+	end
+	SkillTreeController.Toggle()
 end
 
 local function onWorkstationRequested(plot: Model)
@@ -222,6 +262,9 @@ local function onWorkstationRequested(plot: Model)
 	end
 	if OperatorConsoleController.IsOpen() then
 		OperatorConsoleController.Close()
+	end
+	if SkillTreeController.IsOpen() then
+		SkillTreeController.Close()
 	end
 	WorkstationCameraController.Enter(plot)
 end
@@ -248,6 +291,9 @@ local function onOperatorRequested(plot: Model)
 	end
 	if RebirthController.IsOpen() then
 		RebirthController.Close()
+	end
+	if SkillTreeController.IsOpen() then
+		SkillTreeController.Close()
 	end
 	OperatorConsoleController.Open(plot)
 end
@@ -298,6 +344,35 @@ local function onUpgradeLLMRequested(): { [string]: any }
 	if not ok or typeof(res) ~= "table" then
 		HUDController.ShowToast("LLM upgrade error, try again", true)
 		return { Success = false, Message = "LLM upgrade error" }
+	end
+
+	if res.Success then
+		if res.State then
+			applySnapshot(res.State)
+		end
+	elseif res.Message then
+		HUDController.ShowToast(tostring(res.Message), true)
+	end
+	return res
+end
+
+local function onUpgradeSkillRequested(nodeId: string): { [string]: any }
+	if not latestState or latestState.Ready ~= true then
+		return { Success = false, Message = "Profile is still loading" }
+	end
+	if actionInFlight then
+		return { Success = false, Message = "Action in progress" }
+	end
+
+	actionInFlight = true
+	local ok, res = pcall(function()
+		return Remotes.RequestUpgradeSkill:InvokeServer(nodeId)
+	end)
+	actionInFlight = false
+
+	if not ok or typeof(res) ~= "table" then
+		HUDController.ShowToast("Skill upgrade error, try again", true)
+		return { Success = false, Message = "Skill upgrade error" }
 	end
 
 	if res.Success then
@@ -695,7 +770,7 @@ local function invokeWorkbenchRemote(remote: RemoteFunction, ...: any): { [strin
 	return res
 end
 
-HUDController.Init(onBuildRequested, onWorkersRequested, onRebirthRequested)
+HUDController.Init(onBuildRequested, onWorkersRequested, onRebirthRequested, onSkillsRequested)
 ShopController.Init({
 	OnBuyItem = onBuyItemRequested,
 	OnBuyPCPart = onBuyPCPartRequested,
@@ -719,6 +794,9 @@ WorkerManagerController.Init({
 })
 RebirthController.Init({
 	OnExecuteRebirth = onExecuteRebirthRequested,
+})
+SkillTreeController.Init({
+	OnUpgradeSkill = onUpgradeSkillRequested,
 })
 BuildCameraController.Init({
 	OnPlaceItem = onPlaceItemRequested,
@@ -804,6 +882,9 @@ TownHubController.Init({
 		end
 		if OperatorConsoleController.IsOpen() then
 			OperatorConsoleController.Close()
+		end
+		if SkillTreeController.IsOpen() then
+			SkillTreeController.Close()
 		end
 		ShopController.Open(station)
 		if latestState.OnboardingStep == 3 then
@@ -908,10 +989,22 @@ Remotes.FeedbackEvent.OnClientEvent:Connect(function(payload)
 		if not spawned then
 			WorldSignifierController.SpawnFloatingText(1, msg, "#FF4FD8")
 		end
+	elseif payload.Type == "SkillUpgrade" then
+		local lp = game:GetService("Players").LocalPlayer
+		local skillName = tostring(payload.Name or "Skill")
+		local lvl = tostring(payload.Level or 1)
+		local msg = "SKILL: " .. skillName .. " Lv." .. lvl .. "!"
+		local char = if lp then lp.Character else nil
+		local hrp = if char then char:FindFirstChild("HumanoidRootPart") else nil
+		if hrp and hrp:IsA("BasePart") then
+			WorldSignifierController.SpawnFloatingTextAtPart(hrp, msg, "#39FF88")
+		else
+			WorldSignifierController.SpawnFloatingText(1, msg, "#39FF88")
+		end
 	end
 end)
 
--- Desktop convenience shortcuts: [B] Build, [R] Workers, [T] Rebirth
+-- Desktop convenience shortcuts: [B] Build, [R] Workers, [T] Rebirth, [K] Skills
 UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
 	if gameProcessed or WorkstationCameraController.IsActive() then
 		return
@@ -925,6 +1018,8 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 		onWorkersRequested()
 	elseif input.KeyCode == Enum.KeyCode.T then
 		onRebirthRequested()
+	elseif input.KeyCode == Enum.KeyCode.K then
+		onSkillsRequested()
 	end
 end)
 
