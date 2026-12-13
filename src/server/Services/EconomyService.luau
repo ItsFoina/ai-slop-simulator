@@ -125,6 +125,8 @@ local function buildSnapshot(profile: PlayerProfile): { [string]: any }
 		SkillLevels = skillLevels,
 		SkillMoneyMultiplier = SkillTreeConfig.GetMoneyMultiplier(skillLevels),
 		SkillSpeedMultiplier = SkillTreeConfig.GetSpeedMultiplier(skillLevels),
+		MaxPCSlots = SkillTreeConfig.GetMaxPCSlots(skillLevels),
+		MaxWorkers = SkillTreeConfig.GetMaxWorkers(skillLevels),
 		BrokenSlots = serializedBroken,
 		ClaimedMilestones = table.clone(profile.ClaimedMilestones),
 		OnboardingStep = profile.OnboardingStep,
@@ -809,6 +811,16 @@ function EconomyService.HandlePlaceItem(player: Player, itemId: any, slotIndex: 
 					else "Place Servers on center Server slots",
 			}
 		end
+		if not SkillTreeConfig.IsSlotUnlocked(slotIndex, profile.SkillLevels) then
+			return {
+				Success = false,
+				Code = "SLOT_LOCKED",
+				Message = string.format(
+					"Slot locked! Unlock PC Slot Expansion Lv.%d in SKILLS [K].",
+					SkillTreeConfig.GetRequiredPCSlotLevel(slotIndex)
+				),
+			}
+		end
 
 		local plot = PlotService.GetPlayerPlot(player)
 		if not plot or plot:GetAttribute("OwnerUserId") ~= player.UserId then
@@ -875,6 +887,16 @@ function EconomyService.HandleMoveItem(player: Player, fromSlot: any, toSlot: an
 				Message = if customPC
 					then "Move PCs to a side-wall PC slot"
 					else "Move Servers to a center Server slot",
+			}
+		end
+		if not SkillTreeConfig.IsSlotUnlocked(toSlot, profile.SkillLevels) then
+			return {
+				Success = false,
+				Code = "SLOT_LOCKED",
+				Message = string.format(
+					"Target slot locked! Unlock PC Slot Expansion Lv.%d in SKILLS [K].",
+					SkillTreeConfig.GetRequiredPCSlotLevel(toSlot)
+				),
 			}
 		end
 		if profile.GridSlots[toSlot] ~= nil then

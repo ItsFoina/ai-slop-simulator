@@ -36,7 +36,7 @@ export type PersistedProfile = {
 }
 
 local DATASTORE_NAME = "PlayerProfile_v1"
-local SCHEMA_VERSION = 10
+local SCHEMA_VERSION = 11
 local SESSION_LOCK_TTL = 120
 local AUTOSAVE_INTERVAL = 60
 local MAX_RETRIES = 3
@@ -548,6 +548,21 @@ function DataService.SanitizeAndMigrate(raw: any): PersistedProfile
 	end
 	if hasAnyPC then
 		step = math.max(step, 2)
+	end
+
+	local minPcLvl = SkillTreeConfig.GetMinPCSlotLevelForGrid(clean.GridSlots)
+	local minWorkerLvl = SkillTreeConfig.GetMinWorkerSlotLevelForCount(workerCount)
+	local curWorkerLvl = math.max(SkillTreeConfig.GetLevel(clean.SkillLevels, "worker_slots"), minWorkerLvl)
+	local curPcLvl = math.max(
+		SkillTreeConfig.GetLevel(clean.SkillLevels, "pc_slots"),
+		minPcLvl,
+		if curWorkerLvl > 0 then 1 else 0
+	)
+	if curPcLvl > 0 then
+		clean.SkillLevels.pc_slots = curPcLvl
+	end
+	if curWorkerLvl > 0 then
+		clean.SkillLevels.worker_slots = curWorkerLvl
 	end
 
 	clean.NextWorkerSeq = nextSeq

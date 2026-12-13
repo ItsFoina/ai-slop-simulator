@@ -1,7 +1,7 @@
 # PROGRESS.md — AI Slop Simulator
 
 - **Place:** `slop simulator` (`placeId: 79726775281619`, `universeId: 10785761110`)
-- **Versi Cloud Terakhir:** **v55** (`TeamCreate`)
+- **Versi Cloud Terakhir:** **v56** (`TeamCreate`)
 - **Toolchain Lokal:** Rojo **`v7.7.1`** (via Aftman global) + Studio MCP + GitHub (`https://github.com/ItsFoina/ai-slop-simulator.git`)
 
 ---
@@ -30,21 +30,26 @@
   - Mengintegrasikan progres permanen berbasis `Cash` (bertahan lintas Rebirth) ke `SCHEMA_VERSION = 10` ([DataService.luau](file:///d:/roblox/src/server/Services/DataService.luau)), `HandleUpgradeSkill` + validasi (`REQUIREMENTS_NOT_MET`, `COMING_SOON`, `MAX_LEVEL`, `INSUFFICIENT_CASH`), `ApplyPlayerSkillSpeed`, & stacking multiplier `SkillMoneyMultiplier` di `HandleUpload` ([EconomyService.luau](file:///d:/roblox/src/server/Services/EconomyService.luau)), serta sinkronisasi respawn di [ServerMain.server.luau](file:///d:/roblox/src/server/ServerMain.server.luau).
   - Membangun UI graf interaktif [SkillTreeGraphView.luau](file:///d:/roblox/src/client/Client/SkillTreeGraphView.luau) & modal [SkillTreeController.luau](file:///d:/roblox/src/client/Client/SkillTreeController.luau) (`AISlopSkillTreeModal`), tombol HUD `SKILLS [K]` + `SkillsReadyBadge` ([HUDController.luau](file:///d:/roblox/src/client/Client/HUDController.luau)), preview `UploadPad` ([TownHubController.luau](file:///d:/roblox/src/client/Client/TownHubController.luau)), serta shortcut `[K]` & floating text `SkillUpgrade` ([ClientMain.client.luau](file:///d:/roblox/src/client/ClientMain.client.luau)).
   - Lolos **`rojo build`** (`exit 0`), sync **39 script**, tersimpan ke Cloud **v55**, dan lolos Playtest QA + inspeksi 2 screenshot (`SkillTree_Initial`, `SkillTree_Upgraded`): `REQUIREMENTS_NOT_MET` (`money_surge`) & `COMING_SOON` (`future_branch`/`pc_slots`) ditolak, upgrade `money_mult` (`2.415M -> 2.414M`, `-500`, `1.15x`) & `player_speed` (`-400`, `WalkSpeed 16 -> 17.92`), payout `UploadPad` `5100 * 36.8x = 187680 Cash`, dan `0` error Luau di console.
+- [x] **Unlock Slot PC (`2 -> 10`) & Kapasitas Worker (`2 -> 15`) via Skill Tree — Slice S2 (`v56`):**
+  - Mengaktifkan node `pc_slots` (`2 -> 4 -> 6 -> 8 -> 10` PC slots per baris, biaya `800 / 2.5K / 8K / 25K`) dan `worker_slots` (`2 -> 4 -> 7 -> 11 -> 15` Workers, biaya `1K / 3.5K / 12K / 35K`) di [SkillTreeConfig.luau](file:///d:/roblox/src/shared/SkillTreeConfig.luau) lengkap dengan helper `GetUnlockedPCRows`, `GetMaxPCSlots`, `GetRequiredPCSlotLevel`, `IsSlotUnlocked`, `GetMaxWorkers`, `GetMinPCSlotLevelForGrid`, & `GetMinWorkerSlotLevelForCount` (menjaga `future_branch` sebagai `COMING SOON`).
+  - Memperbarui [DataService.luau](file:///d:/roblox/src/server/Services/DataService.luau) ke `SCHEMA_VERSION = 11` dengan migrasi aman (menyesuaikan `pc_slots`/`worker_slots` minimum agar PC terpasang & Worker eksisting tidak terpotong), menegakkan batas `MaxWorkers` & `ROSTER_FULL` di [WorkerService.luau](file:///d:/roblox/src/server/Services/WorkerService.luau), dan menegakkan `SLOT_LOCKED` pada `HandlePlaceItem`/`HandleMoveItem` + field `MaxPCSlots`/`MaxWorkers` di [EconomyService.luau](file:///d:/roblox/src/server/Services/EconomyService.luau).
+  - Memperbarui tampilan & indikator UI: summary pill [SkillTreeController.luau](file:///d:/roblox/src/client/Client/SkillTreeController.luau) (`Cash x... • Spd ...% • X PC • Y Staff`), visual lantai & label `LOCKED` kantor di [WorldSignifierController.luau](file:///d:/roblox/src/client/Client/WorldSignifierController.luau), tile redup `#111622` + `LOCKED (SKILLS)` & prompt tap di [BuildCameraController.luau](file:///d:/roblox/src/client/Client/BuildCameraController.luau), serta badge & CTA `CAP FULL (SKILLS)` di [ShopController.luau](file:///d:/roblox/src/client/Client/ShopController.luau) & [WorkerManagerController.luau](file:///d:/roblox/src/client/Client/WorkerManagerController.luau).
+  - Lolos **`rojo build`** (`exit 0`), sync **39 script**, tersimpan ke Cloud **v56**, dan lolos Playtest QA + inspeksi 2 screenshot (`BuildMode_LockedPCSlots`, `SkillTree_S2_Expansion`): migrasi `v11` aman (`pc_slots = 2`/`6 PC`, `worker_slots = 3`/`11 Staff`, `Slot_1..3` & `9` Workers utuh), `RequestPlaceItem("pc_3", 4)` & `RequestMoveItem(1, 5)` ditolak `SLOT_LOCKED`, upgrade `pc_slots` Lv.2→Lv.3 (`-8000`, `MaxPCSlots = 8`) langsung membuka `Slot_4` (`PC`, place & store sukses), upgrade `worker_slots` Lv.3→Lv.4 (`-35000`, `MaxWorkers = 15`) melewati batas `11/11` `ROSTER_FULL` hingga hire ke-12 (`12/15`, lalu clean up kembali ke `9/15`), dan `0` error Luau di console.
 
 ---
 
 ## Sedang Dikerjakan
 
-- **Skill Tree — Slice S1 Selesai (`v55`):** Siap melanjutkan ke **Slice S2 (Unlock Slot PC `2 -> 10` & Kapasitas Worker `2 -> 15` berbasis Skill Tree)**.
+- **Skill Tree (`Slices S1–S2`) Selesai (`v56`):** Seluruh cabang utama (`money_mult`, `money_surge`, `player_speed`, `pc_slots`, `worker_slots`) aktif & terintegrasi; cabang `future_branch` siap diisi fitur baru kapan saja.
 
 ---
 
 ## Berikutnya
 
-1. **Skill Tree — Slice S2 (Unlock Slot PC & Kapasitas Worker):**
-   - Menegakkan batas slot PC awal (`2` slot aktif, bertambah +2 per level `pc_slots` hingga `10` slot di kantor + status slot terkunci di Build Mode) dan batas roster Worker (`2 -> 4 -> 7 -> 11 -> 15` via `worker_slots`), termasuk migrasi aman akun lama yang sudah terlanjur memakai lebih dari batas awal.
-2. **Polish Gameplay, UI & Visual (`roblox-economy-balancing`, `roblox-ui-implementation`, `roblox-animation-audio-feedback`, `roblox-asset-pipeline`):**
+1. **Polish Gameplay, UI & Visual (`roblox-economy-balancing`, `roblox-ui-implementation`, `roblox-animation-audio-feedback`, `roblox-asset-pipeline`):**
    - Menyeimbangkan kurva harga PC Parts, Server, Worker, Skill Tree, Overclock/Repair, upgrade Model LLM, dan target Rebirth setelah seluruh fitur inti lengkap, serta peningkatan model 3D & audio/VFX polish.
+2. **Fitur Tambahan di Cabang `future_branch` Skill Tree (Opsional):**
+   - Menggantikan placeholder `COMING SOON` di graf Skill Tree dengan mekanik baru sesuai arahan user berikutnya.
 
 ---
 

@@ -7,6 +7,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
 local WorkerConfig = require(Shared:WaitForChild("WorkerConfig"))
 local PCPartCatalog = require(Shared:WaitForChild("PCPartCatalog"))
+local SkillTreeConfig = require(Shared:WaitForChild("SkillTreeConfig"))
 
 local ShopController = {}
 
@@ -88,6 +89,14 @@ local function countWorkers(): (number, { [string]: number })
 		end
 	end
 	return total, byRole
+end
+
+local function getMaxWorkers(): number
+	if currentState and typeof(currentState.MaxWorkers) == "number" then
+		return currentState.MaxWorkers
+	end
+	local skillLevels = if currentState and typeof(currentState.SkillLevels) == "table" then currentState.SkillLevels else nil
+	return SkillTreeConfig.GetMaxWorkers(skillLevels)
 end
 
 local function updateResponsiveLayout()
@@ -189,8 +198,9 @@ local function refreshCardVisual(refs: CardRefs)
 		end
 	elseif refs.RoleDef then
 		local rosterCount, byRole = countWorkers()
+		local maxWorkers = getMaxWorkers()
 		local owned = byRole[refs.RoleDef.Id] or 0
-		local isFull = rosterCount >= WorkerConfig.MaxRosterSize
+		local isFull = rosterCount >= maxWorkers
 		refs.OwnedLabel.Visible = owned > 0
 		refs.OwnedLabel.Text = "Owned: " .. tostring(owned)
 
@@ -207,7 +217,9 @@ local function refreshCardVisual(refs: CardRefs)
 		elseif isFull then
 			refs.BuyButton.BackgroundColor3 = Color3.fromHex("#273145")
 			refs.BuyButton.TextColor3 = Color3.fromHex("#94A3B8")
-			refs.BuyButton.Text = "ROSTER FULL"
+			refs.BuyButton.Text = if maxWorkers < WorkerConfig.MaxRosterSize
+				then "CAP FULL (SKILLS)"
+				else "ROSTER FULL"
 			refs.BuyStroke.Color = Color3.fromHex("#2B364C")
 		elseif cash >= refs.RoleDef.HirePrice then
 			refs.BuyButton.BackgroundColor3 = Color3.fromHex("#FFD147")
@@ -239,7 +251,7 @@ local function refreshAllCards()
 		rosterBadgeFrame.Visible = isWorkers
 		if isWorkers then
 			local total = countWorkers()
-			rosterBadgeLabel.Text = tostring(total) .. " / " .. tostring(WorkerConfig.MaxRosterSize)
+			rosterBadgeLabel.Text = tostring(total) .. " / " .. tostring(getMaxWorkers())
 		end
 	end
 end

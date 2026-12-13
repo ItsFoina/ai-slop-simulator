@@ -11,6 +11,7 @@ local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
 local TrendConfig = require(Shared:WaitForChild("TrendConfig"))
 local OverclockConfig = require(Shared:WaitForChild("OverclockConfig"))
 local LLMConfig = require(Shared:WaitForChild("LLMConfig"))
+local SkillTreeConfig = require(Shared:WaitForChild("SkillTreeConfig"))
 
 local WorldSignifierController = {}
 
@@ -279,6 +280,36 @@ local function syncPlotPrompts(plot: Model)
 	end
 end
 
+local function syncPlotSlotLocks(plot: Model)
+	if plot:GetAttribute("OwnerUserId") ~= localPlayer.UserId then
+		return
+	end
+	local gridSlots = plot:FindFirstChild("GridSlots")
+	if not gridSlots then
+		return
+	end
+	local skillLevels = if currentState and typeof(currentState.SkillLevels) == "table" then currentState.SkillLevels else nil
+	for idx = 1, 10 do
+		local slotPart = gridSlots:FindFirstChild("Slot_" .. tostring(idx))
+		if slotPart and slotPart:IsA("BasePart") then
+			local unlocked = SkillTreeConfig.IsSlotUnlocked(idx, skillLevels)
+			slotPart.Color = Color3.fromHex(if unlocked then "#233044" else "#111622")
+			local outline = slotPart:FindFirstChild("TileOutline")
+			if outline and outline:IsA("SelectionBox") then
+				outline.Color3 = Color3.fromHex(if unlocked then "#38E8FF" else "#475569")
+				outline.Transparency = if unlocked then 0.45 else 0.55
+				outline.LineThickness = 0.04
+			end
+			local tagGui = slotPart:FindFirstChild("SlotTag")
+			local tagLbl = if tagGui then tagGui:FindFirstChildOfClass("TextLabel") else nil
+			if tagLbl and tagLbl:IsA("TextLabel") then
+				tagLbl.Text = if unlocked then "PC" else "LOCKED"
+				tagLbl.TextColor3 = Color3.fromHex(if unlocked then "#38E8FF" else "#FF5A5F")
+			end
+		end
+	end
+end
+
 function WorldSignifierController.SyncPlotInteractions()
 	local plots = Workspace:FindFirstChild("Plots")
 	if not plots then
@@ -301,6 +332,7 @@ function WorldSignifierController.SyncPlotInteractions()
 				end
 			end
 			syncPlotPrompts(plot)
+			syncPlotSlotLocks(plot)
 			local placed = plot:FindFirstChild("PlacedModels")
 			if placed and not watchedPlotModels[plot] then
 				watchedPlotModels[plot] = true

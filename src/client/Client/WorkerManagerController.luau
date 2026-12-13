@@ -8,6 +8,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GridConfig = require(Shared:WaitForChild("GridConfig"))
 local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
 local WorkerConfig = require(Shared:WaitForChild("WorkerConfig"))
+local SkillTreeConfig = require(Shared:WaitForChild("SkillTreeConfig"))
 
 local WorkerProfilePanel = require(script.Parent:WaitForChild("WorkerProfilePanel"))
 
@@ -453,9 +454,13 @@ refreshAll = function()
 	for _ in workers do
 		rosterCount += 1
 	end
+	local skillLevels = if currentState and typeof(currentState.SkillLevels) == "table" then currentState.SkillLevels else nil
+	local maxWorkers = if currentState and typeof(currentState.MaxWorkers) == "number"
+		then currentState.MaxWorkers
+		else SkillTreeConfig.GetMaxWorkers(skillLevels)
 
 	headerTitle.Text = "MY TEAM (" .. tostring(rosterCount) .. ")"
-	rosterBadgeLabel.Text = tostring(rosterCount) .. " / " .. tostring(WorkerConfig.MaxRosterSize)
+	rosterBadgeLabel.Text = tostring(rosterCount) .. " / " .. tostring(maxWorkers)
 	refreshTeamList()
 end
 

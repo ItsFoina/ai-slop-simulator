@@ -83,7 +83,13 @@ local function refreshUI()
 	local moneyMult = SkillTreeConfig.GetMoneyMultiplier(skillLevels)
 	local speedPct = math.floor(SkillTreeConfig.GetSpeedMultiplier(skillLevels) * 100 + 0.5)
 
-	summaryPill.Text = string.format("Cash x%.2f • Speed %d%%", moneyMult, speedPct)
+	summaryPill.Text = string.format(
+		"Cash x%.2f • Spd %d%% • %d PC • %d Staff",
+		moneyMult,
+		speedPct,
+		SkillTreeConfig.GetMaxPCSlots(skillLevels),
+		SkillTreeConfig.GetMaxWorkers(skillLevels)
+	)
 
 	SkillTreeGraphView.Update(currentState, selectedNodeId)
 
@@ -289,10 +295,10 @@ function SkillTreeController.Init(cbs: SkillTreeCallbacks)
 	summaryPill.Name = "SummaryPill"
 	summaryPill.AnchorPoint = Vector2.new(1, 0.5)
 	summaryPill.Position = UDim2.new(1, -46, 0.5, 0)
-	summaryPill.Size = UDim2.fromOffset(224, 30)
+	summaryPill.Size = UDim2.fromOffset(304, 30)
 	summaryPill.BackgroundColor3 = Color3.fromHex("#1E2636")
 	summaryPill.Font = Enum.Font.GothamBold
-	summaryPill.Text = "Cash x1.00 • Speed 100%"
+	summaryPill.Text = "Cash x1.00 • Spd 100% • 2 PC • 2 Staff"
 	summaryPill.TextColor3 = Color3.fromHex("#FFD147")
 	summaryPill.TextScaled = true
 	addCorner(summaryPill, 8)

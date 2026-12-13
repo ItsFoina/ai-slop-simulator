@@ -29,6 +29,14 @@ export type SkillEdge = {
 
 SkillTreeConfig.BaseWalkSpeed = 16
 
+SkillTreeConfig.WorkerCaps = {
+	[0] = 2,
+	[1] = 4,
+	[2] = 7,
+	[3] = 11,
+	[4] = 15,
+} :: { [number]: number }
+
 SkillTreeConfig.Nodes = {
 	core_startup = {
 		Id = "core_startup",
@@ -111,8 +119,6 @@ SkillTreeConfig.Nodes = {
 		Requires = { core_startup = 1 },
 		PosX = 0.78,
 		PosY = 0.42,
-		IsComingSoon = true,
-		ComingSoonTag = "NEXT SLICE",
 		Description = "Unlocks additional PC desk rows in your office (+2 PC slots per level, up to 10).",
 		FormatEffect = function(lvl: number): string
 			return string.format("%d / 10 PC Slots", math.min(10, 2 + lvl * 2))
@@ -130,12 +136,10 @@ SkillTreeConfig.Nodes = {
 		Requires = { pc_slots = 1 },
 		PosX = 0.80,
 		PosY = 0.76,
-		IsComingSoon = true,
-		ComingSoonTag = "NEXT SLICE",
 		Description = "Expands your maximum company team roster (2 -> 4 -> 7 -> 11 -> 15 workers).",
 		FormatEffect = function(lvl: number): string
-			local caps = { [0] = 2, [1] = 4, [2] = 7, [3] = 11, [4] = 15 }
-			return string.format("%d Max Workers", caps[math.clamp(lvl, 0, 4)] or 15)
+			local cap = SkillTreeConfig.WorkerCaps[math.clamp(lvl, 0, 4)] or 15
+			return string.format("%d Max Workers", cap)
 		end,
 	},
 	future_branch = {
@@ -291,6 +295,64 @@ end
 
 function SkillTreeConfig.GetWalkSpeed(levels: { [string]: number }?): number
 	return SkillTreeConfig.BaseWalkSpeed * SkillTreeConfig.GetSpeedMultiplier(levels)
+end
+
+function SkillTreeConfig.GetUnlockedPCRows(levels: { [string]: number }?): number
+	return math.clamp(1 + SkillTreeConfig.GetLevel(levels, "pc_slots"), 1, 5)
+end
+
+function SkillTreeConfig.GetMaxPCSlots(levels: { [string]: number }?): number
+	return SkillTreeConfig.GetUnlockedPCRows(levels) * 2
+end
+
+function SkillTreeConfig.GetRequiredPCSlotLevel(slotIndex: number): number
+	if typeof(slotIndex) ~= "number" or slotIndex < 1 or slotIndex > 10 then
+		return 0
+	end
+	local row = if slotIndex <= 5 then slotIndex else (slotIndex - 5)
+	return math.max(0, row - 1)
+end
+
+function SkillTreeConfig.IsSlotUnlocked(slotIndex: number, levels: { [string]: number }?): boolean
+	if typeof(slotIndex) ~= "number" or slotIndex < 1 or slotIndex > 10 then
+		return true
+	end
+	return SkillTreeConfig.GetLevel(levels, "pc_slots") >= SkillTreeConfig.GetRequiredPCSlotLevel(slotIndex)
+end
+
+function SkillTreeConfig.GetMaxWorkers(levels: { [string]: number }?): number
+	local lvl = SkillTreeConfig.GetLevel(levels, "worker_slots")
+	return SkillTreeConfig.WorkerCaps[lvl] or 15
+end
+
+function SkillTreeConfig.GetMinPCSlotLevelForGrid(gridSlots: { [any]: string }?): number
+	if typeof(gridSlots) ~= "table" then
+		return 0
+	end
+	local minLvl = 0
+	for k in gridSlots do
+		local idx = if typeof(k) == "number" then k else tonumber(k)
+		if idx and idx >= 1 and idx <= 10 then
+			local req = SkillTreeConfig.GetRequiredPCSlotLevel(idx)
+			if req > minLvl then
+				minLvl = req
+			end
+		end
+	end
+	return minLvl
+end
+
+function SkillTreeConfig.GetMinWorkerSlotLevelForCount(count: number): number
+	if count <= 2 then
+		return 0
+	elseif count <= 4 then
+		return 1
+	elseif count <= 7 then
+		return 2
+	elseif count <= 11 then
+		return 3
+	end
+	return 4
 end
 
 return SkillTreeConfig

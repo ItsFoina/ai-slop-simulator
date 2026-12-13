@@ -9,6 +9,7 @@ local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
 local GridConfig = require(Shared:WaitForChild("GridConfig"))
 local WorkerConfig = require(Shared:WaitForChild("WorkerConfig"))
 local PCPartCatalog = require(Shared:WaitForChild("PCPartCatalog"))
+local SkillTreeConfig = require(Shared:WaitForChild("SkillTreeConfig"))
 
 local BuildCameraRig = require(script.Parent:WaitForChild("BuildCameraRig"))
 
@@ -350,12 +351,22 @@ end
 
 local function applyRestingTileVisual(slotPart: BasePart, slotIndex: number)
 	local isPC = (GridConfig.GetSlotType(slotIndex) == "PC")
-	slotPart.Color = Color3.fromHex(if isPC then "#233044" else "#1F3534")
+	local skillLevels = if currentState and typeof(currentState.SkillLevels) == "table" then currentState.SkillLevels else nil
+	local unlocked = (not isPC) or SkillTreeConfig.IsSlotUnlocked(slotIndex, skillLevels)
+	slotPart.Color = Color3.fromHex(if not isPC then "#1F3534" elseif unlocked then "#233044" else "#111622")
 	local outline = slotPart:FindFirstChild("TileOutline")
 	if outline and outline:IsA("SelectionBox") then
-		outline.Color3 = Color3.fromHex(if isPC then "#38E8FF" else "#39FF88")
-		outline.Transparency = 0.45
+		outline.Color3 = Color3.fromHex(if not isPC then "#39FF88" elseif unlocked then "#38E8FF" else "#475569")
+		outline.Transparency = if unlocked then 0.45 else 0.55
 		outline.LineThickness = 0.04
+	end
+	if isPC then
+		local tagGui = slotPart:FindFirstChild("SlotTag")
+		local tagLbl = if tagGui then tagGui:FindFirstChildOfClass("TextLabel") else nil
+		if tagLbl and tagLbl:IsA("TextLabel") then
+			tagLbl.Text = if unlocked then "PC" else "LOCKED"
+			tagLbl.TextColor3 = Color3.fromHex(if unlocked then "#38E8FF" else "#FF5A5F")
+		end
 	end
 end
 
@@ -379,6 +390,7 @@ local function updateTileHighlights()
 	local overclockMode = if currentState then currentState.OverclockMode else nil
 	local brokenSlots = if currentState then currentState.BrokenSlots else nil
 	local llmLevel = if currentState then currentState.LLMLevel else nil
+	local skillLevels = if currentState then currentState.SkillLevels else nil
 	local visualsFolder = if isActive then getVisualsFolder() else nil
 	local assignWorker = if isActive and assigningWorkerId then getWorkerRecord(assigningWorkerId) else nil
 
@@ -444,6 +456,7 @@ local function updateTileHighlights()
 				end
 			else
 				local occupied = getSlotItem(idx) ~= nil
+				local unlocked = SkillTreeConfig.IsSlotUnlocked(idx, skillLevels)
 				if movingFromSlot == idx then
 					slotPart.Color = Color3.fromHex("#3B331A")
 					if outline and outline:IsA("SelectionBox") then
@@ -458,8 +471,18 @@ local function updateTileHighlights()
 						outline.Transparency = 0.15
 						outline.LineThickness = 0.06
 					end
+				elseif not unlocked then
+					slotPart.Color = Color3.fromHex("#111622")
+					if outline and outline:IsA("SelectionBox") then
+						outline.Color3 = Color3.fromHex("#475569")
+						outline.Transparency = 0.45
+						outline.LineThickness = 0.05
+					end
+					if visualsFolder then
+						spawnPreviewTag(visualsFolder, slotPart, "LOCKED (SKILLS)", "#FF5A5F")
+					end
 				elseif activeItemId ~= nil then
-					if GridConfig.CanSlotAcceptItem(idx, activeItemId, customPCs) then
+					if GridConfig.CanSlotAcceptItem(idx, activeItemId, customPCs) and unlocked then
 						local isServer = ItemCatalog.IsServer(activeItemId)
 						slotPart.Color = Color3.fromHex(if isServer then "#17472A" else "#19404F")
 						if outline and outline:IsA("SelectionBox") then
@@ -1261,6 +1284,14 @@ function BuildCameraController.Init(buildCallbacks: BuildCallbacks)
 		end
 
 		hideActionPill()
+		local skillLevels = if currentState and typeof(currentState.SkillLevels) == "table" then currentState.SkillLevels else nil
+		if not selectedItemId and not SkillTreeConfig.IsSlotUnlocked(slotIndex, skillLevels) then
+			statusLabel.Text = string.format(
+				"Slot locked — unlock PC Slots Lv.%d in SKILLS [K]!",
+				SkillTreeConfig.GetRequiredPCSlotLevel(slotIndex)
+			)
+			return
+		end
 		if selectedItemId and callbacks then
 			busy = true
 			callbacks.OnPlaceItem(selectedItemId, slotIndex)

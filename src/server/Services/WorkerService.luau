@@ -5,6 +5,7 @@ local ItemCatalog = require(ReplicatedStorage.Shared.ItemCatalog)
 local GridConfig = require(ReplicatedStorage.Shared.GridConfig)
 local WorkerConfig = require(ReplicatedStorage.Shared.WorkerConfig)
 local PCPartCatalog = require(ReplicatedStorage.Shared.PCPartCatalog)
+local SkillTreeConfig = require(ReplicatedStorage.Shared.SkillTreeConfig)
 
 local GridService = require(script.Parent.GridService)
 
@@ -50,8 +51,13 @@ function WorkerService.HireWorker(
 		return false, "INVALID_ROLE", nil, "Unknown worker role"
 	end
 
-	if WorkerService.CountRoster(profile.Workers) >= WorkerConfig.MaxRosterSize then
-		return false, "ROSTER_FULL", nil, "Roster is full (" .. tostring(WorkerConfig.MaxRosterSize) .. " max)"
+	local maxWorkers = SkillTreeConfig.GetMaxWorkers(profile.SkillLevels)
+	local currentRosterCount = WorkerService.CountRoster(profile.Workers)
+	if currentRosterCount >= maxWorkers then
+		local msg = if maxWorkers < WorkerConfig.MaxRosterSize
+			then string.format("Worker cap reached (%d/%d)! Upgrade Worker Capacity in SKILLS [K].", currentRosterCount, maxWorkers)
+			else "Roster is full (" .. tostring(WorkerConfig.MaxRosterSize) .. " max)"
+		return false, "ROSTER_FULL", nil, msg
 	end
 
 	if profile.Cash < role.HirePrice then
