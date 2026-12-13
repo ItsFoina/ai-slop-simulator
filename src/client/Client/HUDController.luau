@@ -48,6 +48,7 @@ local shopStroke: UIStroke
 local buildButton: TextButton
 local buildKeyHint: TextLabel
 local inventoryBadge: TextLabel
+local secondaryRow: Frame
 local toastContainer: Frame
 
 local uploadPending = false
@@ -210,7 +211,7 @@ local function refreshUploadVisuals()
 		uploadButton.BackgroundColor3 = Color3.fromHex("#475569")
 		uploadTitle.Text = "0 Slop"
 		uploadTitle.TextColor3 = Color3.fromHex("#94A3B8")
-		uploadSubLabel.Text = "Wait for PCs"
+		uploadSubLabel.Text = "Use PC / Hire"
 		uploadSubLabel.TextColor3 = Color3.fromHex("#94A3B8")
 		updatePulse(false)
 	end
@@ -270,6 +271,12 @@ end
 function HUDController.SetVisible(visible: boolean)
 	if screenGui then
 		screenGui.Enabled = visible
+	end
+end
+
+function HUDController.SetWorkMode(active: boolean)
+	if secondaryRow then
+		secondaryRow.Visible = not active
 	end
 end
 
@@ -405,6 +412,7 @@ function HUDController.ApplyState(state: { [string]: any })
 	cashLabel.Text = ItemCatalog.FormatNumber(cash) .. " Cash"
 	slopLabel.Text = ItemCatalog.FormatNumber(slop) .. " / " .. ItemCatalog.FormatNumber(maxSlop) .. " Slop"
 	rateLabel.Text = "+" .. ItemCatalog.FormatNumber(rate) .. "/s"
+	rateLabel.TextColor3 = if rate > 0 then Color3.fromHex("#39FF88") else Color3.fromHex("#94A3B8")
 
 	local ratio = math.clamp(slop / maxSlop, 0, 1)
 	TweenService:Create(slopFillBar, TweenInfo.new(0.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
@@ -436,10 +444,14 @@ function HUDController.ApplyState(state: { [string]: any })
 		showObjective("Tap Slot 1 to place your first PC!")
 		updateShopPulse(false)
 	elseif step == 2 then
-		showObjective("Tap UPLOAD to turn Slop into Cash!")
+		if slop < 1 then
+			showObjective("Use your PC to make Slop!")
+		else
+			showObjective("Tap UPLOAD to turn Slop into Cash!")
+		end
 		updateShopPulse(false)
 	elseif step == 3 then
-		showObjective("Open SHOP to buy a Worker or Cooling Fan!")
+		showObjective("Open SHOP to hire a Worker for Auto Slop!")
 		updateShopPulse(true)
 	else
 		updateShopPulse(false)
@@ -801,7 +813,7 @@ function HUDController.Init(
 	uploadSubLabel.Font = Enum.Font.GothamMedium
 	uploadSubLabel.TextColor3 = Color3.fromHex("#94A3B8")
 	uploadSubLabel.TextScaled = true
-	uploadSubLabel.Text = "Wait for PCs"
+	uploadSubLabel.Text = "Use PC / Hire"
 	addTextConstraint(uploadSubLabel, 12, 18)
 	uploadSubLabel.Parent = uploadButton
 
@@ -815,13 +827,13 @@ function HUDController.Init(
 	keyHintBadge.Font = Enum.Font.GothamBold
 	keyHintBadge.TextColor3 = Color3.fromHex("#FFFFFF")
 	keyHintBadge.TextScaled = true
-	keyHintBadge.Text = "E"
+	keyHintBadge.Text = "U"
 	addCorner(keyHintBadge, 6)
 	addTextConstraint(keyHintBadge, 11, 14)
 	keyHintBadge.Parent = uploadButton
 
 	-- Secondary Right-Edge Thumb Row (SHOP + BUILD above UPLOAD, bottom-left thumbstick remains clear)
-	local secondaryRow = Instance.new("Frame")
+	secondaryRow = Instance.new("Frame")
 	secondaryRow.Name = "SecondaryThumbRow"
 	secondaryRow.AnchorPoint = Vector2.new(1, 1)
 	secondaryRow.Position = UDim2.new(1, -16, 1, -94)

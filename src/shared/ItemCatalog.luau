@@ -11,10 +11,11 @@ export type ItemDefinition = {
 	Name: string,
 	Category: "PCs" | "Parts" | "Workers",
 	Price: number,
-	SlopPerSecond: number?,
+	SlopPerClick: number?,
+	AutoBaseSlopPerSecond: number?,
 	AdjacentSpeedBonus: number?,
 	StorageBonus: number?,
-	AdjacentMultiplier: number?,
+	WorkerAutoMultiplier: number?,
 	StatLabel: string,
 	Order: number,
 	AccentHex: string,
@@ -27,8 +28,9 @@ ItemCatalog.Items = {
 		Name = "Potato PC",
 		Category = "PCs",
 		Price = 100,
-		SlopPerSecond = 5,
-		StatLabel = "+5 Slop/s",
+		SlopPerClick = 5,
+		AutoBaseSlopPerSecond = 5,
+		StatLabel = "+5/click | Auto 5/s",
 		Order = 1,
 		AccentHex = "#39FF88",
 		IconText = "PC",
@@ -38,8 +40,9 @@ ItemCatalog.Items = {
 		Name = "Gamer Rig",
 		Category = "PCs",
 		Price = 450,
-		SlopPerSecond = 20,
-		StatLabel = "+20 Slop/s",
+		SlopPerClick = 20,
+		AutoBaseSlopPerSecond = 20,
+		StatLabel = "+20/click | Auto 20/s",
 		Order = 2,
 		AccentHex = "#38E8FF",
 		IconText = "RIG",
@@ -49,8 +52,9 @@ ItemCatalog.Items = {
 		Name = "AI Server Rack",
 		Category = "PCs",
 		Price = 1800,
-		SlopPerSecond = 75,
-		StatLabel = "+75 Slop/s",
+		SlopPerClick = 75,
+		AutoBaseSlopPerSecond = 75,
+		StatLabel = "+75/click | Auto 75/s",
 		Order = 3,
 		AccentHex = "#FF4FD8",
 		IconText = "AI",
@@ -61,7 +65,7 @@ ItemCatalog.Items = {
 		Category = "Parts",
 		Price = 250,
 		AdjacentSpeedBonus = 0.5,
-		StatLabel = "Adj. +50% Speed",
+		StatLabel = "Adj. PC +50%",
 		Order = 1,
 		AccentHex = "#38E8FF",
 		IconText = "FAN",
@@ -83,7 +87,7 @@ ItemCatalog.Items = {
 		Category = "Parts",
 		Price = 1200,
 		AdjacentSpeedBonus = 1.0,
-		StatLabel = "Adj. +100% Speed",
+		StatLabel = "Adj. PC +100%",
 		Order = 3,
 		AccentHex = "#38E8FF",
 		IconText = "LIQ",
@@ -93,8 +97,8 @@ ItemCatalog.Items = {
 		Name = "Intern",
 		Category = "Workers",
 		Price = 300,
-		AdjacentMultiplier = 1.5,
-		StatLabel = "Adj. x1.5",
+		WorkerAutoMultiplier = 1.0,
+		StatLabel = "Auto PC x1.0",
 		Order = 1,
 		AccentHex = "#FFD147",
 		IconText = "INT",
@@ -104,8 +108,8 @@ ItemCatalog.Items = {
 		Name = "Prompt Engineer",
 		Category = "Workers",
 		Price = 1100,
-		AdjacentMultiplier = 2.2,
-		StatLabel = "Adj. x2.2",
+		WorkerAutoMultiplier = 2.0,
+		StatLabel = "Auto PC x2.0",
 		Order = 2,
 		AccentHex = "#FFD147",
 		IconText = "PRO",
@@ -115,8 +119,8 @@ ItemCatalog.Items = {
 		Name = "AI Architect",
 		Category = "Workers",
 		Price = 3500,
-		AdjacentMultiplier = 3.0,
-		StatLabel = "Adj. x3.0",
+		WorkerAutoMultiplier = 3.5,
+		StatLabel = "Auto PC x3.5",
 		Order = 3,
 		AccentHex = "#FF4FD8",
 		IconText = "ARC",
@@ -125,6 +129,30 @@ ItemCatalog.Items = {
 
 function ItemCatalog.GetItem(itemId: string): ItemDefinition?
 	return ItemCatalog.Items[itemId]
+end
+
+function ItemCatalog.IsPC(itemId: string?): boolean
+	if typeof(itemId) ~= "string" then
+		return false
+	end
+	local def = ItemCatalog.Items[itemId]
+	return def ~= nil and def.Category == "PCs"
+end
+
+function ItemCatalog.IsPart(itemId: string?): boolean
+	if typeof(itemId) ~= "string" then
+		return false
+	end
+	local def = ItemCatalog.Items[itemId]
+	return def ~= nil and def.Category == "Parts"
+end
+
+function ItemCatalog.IsWorker(itemId: string?): boolean
+	if typeof(itemId) ~= "string" then
+		return false
+	end
+	local def = ItemCatalog.Items[itemId]
+	return def ~= nil and def.Category == "Workers"
 end
 
 function ItemCatalog.GetByCategory(category: string): { ItemDefinition }

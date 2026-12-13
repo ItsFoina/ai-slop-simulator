@@ -1,7 +1,7 @@
 # PROGRESS.md — AI Slop Simulator
 
 - **Place:** `slop simulator` (`placeId: 79726775281619`, `universeId: 10785761110`)
-- **Versi Cloud Terakhir:** **v20** (`TeamCreate`)
+- **Versi Cloud Terakhir:** **v22** (`TeamCreate`)
 - **Toolchain Lokal:** Rojo **`v7.7.1`** (via Aftman global) + Studio MCP + GitHub (`https://github.com/ItsFoina/ai-slop-simulator.git`)
 
 ---
@@ -27,6 +27,7 @@
 - [x] **Migrasi Penuh ke Rojo (`v7.7.1`):** Mengekspor seluruh **15 script `.luau`** dari Studio **v17** ke `src/{shared,server,client}`, membuat [default.project.json](file:///d:/roblox/default.project.json) (`$ignoreUnknownInstances: true`) & [aftman.toml](file:///d:/roblox/aftman.toml), lolos cek `rojo sourcemap` & `rojo build`, serta menyelaraskan [GEMINI.md](file:///d:/roblox/GEMINI.md) & [CLAUDE.md](file:///d:/roblox/CLAUDE.md) (`5d1ecd7`).
 - [x] **Verifikasi Rojo Live Sync (`v7.7.1`):** Terhubung ke `localhost:34872`, uji roundtrip edit lokal `TrendConfig.luau` → Studio sukses & revert bersih (`1343` byte), seluruh `6` plot / `StreetBillboard` / `OfficeBuilding` / `13` Remotes utuh, dan smoke playtest `0` console error.
 - [x] **Rebuild Mountains & Batas Void (`v20`):** Membangun ulang cincin gunung 360° di `Workspace.WorldBlockout.Mountains` (`40` `Peak_1..40`, `24` `PeakCap`, `24` `Foothill_1..24`, serta `4` batas void tak terlihat `Boundary_North/South/West/East` di `±228` → `92` part pada `Mountains`, total `177` part `WorldBlockout`), memastikan `Baseplate` `720x16x720`, lolos smoke playtest (`0` error skrip di console), dan tersimpan ke Cloud.
+- [x] **Mekanik Kerja PC Manual (`Use PC`) & Otomatisasi Worker 1-ke-1 (`v22`):** Mengubah PC agar pasif `0 Slop/s` (wajib dipakai lewat `ProximityPrompt` `Use PC` `[E]` + `WorkSeat` dan overlay klik `PCWorkController`/`PCWorkService` ber-cooldown server `0.09s`; shortcut `UPLOAD` pindah ke `[U]`), menugaskan `Workers` langsung 1-ke-1 ke slot PC via Build Mode (`SlotWorkers`, model `AssignedWorker`, Move/Unassign/Store anti-dupe, serta blokir klik manual pada PC yang sudah berpegawai), migrasi DataStore `SchemaVersion = 2`, **18 Remote** + **17 script** Rojo tersinkronisasi, dan lolos Playtest QA (`0` error skrip).
 
 ---
 

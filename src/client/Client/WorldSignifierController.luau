@@ -30,6 +30,7 @@ local starterPlaceCallback: (() -> ())? = nil
 local currentTrend: { [string]: any }? = nil
 local latestOnboardingStep = 1
 local trendLoopStarted = false
+local watchedPlotModels: { [Model]: boolean } = {}
 
 local function getOwnedPlot(): Model?
 	local plots = Workspace:FindFirstChild("Plots")
@@ -206,6 +207,20 @@ function WorldSignifierController.HasOwnedPlot(): boolean
 	return getOwnedPlot() ~= nil
 end
 
+local function syncPlotPrompts(plot: Model)
+	local isOwner = (plot:GetAttribute("OwnerUserId") == localPlayer.UserId)
+	local placed = plot:FindFirstChild("PlacedModels")
+	if not placed then
+		return
+	end
+	for _, desc in placed:GetDescendants() do
+		if desc:IsA("ProximityPrompt") and desc.Name == "UsePCPrompt" then
+			local workerAttr = tostring(desc:GetAttribute("WorkerId") or "")
+			desc.Enabled = isOwner and (workerAttr == "")
+		end
+	end
+end
+
 function WorldSignifierController.SyncPlotInteractions()
 	local plots = Workspace:FindFirstChild("Plots")
 	if not plots then
@@ -221,6 +236,16 @@ function WorldSignifierController.SyncPlotInteractions()
 					local isOwner = (plot:GetAttribute("OwnerUserId") == localPlayer.UserId)
 					detector.MaxActivationDistance = if (isOwner and latestOnboardingStep == 1) then 32 else 0
 				end
+			end
+			syncPlotPrompts(plot)
+			local placed = plot:FindFirstChild("PlacedModels")
+			if placed and not watchedPlotModels[plot] then
+				watchedPlotModels[plot] = true
+				placed.DescendantAdded:Connect(function(desc)
+					if desc:IsA("ProximityPrompt") and desc.Name == "UsePCPrompt" then
+						task.defer(syncPlotPrompts, plot)
+					end
+				end)
 			end
 		end
 	end

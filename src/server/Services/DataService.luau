@@ -14,12 +14,13 @@ export type PersistedProfile = {
 	Slop: number,
 	Inventory: { [string]: number },
 	GridSlots: { [number]: string },
+	SlotWorkers: { [number]: string },
 	OnboardingStep: number,
 	OnboardingCompleted: boolean,
 }
 
 local DATASTORE_NAME = "PlayerProfile_v1"
-local SCHEMA_VERSION = 1
+local SCHEMA_VERSION = 2
 local SESSION_LOCK_TTL = 120
 local AUTOSAVE_INTERVAL = 60
 local MAX_RETRIES = 3
@@ -52,6 +53,7 @@ local function createDefaultProfile(): PersistedProfile
 		Slop = 0,
 		Inventory = {},
 		GridSlots = {},
+		SlotWorkers = {},
 		OnboardingStep = 1,
 		OnboardingCompleted = false,
 	}
@@ -73,8 +75,31 @@ local function serializeForStore(runtimeData: any): { [string]: any }
 	if typeof(runtimeData.GridSlots) == "table" then
 		for k, itemId in runtimeData.GridSlots do
 			local slotIdx = if typeof(k) == "number" then k else tonumber(k)
-			if slotIdx and GridConfig.IsValidSlot(slotIdx) and typeof(itemId) == "string" and ItemCatalog.GetItem(itemId) then
+			if
+				slotIdx
+				and GridConfig.IsValidSlot(slotIdx)
+				and typeof(itemId) == "string"
+				and ItemCatalog.GetItem(itemId)
+				and not ItemCatalog.IsWorker(itemId)
+			then
 				cleanGrid[tostring(slotIdx)] = itemId
+			end
+		end
+	end
+
+	local cleanWorkers: { [string]: string } = {}
+	if typeof(runtimeData.SlotWorkers) == "table" then
+		for k, workerId in runtimeData.SlotWorkers do
+			local slotIdx = if typeof(k) == "number" then k else tonumber(k)
+			local slotKey = if slotIdx then tostring(slotIdx) else ""
+			if
+				slotIdx
+				and GridConfig.IsValidSlot(slotIdx)
+				and typeof(workerId) == "string"
+				and ItemCatalog.IsWorker(workerId)
+				and ItemCatalog.IsPC(cleanGrid[slotKey])
+			then
+				cleanWorkers[slotKey] = workerId
 			end
 		end
 	end
@@ -100,6 +125,7 @@ local function serializeForStore(runtimeData: any): { [string]: any }
 		Slop = slop,
 		Inventory = cleanInventory,
 		GridSlots = cleanGrid,
+		SlotWorkers = cleanWorkers,
 		OnboardingStep = step,
 		OnboardingCompleted = step >= 4,
 	}
@@ -130,7 +156,25 @@ function DataService.SanitizeAndMigrate(raw: any): PersistedProfile
 		for k, itemId in raw.GridSlots do
 			local slotIdx = if typeof(k) == "number" then k else tonumber(k)
 			if slotIdx and GridConfig.IsValidSlot(slotIdx) and typeof(itemId) == "string" and ItemCatalog.GetItem(itemId) then
-				clean.GridSlots[slotIdx] = itemId
+				if ItemCatalog.IsWorker(itemId) then
+					-- Migrate legacy v1 grid-placed Workers back into Inventory without item loss
+					clean.Inventory[itemId] = (clean.Inventory[itemId] or 0) + 1
+				else
+					clean.GridSlots[slotIdx] = itemId
+				end
+			end
+		end
+	end
+
+	if typeof(raw.SlotWorkers) == "table" then
+		for k, workerId in raw.SlotWorkers do
+			local slotIdx = if typeof(k) == "number" then k else tonumber(k)
+			if slotIdx and GridConfig.IsValidSlot(slotIdx) and typeof(workerId) == "string" and ItemCatalog.IsWorker(workerId) then
+				if ItemCatalog.IsPC(clean.GridSlots[slotIdx]) and clean.SlotWorkers[slotIdx] == nil then
+					clean.SlotWorkers[slotIdx] = workerId
+				else
+					clean.Inventory[workerId] = (clean.Inventory[workerId] or 0) + 1
+				end
 			end
 		end
 	end

@@ -10,6 +10,7 @@ local PlotService = require(script.Parent.PlotService)
 local GridService = require(script.Parent.GridService)
 local DataService = require(script.Parent.DataService)
 local TrendService = require(script.Parent.TrendService)
+local PCWorkService = require(script.Parent.PCWorkService)
 
 export type PlayerProfile = {
 	Cash: number,
@@ -20,6 +21,7 @@ export type PlayerProfile = {
 	OnboardingStep: number,
 	PlotName: string,
 	GridSlots: { [number]: string },
+	SlotWorkers: { [number]: string },
 	Inventory: { [string]: number },
 	LastActionTime: number,
 	ActionLocked: boolean,
@@ -39,6 +41,10 @@ local function buildSnapshot(profile: PlayerProfile): { [string]: any }
 	for slotIndex, itemId in profile.GridSlots do
 		serializedGrid[tostring(slotIndex)] = itemId
 	end
+	local serializedWorkers: { [string]: string } = {}
+	for slotIndex, workerId in profile.SlotWorkers do
+		serializedWorkers[tostring(slotIndex)] = workerId
+	end
 	return {
 		Ready = true,
 		Cash = profile.Cash,
@@ -49,6 +55,7 @@ local function buildSnapshot(profile: PlayerProfile): { [string]: any }
 		OnboardingStep = profile.OnboardingStep,
 		PlotName = profile.PlotName,
 		GridSlots = serializedGrid,
+		SlotWorkers = serializedWorkers,
 		Inventory = table.clone(profile.Inventory),
 	}
 end
@@ -70,6 +77,61 @@ end
 
 local function syncPlayer(player: Player, profile: PlayerProfile)
 	Remotes.StateSync:FireClient(player, buildSnapshot(profile))
+end
+
+local function refreshProductionAndSync(player: Player, profile: PlayerProfile, updatePlotCash: boolean)
+	local slopPerSec, maxSlop = GridService.ComputeProduction(profile.GridSlots, profile.SlotWorkers)
+	profile.SlopPerSecond = slopPerSec
+	profile.MaxSlop = maxSlop
+	profile.Slop = math.min(profile.Slop, maxSlop)
+
+	DataService.MarkDirty(player.UserId)
+	updateLeaderstats(player, profile)
+	if updatePlotCash then
+		PlotService.UpdatePlotCash(player, profile.Cash)
+	end
+	syncPlayer(player, profile)
+end
+
+function EconomyService.ApplyManualClick(player: Player, slotIndex: number): (boolean, number, boolean, string?)
+	local profile = profiles[player.UserId]
+	if not profile then
+		return false, 0, false, "Profile is still loading"
+	end
+	local itemId = profile.GridSlots[slotIndex]
+	if not ItemCatalog.IsPC(itemId) then
+		return false, 0, false, "No PC on this slot"
+	end
+	if profile.SlotWorkers[slotIndex] ~= nil then
+		return false, 0, false, "PC is automated by a Worker"
+	end
+	if profile.Slop >= profile.MaxSlop then
+		Remotes.FeedbackEvent:FireClient(player, {
+			Type = "WorkFull",
+			SlotIndex = slotIndex,
+		})
+		return false, 0, true, "Storage is full! Press UPLOAD"
+	end
+
+	local gain = GridConfig.ComputeSlotManualClick(profile.GridSlots, profile.SlotWorkers, slotIndex)
+	if gain <= 0 then
+		return false, 0, false, "Cannot work on this PC"
+	end
+
+	local nextSlop = math.min(profile.MaxSlop, profile.Slop + gain)
+	local gained = nextSlop - profile.Slop
+	profile.Slop = nextSlop
+
+	DataService.MarkDirty(player.UserId)
+	syncPlayer(player, profile)
+	local isFull = profile.Slop >= profile.MaxSlop
+	Remotes.FeedbackEvent:FireClient(player, {
+		Type = "ManualWork",
+		Amount = gained,
+		SlotIndex = slotIndex,
+		IsFull = isFull,
+	})
+	return true, gained, isFull, nil
 end
 
 local function withPlayerLock(player: Player, fn: (PlayerProfile) -> { [string]: any }): { [string]: any }
@@ -121,18 +183,12 @@ function EconomyService.HandleStarterPlace(player: Player): { [string]: any }
 		profile.GridSlots[1] = itemDef.Id
 		profile.OnboardingStep = 2
 
-		GridService.SpawnItemOnSlot(plot, 1, itemDef.Id)
-		local slopPerSec, maxSlop = GridService.ComputeProduction(profile.GridSlots)
-		profile.SlopPerSecond = slopPerSec
-		profile.MaxSlop = maxSlop
-
-		DataService.MarkDirty(player.UserId)
-		updateLeaderstats(player, profile)
-		PlotService.UpdatePlotCash(player, profile.Cash)
-		syncPlayer(player, profile)
+		GridService.SpawnItemOnSlot(plot, 1, itemDef.Id, nil, player.UserId)
+		PCWorkService.BindSlotPrompt(plot, 1)
+		refreshProductionAndSync(player, profile, true)
 		Remotes.FeedbackEvent:FireClient(player, {
 			Type = "Toast",
-			Message = "Potato PC placed! Generating Slop...",
+			Message = "Potato PC placed! Use it [E] to make Slop!",
 			IsError = false,
 		})
 
@@ -143,7 +199,7 @@ end
 function EconomyService.HandleUpload(player: Player): { [string]: any }
 	return withPlayerLock(player, function(profile)
 		if profile.Slop < 1 then
-			return { Success = false, Message = "Wait for PCs to make Slop" }
+			return { Success = false, Message = "Use a PC or hire a Worker to make Slop" }
 		end
 
 		local activeMultiplier = TrendService.GetMultiplier()
@@ -220,6 +276,9 @@ function EconomyService.HandlePlaceItem(player: Player, itemId: any, slotIndex: 
 		if typeof(itemId) ~= "string" or not ItemCatalog.GetItem(itemId) then
 			return { Success = false, Code = "INVALID_ITEM", Message = "Unknown item" }
 		end
+		if ItemCatalog.IsWorker(itemId) then
+			return { Success = false, Code = "USE_ASSIGN_WORKER", Message = "Select a PC tile to assign this Worker" }
+		end
 		if not GridConfig.IsValidSlot(slotIndex) then
 			return { Success = false, Code = "INVALID_SLOT", Message = "Invalid slot" }
 		end
@@ -247,15 +306,10 @@ function EconomyService.HandlePlaceItem(player: Player, itemId: any, slotIndex: 
 			profile.OnboardingStep = 2
 		end
 
-		GridService.SpawnItemOnSlot(plot, slotIndex, itemId)
-		local slopPerSec, maxSlop = GridService.ComputeProduction(profile.GridSlots)
-		profile.SlopPerSecond = slopPerSec
-		profile.MaxSlop = maxSlop
-		profile.Slop = math.min(profile.Slop, maxSlop)
-
-		DataService.MarkDirty(player.UserId)
-		updateLeaderstats(player, profile)
-		syncPlayer(player, profile)
+		GridService.SpawnItemOnSlot(plot, slotIndex, itemId, nil, player.UserId)
+		PCWorkService.BindSlotPrompt(plot, slotIndex)
+		refreshProductionAndSync(player, profile, false)
+		PCWorkService.RefreshSessionStats(player)
 
 		return { Success = true, State = buildSnapshot(profile) }
 	end)
@@ -283,20 +337,20 @@ function EconomyService.HandleMoveItem(player: Player, fromSlot: any, toSlot: an
 			return { Success = false, Code = "SLOT_OCCUPIED", Message = "Target tile is occupied" }
 		end
 
+		PCWorkService.ForceExitSlot(player.UserId, fromSlot)
+
+		local attachedWorker = profile.SlotWorkers[fromSlot]
 		profile.GridSlots[fromSlot] = nil
 		profile.GridSlots[toSlot] = itemId
+		profile.SlotWorkers[fromSlot] = nil
+		profile.SlotWorkers[toSlot] = attachedWorker
 
 		GridService.RemoveItemOnSlot(plot, fromSlot)
-		GridService.SpawnItemOnSlot(plot, toSlot, itemId)
+		GridService.SpawnItemOnSlot(plot, toSlot, itemId, attachedWorker, player.UserId)
+		PCWorkService.BindSlotPrompt(plot, toSlot)
 
-		local slopPerSec, maxSlop = GridService.ComputeProduction(profile.GridSlots)
-		profile.SlopPerSecond = slopPerSec
-		profile.MaxSlop = maxSlop
-		profile.Slop = math.min(profile.Slop, maxSlop)
-
-		DataService.MarkDirty(player.UserId)
-		updateLeaderstats(player, profile)
-		syncPlayer(player, profile)
+		refreshProductionAndSync(player, profile, false)
+		PCWorkService.RefreshSessionStats(player)
 
 		return { Success = true, State = buildSnapshot(profile) }
 	end)
@@ -321,18 +375,113 @@ function EconomyService.HandleStoreItem(player: Player, slotIndex: any, extraArg
 			return { Success = false, Code = "SLOT_EMPTY", Message = "Tile is already empty" }
 		end
 
+		PCWorkService.ForceExitSlot(player.UserId, slotIndex)
+
 		profile.GridSlots[slotIndex] = nil
 		profile.Inventory[itemId] = (profile.Inventory[itemId] or 0) + 1
 
-		GridService.RemoveItemOnSlot(plot, slotIndex)
-		local slopPerSec, maxSlop = GridService.ComputeProduction(profile.GridSlots)
-		profile.SlopPerSecond = slopPerSec
-		profile.MaxSlop = maxSlop
-		profile.Slop = math.min(profile.Slop, maxSlop)
+		local attachedWorker = profile.SlotWorkers[slotIndex]
+		if attachedWorker then
+			profile.SlotWorkers[slotIndex] = nil
+			profile.Inventory[attachedWorker] = (profile.Inventory[attachedWorker] or 0) + 1
+		end
 
-		DataService.MarkDirty(player.UserId)
-		updateLeaderstats(player, profile)
-		syncPlayer(player, profile)
+		GridService.RemoveItemOnSlot(plot, slotIndex)
+		refreshProductionAndSync(player, profile, false)
+		PCWorkService.RefreshSessionStats(player)
+
+		return { Success = true, State = buildSnapshot(profile) }
+	end)
+end
+
+function EconomyService.HandleAssignWorker(player: Player, workerId: any, slotIndex: any, extraArg: any): { [string]: any }
+	return withPlayerLock(player, function(profile)
+		if extraArg ~= nil then
+			return { Success = false, Code = "INVALID_PAYLOAD", Message = "Invalid worker assignment" }
+		end
+		if typeof(workerId) ~= "string" or not ItemCatalog.IsWorker(workerId) then
+			return { Success = false, Code = "INVALID_WORKER", Message = "Select a valid Worker" }
+		end
+		if not GridConfig.IsValidSlot(slotIndex) then
+			return { Success = false, Code = "INVALID_SLOT", Message = "Invalid slot" }
+		end
+
+		local plot = PlotService.GetPlayerPlot(player)
+		if not plot or plot:GetAttribute("OwnerUserId") ~= player.UserId then
+			return { Success = false, Code = "NO_PLOT", Message = "You do not own this office" }
+		end
+
+		local owned = profile.Inventory[workerId] or 0
+		if owned < 1 then
+			return { Success = false, Code = "NOT_OWNED", Message = "Worker not in Inventory" }
+		end
+
+		local pcItemId = profile.GridSlots[slotIndex]
+		if not ItemCatalog.IsPC(pcItemId) then
+			return { Success = false, Code = "NOT_A_PC", Message = "Assign Workers onto a placed PC" }
+		end
+		if profile.SlotWorkers[slotIndex] == workerId then
+			return { Success = false, Code = "SAME_WORKER", Message = "Worker already assigned here" }
+		end
+
+		PCWorkService.ForceExitSlot(player.UserId, slotIndex)
+
+		if owned - 1 <= 0 then
+			profile.Inventory[workerId] = nil
+		else
+			profile.Inventory[workerId] = owned - 1
+		end
+
+		local prevWorker = profile.SlotWorkers[slotIndex]
+		if prevWorker then
+			profile.Inventory[prevWorker] = (profile.Inventory[prevWorker] or 0) + 1
+		end
+
+		profile.SlotWorkers[slotIndex] = workerId
+		GridService.SpawnItemOnSlot(plot, slotIndex, pcItemId, workerId, player.UserId)
+		refreshProductionAndSync(player, profile, false)
+
+		local workerDef = ItemCatalog.GetItem(workerId)
+		local workerName = if workerDef then workerDef.Name else workerId
+		Remotes.FeedbackEvent:FireClient(player, {
+			Type = "Toast",
+			Message = workerName .. " assigned! Auto Slop active!",
+			IsError = false,
+		})
+
+		return { Success = true, State = buildSnapshot(profile) }
+	end)
+end
+
+function EconomyService.HandleUnassignWorker(player: Player, slotIndex: any, extraArg: any): { [string]: any }
+	return withPlayerLock(player, function(profile)
+		if extraArg ~= nil then
+			return { Success = false, Code = "INVALID_PAYLOAD", Message = "Invalid unassign request" }
+		end
+		if not GridConfig.IsValidSlot(slotIndex) then
+			return { Success = false, Code = "INVALID_SLOT", Message = "Invalid slot" }
+		end
+
+		local plot = PlotService.GetPlayerPlot(player)
+		if not plot or plot:GetAttribute("OwnerUserId") ~= player.UserId then
+			return { Success = false, Code = "NO_PLOT", Message = "You do not own this office" }
+		end
+
+		local workerId = profile.SlotWorkers[slotIndex]
+		if not workerId then
+			return { Success = false, Code = "NO_WORKER", Message = "No Worker assigned to this PC" }
+		end
+		local pcItemId = profile.GridSlots[slotIndex]
+		if not ItemCatalog.IsPC(pcItemId) then
+			return { Success = false, Code = "NOT_A_PC", Message = "No PC on this slot" }
+		end
+
+		profile.SlotWorkers[slotIndex] = nil
+		profile.Inventory[workerId] = (profile.Inventory[workerId] or 0) + 1
+
+		GridService.SpawnItemOnSlot(plot, slotIndex, pcItemId, nil, player.UserId)
+		PCWorkService.BindSlotPrompt(plot, slotIndex)
+		refreshProductionAndSync(player, profile, false)
 
 		return { Success = true, State = buildSnapshot(profile) }
 	end)
@@ -358,7 +507,7 @@ function EconomyService.OnPlayerAdded(player: Player)
 		return
 	end
 
-	local slopPerSec, maxSlop = GridService.ComputeProduction(loadedData.GridSlots)
+	local slopPerSec, maxSlop = GridService.ComputeProduction(loadedData.GridSlots, loadedData.SlotWorkers)
 	local profile: PlayerProfile = {
 		Cash = loadedData.Cash,
 		Slop = math.clamp(loadedData.Slop, 0, maxSlop),
@@ -368,6 +517,7 @@ function EconomyService.OnPlayerAdded(player: Player)
 		OnboardingStep = loadedData.OnboardingStep,
 		PlotName = if plot then plot.Name else "",
 		GridSlots = loadedData.GridSlots,
+		SlotWorkers = loadedData.SlotWorkers,
 		Inventory = loadedData.Inventory,
 		LastActionTime = 0,
 		ActionLocked = false,
@@ -376,7 +526,8 @@ function EconomyService.OnPlayerAdded(player: Player)
 
 	if plot then
 		for slotIndex, itemId in profile.GridSlots do
-			GridService.SpawnItemOnSlot(plot, slotIndex, itemId)
+			GridService.SpawnItemOnSlot(plot, slotIndex, itemId, profile.SlotWorkers[slotIndex], userId)
+			PCWorkService.BindSlotPrompt(plot, slotIndex)
 		end
 	end
 
@@ -411,6 +562,8 @@ function EconomyService.OnPlayerRemoving(player: Player)
 	local userId = player.UserId
 	removingUsers[userId] = true
 
+	PCWorkService.ForceExitPlayer(player)
+
 	local profile = profiles[userId]
 	if profile then
 		DataService.SaveProfile(userId, profile, true)
@@ -434,6 +587,13 @@ function EconomyService.Init()
 		return profiles[userId]
 	end)
 	DataService.BindShutdown()
+
+	PCWorkService.Init({
+		GetProfile = function(userId: number)
+			return profiles[userId]
+		end,
+		ApplyManualClick = EconomyService.ApplyManualClick,
+	})
 
 	TrendService.OnTrendChanged(function(snapshot)
 		for _, profile in profiles do
@@ -471,6 +631,14 @@ function EconomyService.Init()
 
 	Remotes.RequestStoreItem.OnServerInvoke = function(player: Player, slotIndex: any, extraArg: any)
 		return EconomyService.HandleStoreItem(player, slotIndex, extraArg)
+	end
+
+	Remotes.RequestAssignWorker.OnServerInvoke = function(player: Player, workerId: any, slotIndex: any, extraArg: any)
+		return EconomyService.HandleAssignWorker(player, workerId, slotIndex, extraArg)
+	end
+
+	Remotes.RequestUnassignWorker.OnServerInvoke = function(player: Player, slotIndex: any, extraArg: any)
+		return EconomyService.HandleUnassignWorker(player, slotIndex, extraArg)
 	end
 
 	Remotes.CompleteShopOnboarding.OnServerEvent:Connect(function(player: Player)
@@ -527,8 +695,7 @@ function EconomyService.Start()
 							local feedbackSlot = 1
 							for idx = 1, GridConfig.TotalSlots do
 								local sid = profile.GridSlots[idx]
-								local def = if sid then ItemCatalog.GetItem(sid) else nil
-								if def and def.SlopPerSecond and def.SlopPerSecond > 0 then
+								if ItemCatalog.IsPC(sid) and profile.SlotWorkers[idx] ~= nil then
 									feedbackSlot = idx
 									break
 								end

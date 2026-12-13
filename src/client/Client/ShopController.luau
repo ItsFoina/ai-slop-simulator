@@ -102,7 +102,7 @@ local function refreshCardVisual(refs: CardRefs)
 	elseif now < refs.PlaceNowUntil then
 		refs.BuyButton.BackgroundColor3 = Color3.fromHex("#22C55E")
 		refs.BuyButton.TextColor3 = Color3.fromHex("#0F172A")
-		refs.BuyButton.Text = "Place Now"
+		refs.BuyButton.Text = if ItemCatalog.IsWorker(refs.ItemDef.Id) then "Assign Now" else "Place Now"
 		refs.BuyStroke.Color = Color3.fromHex("#FFFFFF")
 	elseif cash >= refs.ItemDef.Price then
 		refs.BuyButton.BackgroundColor3 = Color3.fromHex("#FFD147")

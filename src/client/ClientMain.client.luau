@@ -10,12 +10,14 @@ local HUDController = require(Client:WaitForChild("HUDController"))
 local ShopController = require(Client:WaitForChild("ShopController"))
 local BuildCameraController = require(Client:WaitForChild("BuildCameraController"))
 local WorldSignifierController = require(Client:WaitForChild("WorldSignifierController"))
+local PCWorkController = require(Client:WaitForChild("PCWorkController"))
 
 local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
 
 local actionInFlight = false
 local latestState: { [string]: any }? = nil
 local latestTrend: { [string]: any }? = nil
+local lastWorkFullToastTime = 0
 
 local function applyTrend(trend: { [string]: any })
 	if typeof(trend) ~= "table" or not trend.TrendId then
@@ -35,6 +37,7 @@ local function applySnapshot(state: { [string]: any })
 	ShopController.ApplyState(state)
 	BuildCameraController.ApplyState(state)
 	WorldSignifierController.ApplyState(state)
+	PCWorkController.ApplyState(state)
 end
 
 local function onStarterPlaceRequested()
@@ -105,6 +108,9 @@ local function onShopRequested()
 		HUDController.ShowToast("Profile is still loading", true)
 		return
 	end
+	if PCWorkController.IsActive() then
+		PCWorkController.RequestExit()
+	end
 	if BuildCameraController.IsActive() then
 		BuildCameraController.Exit()
 	end
@@ -123,6 +129,9 @@ local function onBuildRequested()
 	if not WorldSignifierController.HasOwnedPlot() then
 		HUDController.ShowToast("Setting up your office...", true)
 		return
+	end
+	if PCWorkController.IsActive() then
+		PCWorkController.RequestExit()
 	end
 	if ShopController.IsOpen() then
 		ShopController.Close()
@@ -260,6 +269,64 @@ local function onStoreItemRequested(slotIndex: number): { [string]: any }
 	return res
 end
 
+local function onAssignWorkerRequested(workerId: string, slotIndex: number): { [string]: any }
+	if not latestState or latestState.Ready ~= true then
+		return { Success = false, Message = "Profile is still loading" }
+	end
+	if actionInFlight then
+		return { Success = false, Message = "Action in progress" }
+	end
+
+	actionInFlight = true
+	local ok, res = pcall(function()
+		return Remotes.RequestAssignWorker:InvokeServer(workerId, slotIndex)
+	end)
+	actionInFlight = false
+
+	if not ok or typeof(res) ~= "table" then
+		HUDController.ShowToast("Assign failed, try again", true)
+		return { Success = false, Message = "Assign failed" }
+	end
+
+	if res.Success then
+		if res.State then
+			applySnapshot(res.State)
+		end
+	elseif res.Message then
+		HUDController.ShowToast(tostring(res.Message), true)
+	end
+	return res
+end
+
+local function onUnassignWorkerRequested(slotIndex: number): { [string]: any }
+	if not latestState or latestState.Ready ~= true then
+		return { Success = false, Message = "Profile is still loading" }
+	end
+	if actionInFlight then
+		return { Success = false, Message = "Action in progress" }
+	end
+
+	actionInFlight = true
+	local ok, res = pcall(function()
+		return Remotes.RequestUnassignWorker:InvokeServer(slotIndex)
+	end)
+	actionInFlight = false
+
+	if not ok or typeof(res) ~= "table" then
+		HUDController.ShowToast("Unassign failed, try again", true)
+		return { Success = false, Message = "Unassign failed" }
+	end
+
+	if res.Success then
+		if res.State then
+			applySnapshot(res.State)
+		end
+	elseif res.Message then
+		HUDController.ShowToast(tostring(res.Message), true)
+	end
+	return res
+end
+
 HUDController.Init(onUploadRequested, onShopRequested, onBuildRequested)
 ShopController.Init({
 	OnBuyItem = onBuyItemRequested,
@@ -269,6 +336,8 @@ BuildCameraController.Init({
 	OnPlaceItem = onPlaceItemRequested,
 	OnMoveItem = onMoveItemRequested,
 	OnStoreItem = onStoreItemRequested,
+	OnAssignWorker = onAssignWorkerRequested,
+	OnUnassignWorker = onUnassignWorkerRequested,
 	OnOpenShop = function()
 		ShopController.Open()
 	end,
@@ -280,9 +349,19 @@ BuildCameraController.Init({
 	end,
 })
 WorldSignifierController.Init(onStarterPlaceRequested)
+PCWorkController.Init({
+	OnUpload = onUploadRequested,
+	OnSessionChanged = function(active: boolean)
+		HUDController.SetWorkMode(active)
+	end,
+})
 
 Remotes.StateSync.OnClientEvent:Connect(function(state)
 	applySnapshot(state)
+end)
+
+Remotes.WorkSessionChanged.OnClientEvent:Connect(function(payload)
+	PCWorkController.ApplySession(payload)
 end)
 
 Remotes.TrendUpdated.OnClientEvent:Connect(function(trend)
@@ -302,6 +381,15 @@ Remotes.FeedbackEvent.OnClientEvent:Connect(function(payload)
 	elseif payload.Type == "SlopTick" and payload.Amount then
 		local txt = WorldSignifierController.FormatGainText("+", payload.Amount, " Slop")
 		WorldSignifierController.SpawnFloatingText(payload.SlotIndex or 1, txt, "#39FF88")
+	elseif payload.Type == "ManualWork" and payload.Amount then
+		local txt = WorldSignifierController.FormatGainText("+", payload.Amount, " Slop")
+		WorldSignifierController.SpawnFloatingText(payload.SlotIndex or 1, txt, "#39FF88")
+	elseif payload.Type == "WorkFull" then
+		local now = os.clock()
+		if (now - lastWorkFullToastTime) >= 1.5 then
+			lastWorkFullToastTime = now
+			HUDController.ShowToast("Storage FULL! Tap UPLOAD!", true)
+		end
 	elseif payload.Type == "Upload" and payload.Amount then
 		local txt = WorldSignifierController.FormatGainText("+", payload.Amount, " Cash")
 		WorldSignifierController.SpawnFloatingText(payload.SlotIndex or 1, txt, "#FFD147")
@@ -314,7 +402,7 @@ Remotes.FeedbackEvent.OnClientEvent:Connect(function(payload)
 	end
 end)
 
--- Desktop convenience shortcut [E] for Upload (strictly ignored on non-keyboard PreferredInput)
+-- Desktop convenience shortcuts: [U] Upload (keeps [E] free for Use PC), [F] Shop, [B] Build
 UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
 	if gameProcessed then
 		return
@@ -322,7 +410,7 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 	if UserInputService.PreferredInput ~= Enum.PreferredInput.KeyboardAndMouse then
 		return
 	end
-	if input.KeyCode == Enum.KeyCode.E then
+	if input.KeyCode == Enum.KeyCode.U then
 		onUploadRequested()
 	elseif input.KeyCode == Enum.KeyCode.F then
 		onShopRequested()

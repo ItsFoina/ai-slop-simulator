@@ -15,6 +15,8 @@ export type BuildCallbacks = {
 	OnPlaceItem: (itemId: string, slotIndex: number) -> { [string]: any },
 	OnMoveItem: (fromSlot: number, toSlot: number) -> { [string]: any },
 	OnStoreItem: (slotIndex: number) -> { [string]: any },
+	OnAssignWorker: (workerId: string, slotIndex: number) -> { [string]: any },
+	OnUnassignWorker: (slotIndex: number) -> { [string]: any },
 	OnOpenShop: () -> (),
 	OnEnter: () -> (),
 	OnExit: () -> (),
@@ -32,6 +34,7 @@ local emptyBanner: Frame
 local openShopBtn: TextButton
 local slotActionPill: Frame
 local moveActionBtn: TextButton
+local unassignActionBtn: TextButton
 local storeActionBtn: TextButton
 
 local cardFrames: { [string]: { Root: TextButton, Stroke: UIStroke, CountLbl: TextLabel } } = {}
@@ -112,6 +115,13 @@ local function getSlotItem(slotIndex: number): string?
 	return currentState.GridSlots[tostring(slotIndex)] or currentState.GridSlots[slotIndex]
 end
 
+local function getSlotWorker(slotIndex: number): string?
+	if not currentState or typeof(currentState.SlotWorkers) ~= "table" then
+		return nil
+	end
+	return currentState.SlotWorkers[tostring(slotIndex)] or currentState.SlotWorkers[slotIndex]
+end
+
 local function setCharacterGhost(enabled: boolean)
 	local char = localPlayer.Character
 	if not char then
@@ -163,6 +173,10 @@ local function updateStatusPrompt()
 		local def = if itemId then ItemCatalog.GetItem(itemId) else nil
 		local name = if def then def.Name else "Item"
 		statusLabel.Text = "MOVE: Tap a Cyan tile for " .. name
+	elseif selectedItemId and ItemCatalog.IsWorker(selectedItemId) then
+		local def = ItemCatalog.GetItem(selectedItemId)
+		local name = if def then def.Name else selectedItemId
+		statusLabel.Text = "ASSIGN: Tap a highlighted PC for " .. name
 	elseif selectedItemId then
 		local def = ItemCatalog.GetItem(selectedItemId)
 		local name = if def then def.Name else selectedItemId
@@ -172,13 +186,14 @@ local function updateStatusPrompt()
 	end
 end
 
-local function spawnPreviewTag(folder: Folder, slotPart: BasePart, labelText: string)
+local function spawnPreviewTag(folder: Folder, slotPart: BasePart, labelText: string, colorHex: string?)
+	local accentHex = colorHex or "#22C55E"
 	local bb = Instance.new("BillboardGui")
 	bb.Name = "SynergyPreview_" .. slotPart.Name
 	bb.Adornee = slotPart
 	bb.AlwaysOnTop = true
 	bb.MaxDistance = 70
-	bb.Size = UDim2.fromOffset(76, 26)
+	bb.Size = UDim2.fromOffset(84, 26)
 	bb.StudsOffset = Vector3.new(0, 2.2, 0)
 	bb.Parent = folder
 
@@ -188,10 +203,10 @@ local function spawnPreviewTag(folder: Folder, slotPart: BasePart, labelText: st
 	lbl.BackgroundTransparency = 0.08
 	lbl.Font = Enum.Font.GothamBold
 	lbl.Text = labelText
-	lbl.TextColor3 = Color3.fromHex("#22C55E")
+	lbl.TextColor3 = Color3.fromHex(accentHex)
 	lbl.TextScaled = true
 	addCorner(lbl, 8)
-	addStroke(lbl, "#22C55E", 2)
+	addStroke(lbl, accentHex, 2)
 	addTextConstraint(lbl, 11, 16)
 	lbl.Parent = bb
 end
@@ -251,7 +266,9 @@ local function updateTileHighlights()
 
 	local activeItemId = if movingFromSlot then getSlotItem(movingFromSlot) else selectedItemId
 	local gridMap = if currentState then currentState.GridSlots else nil
+	local workerMap = if currentState then currentState.SlotWorkers else nil
 	local visualsFolder = if isActive then getVisualsFolder() else nil
+	local isAssigningWorker = (movingFromSlot == nil) and ItemCatalog.IsWorker(activeItemId)
 
 	for idx = 1, GridConfig.TotalSlots do
 		local slotPart = gridSlots:FindFirstChild("Slot_" .. tostring(idx))
@@ -263,6 +280,59 @@ local function updateTileHighlights()
 					outline.Color3 = Color3.fromHex("#394763")
 					outline.Transparency = 0.35
 					outline.LineThickness = 0.04
+				end
+			elseif isAssigningWorker and activeItemId ~= nil then
+				local placedItemId = getSlotItem(idx)
+				local existingWorker = getSlotWorker(idx)
+				if ItemCatalog.IsPC(placedItemId) then
+					if existingWorker == activeItemId then
+						slotPart.Color = Color3.fromHex("#3F2329")
+						if outline and outline:IsA("SelectionBox") then
+							outline.Color3 = Color3.fromHex("#FF5A5F")
+							outline.Transparency = 0.15
+							outline.LineThickness = 0.06
+						end
+					elseif existingWorker ~= nil then
+						slotPart.Color = Color3.fromHex("#3B331A")
+						if outline and outline:IsA("SelectionBox") then
+							outline.Color3 = Color3.fromHex("#FFD147")
+							outline.Transparency = 0
+							outline.LineThickness = 0.1
+						end
+						if visualsFolder then
+							spawnPreviewTag(visualsFolder, slotPart, "SWAP", "#FFD147")
+						end
+					else
+						slotPart.Color = Color3.fromHex("#17472A")
+						if outline and outline:IsA("SelectionBox") then
+							outline.Color3 = Color3.fromHex("#22C55E")
+							outline.Transparency = 0
+							outline.LineThickness = 0.1
+						end
+						if visualsFolder then
+							local autoRate = GridConfig.PreviewWorkerAutoRate(gridMap, idx, activeItemId)
+							spawnPreviewTag(
+								visualsFolder,
+								slotPart,
+								"+" .. ItemCatalog.FormatNumber(autoRate) .. "/s",
+								"#22C55E"
+							)
+						end
+					end
+				elseif placedItemId ~= nil then
+					slotPart.Color = Color3.fromHex("#3F2329")
+					if outline and outline:IsA("SelectionBox") then
+						outline.Color3 = Color3.fromHex("#FF5A5F")
+						outline.Transparency = 0.15
+						outline.LineThickness = 0.06
+					end
+				else
+					slotPart.Color = Color3.fromHex("#202938")
+					if outline and outline:IsA("SelectionBox") then
+						outline.Color3 = Color3.fromHex("#2B364C")
+						outline.Transparency = 0.6
+						outline.LineThickness = 0.04
+					end
 				end
 			else
 				local occupied = getSlotItem(idx) ~= nil
@@ -290,7 +360,7 @@ local function updateTileHighlights()
 							outline.LineThickness = 0.1
 						end
 						if visualsFolder then
-							spawnPreviewTag(visualsFolder, slotPart, preview.Label)
+							spawnPreviewTag(visualsFolder, slotPart, preview.Label, "#22C55E")
 						end
 					else
 						slotPart.Color = Color3.fromHex("#19404F")
@@ -313,7 +383,7 @@ local function updateTileHighlights()
 	end
 
 	if isActive and visualsFolder and gridMap then
-		local _, _, activeLinks = GridConfig.ComputeProduction(gridMap)
+		local _, _, activeLinks = GridConfig.ComputeProduction(gridMap, workerMap)
 		for _, link in activeLinks do
 			local slotA = gridSlots:FindFirstChild("Slot_" .. tostring(link.FromSlot))
 			local slotB = gridSlots:FindFirstChild("Slot_" .. tostring(link.ToSlot))
@@ -446,9 +516,23 @@ local function showActionPillForSlot(slotIndex: number)
 	end
 
 	inspectedSlot = slotIndex
+	local hasWorker = getSlotWorker(slotIndex) ~= nil
+	if hasWorker then
+		slotActionPill.Size = UDim2.fromOffset(278, 54)
+		moveActionBtn.Position = UDim2.fromOffset(6, 5)
+		unassignActionBtn.Visible = true
+		storeActionBtn.Position = UDim2.fromOffset(190, 5)
+	else
+		slotActionPill.Size = UDim2.fromOffset(184, 54)
+		moveActionBtn.Position = UDim2.fromOffset(6, 5)
+		unassignActionBtn.Visible = false
+		storeActionBtn.Position = UDim2.fromOffset(96, 5)
+	end
+
+	local halfW = if hasWorker then 145 else 104
 	local screenPos = cam:WorldToScreenPoint(slotPart.Position + Vector3.new(0, 3.5, 0))
 	local vp = cam.ViewportSize
-	local clampedX = math.clamp(screenPos.X, 104, math.max(104, vp.X - 104))
+	local clampedX = math.clamp(screenPos.X, halfW, math.max(halfW, vp.X - halfW))
 	local clampedY = math.clamp(screenPos.Y, 120, math.max(120, vp.Y - 148))
 
 	slotActionPill.Position = UDim2.fromOffset(clampedX, clampedY)
@@ -654,7 +738,7 @@ function BuildCameraController.Init(buildCallbacks: BuildCallbacks)
 	legendPill.Name = "LegendPill"
 	legendPill.AnchorPoint = Vector2.new(0.5, 0)
 	legendPill.Position = UDim2.new(0.5, -56, 0, 62)
-	legendPill.Size = UDim2.fromOffset(300, 26)
+	legendPill.Size = UDim2.fromOffset(340, 26)
 	legendPill.BackgroundColor3 = Color3.fromHex("#141923")
 	legendPill.BackgroundTransparency = 0.15
 	addCorner(legendPill, 8)
@@ -667,7 +751,7 @@ function BuildCameraController.Init(buildCallbacks: BuildCallbacks)
 	legendLbl.Font = Enum.Font.GothamMedium
 	legendLbl.TextColor3 = Color3.fromHex("#A9B4C7")
 	legendLbl.TextScaled = true
-	legendLbl.Text = "Green: Synergy  |  Cyan: Empty  |  Red: Occupied"
+	legendLbl.Text = "Green: Synergy/Assign  |  Cyan: Empty  |  Gold: Swap/Move"
 	addTextConstraint(legendLbl, 10, 14)
 	legendLbl.Parent = legendPill
 
@@ -781,6 +865,20 @@ function BuildCameraController.Init(buildCallbacks: BuildCallbacks)
 	addTextConstraint(moveActionBtn, 14, 18)
 	moveActionBtn.Parent = slotActionPill
 
+	unassignActionBtn = Instance.new("TextButton")
+	unassignActionBtn.Name = "UnassignButton"
+	unassignActionBtn.Position = UDim2.fromOffset(94, 5)
+	unassignActionBtn.Size = UDim2.fromOffset(90, 44)
+	unassignActionBtn.BackgroundColor3 = Color3.fromHex("#FFD147")
+	unassignActionBtn.Font = Enum.Font.GothamBold
+	unassignActionBtn.TextColor3 = Color3.fromHex("#0F172A")
+	unassignActionBtn.TextScaled = true
+	unassignActionBtn.Text = "Unassign"
+	unassignActionBtn.Visible = false
+	addCorner(unassignActionBtn, 8)
+	addTextConstraint(unassignActionBtn, 13, 17)
+	unassignActionBtn.Parent = slotActionPill
+
 	storeActionBtn = Instance.new("TextButton")
 	storeActionBtn.Name = "StoreButton"
 	storeActionBtn.Position = UDim2.fromOffset(96, 5)
@@ -823,6 +921,17 @@ function BuildCameraController.Init(buildCallbacks: BuildCallbacks)
 		busy = false
 	end)
 
+	unassignActionBtn.Activated:Connect(function()
+		local targetSlot = inspectedSlot
+		if not targetSlot or busy or not callbacks then
+			return
+		end
+		busy = true
+		hideActionPill()
+		callbacks.OnUnassignWorker(targetSlot)
+		busy = false
+	end)
+
 	UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
 		if not isActive or gameProcessed or busy then
 			return
@@ -859,6 +968,18 @@ function BuildCameraController.Init(buildCallbacks: BuildCallbacks)
 				showActionPillForSlot(slotIndex)
 				updateStatusPrompt()
 				updateTileHighlights()
+			end
+			return
+		end
+
+		if selectedItemId and ItemCatalog.IsWorker(selectedItemId) then
+			hideActionPill()
+			if ItemCatalog.IsPC(getSlotItem(slotIndex)) and callbacks then
+				busy = true
+				callbacks.OnAssignWorker(selectedItemId, slotIndex)
+				busy = false
+			else
+				updateStatusPrompt()
 			end
 			return
 		end
