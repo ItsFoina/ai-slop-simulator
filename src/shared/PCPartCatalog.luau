@@ -1,4 +1,7 @@
 --!strict
+local ItemCatalog = require(script.Parent:WaitForChild("ItemCatalog"))
+local PCPartData = require(script.Parent:WaitForChild("PCPartData"))
+
 local PCPartCatalog = {}
 
 export type PartCategory = "Case" | "Motherboard" | "CPU" | "VGA" | "RAM" | "PSU"
@@ -74,259 +77,121 @@ PCPartCatalog.CategoryLabels = {
 	PSU = "PSU",
 } :: { [PartCategory]: string }
 
-PCPartCatalog.Parts = {
-	-- Case (3 tiers)
-	case_office = {
-		Id = "case_office",
-		Name = "Basic Tower Case",
+local function paletteForTier(tier: number): PCPartData.TierVisual
+	return PCPartData.TierPalette[tier] or PCPartData.TierPalette[1]
+end
+
+local partsMap: { [string]: PCPartDef } = {}
+
+for tier, row in PCPartData.Cases do
+	local vis = paletteForTier(tier)
+	local stat = row.CustomStat or string.format("+%d%% Output", math.floor(row.Bonus * 100 + 0.5))
+	partsMap[row.Id] = {
+		Id = row.Id,
+		Name = row.Name,
 		Category = "Case",
-		Tier = 1,
-		Price = 75,
+		Tier = tier,
+		Price = row.Price,
 		Watts = 0,
-		CaseBonus = 0,
-		StatLabel = "Starter Frame • +0%",
-		AccentHex = "#94A3B8",
-		VisualColorHex = "#273145",
-		IconText = "CAS",
-	},
-	case_airflow = {
-		Id = "case_airflow",
-		Name = "Mesh Airflow Case",
-		Category = "Case",
-		Tier = 2,
-		Price = 650,
-		Watts = 0,
-		CaseBonus = 0.12,
-		StatLabel = "Airflow +12% Output",
-		AccentHex = "#38E8FF",
-		VisualColorHex = "#1E293B",
-		IconText = "AIR",
-	},
-	case_quantum = {
-		Id = "case_quantum",
-		Name = "Quantum Glass Case",
-		Category = "Case",
-		Tier = 3,
-		Price = 5000,
-		Watts = 0,
-		CaseBonus = 0.25,
-		StatLabel = "Quantum +25% Output",
-		AccentHex = "#A855F7",
-		VisualColorHex = "#1E1433",
-		IconText = "QCS",
-	},
+		CaseBonus = row.Bonus,
+		StatLabel = stat,
+		AccentHex = vis.AccentHex,
+		VisualColorHex = vis.ChassisHex,
+		IconText = row.Icon,
+	}
+end
 
-	-- Motherboard (3 tiers)
-	mobo_basic = {
-		Id = "mobo_basic",
-		Name = "Micro-ATX Board",
+for tier, row in PCPartData.Motherboards do
+	local vis = paletteForTier(tier)
+	local stat = if row.Bonus > 0
+		then string.format("+%d%% Output • %dW", math.floor(row.Bonus * 100 + 0.5), row.Watts)
+		else string.format("Base Board • %dW", row.Watts)
+	partsMap[row.Id] = {
+		Id = row.Id,
+		Name = row.Name,
 		Category = "Motherboard",
-		Tier = 1,
-		Price = 90,
-		Watts = 35,
-		MoboBonus = 0,
-		StatLabel = "Base Board • 35W",
-		AccentHex = "#39FF88",
-		VisualColorHex = "#1E3A2F",
-		IconText = "ATX",
-	},
-	mobo_pro = {
-		Id = "mobo_pro",
-		Name = "Pro ATX Z-Board",
-		Category = "Motherboard",
-		Tier = 2,
-		Price = 850,
-		Watts = 55,
-		MoboBonus = 0.18,
-		StatLabel = "+18% Output • 55W",
-		AccentHex = "#38E8FF",
-		VisualColorHex = "#1E3A5F",
-		IconText = "PRO",
-	},
-	mobo_quantum = {
-		Id = "mobo_quantum",
-		Name = "Quantum AI E-ATX",
-		Category = "Motherboard",
-		Tier = 3,
-		Price = 6500,
-		Watts = 80,
-		MoboBonus = 0.32,
-		StatLabel = "+32% Output • 80W",
-		AccentHex = "#A855F7",
-		VisualColorHex = "#3B175E",
-		IconText = "QMB",
-	},
+		Tier = tier,
+		Price = row.Price,
+		Watts = row.Watts,
+		MoboBonus = row.Bonus,
+		StatLabel = stat,
+		AccentHex = vis.AccentHex,
+		VisualColorHex = vis.ChassisHex,
+		IconText = row.Icon,
+	}
+end
 
-	-- CPU (3 tiers)
-	cpu_dual = {
-		Id = "cpu_dual",
-		Name = "DualCore 2100",
+for tier, row in PCPartData.CPUs do
+	local vis = paletteForTier(tier)
+	partsMap[row.Id] = {
+		Id = row.Id,
+		Name = row.Name,
 		Category = "CPU",
-		Tier = 1,
-		Price = 120,
-		Watts = 65,
-		SlopPerClick = 4,
-		AutoBaseSlopPerSecond = 4,
-		StatLabel = "+4 Clk / 4s • 65W",
-		AccentHex = "#38E8FF",
-		VisualColorHex = "#38E8FF",
-		IconText = "CPU",
-	},
-	cpu_hexa = {
-		Id = "cpu_hexa",
-		Name = "HexaCore X600",
-		Category = "CPU",
-		Tier = 2,
-		Price = 1250,
-		Watts = 125,
-		SlopPerClick = 12,
-		AutoBaseSlopPerSecond = 12,
-		StatLabel = "+12 Clk / 12s • 125W",
-		AccentHex = "#39FF88",
-		VisualColorHex = "#39FF88",
-		IconText = "X6",
-	},
-	cpu_thread = {
-		Id = "cpu_thread",
-		Name = "SlopRipper 64-Core",
-		Category = "CPU",
-		Tier = 3,
-		Price = 10500,
-		Watts = 240,
-		SlopPerClick = 32,
-		AutoBaseSlopPerSecond = 36,
-		StatLabel = "+32 Clk / 36s • 240W",
-		AccentHex = "#FF4FD8",
-		VisualColorHex = "#A855F7",
-		IconText = "64C",
-	},
+		Tier = tier,
+		Price = row.Price,
+		Watts = row.Watts,
+		SlopPerClick = row.Click,
+		AutoBaseSlopPerSecond = row.Auto,
+		StatLabel = string.format("+%s Clk / %s/s • %dW", ItemCatalog.FormatNumber(row.Click), ItemCatalog.FormatNumber(row.Auto), row.Watts),
+		AccentHex = vis.AccentHex,
+		VisualColorHex = vis.HighlightHex,
+		IconText = row.Icon,
+	}
+end
 
-	-- VGA (3 tiers)
-	vga_budget = {
-		Id = "vga_budget",
-		Name = "GT 710 Slop",
+for tier, row in PCPartData.VGAs do
+	local vis = paletteForTier(tier)
+	partsMap[row.Id] = {
+		Id = row.Id,
+		Name = row.Name,
 		Category = "VGA",
-		Tier = 1,
-		Price = 130,
-		Watts = 75,
-		SlopPerClick = 3,
-		AutoBaseSlopPerSecond = 5,
-		StatLabel = "+3 Clk / 5s • 75W",
-		AccentHex = "#FF4FD8",
-		VisualColorHex = "#334155",
-		IconText = "VGA",
-	},
-	vga_rtx = {
-		Id = "vga_rtx",
-		Name = "RTX 4060 Turbo",
-		Category = "VGA",
-		Tier = 2,
-		Price = 1550,
-		Watts = 200,
-		SlopPerClick = 10,
-		AutoBaseSlopPerSecond = 16,
-		StatLabel = "+10 Clk / 16s • 200W",
-		AccentHex = "#FF4FD8",
-		VisualColorHex = "#0EA5E9",
-		IconText = "RTX",
-	},
-	vga_ai = {
-		Id = "vga_ai",
-		Name = "RTX 5090 AI Titan",
-		Category = "VGA",
-		Tier = 3,
-		Price = 13500,
-		Watts = 450,
-		SlopPerClick = 28,
-		AutoBaseSlopPerSecond = 48,
-		StatLabel = "+28 Clk / 48s • 450W",
-		AccentHex = "#FF4FD8",
-		VisualColorHex = "#EC4899",
-		IconText = "5090",
-	},
+		Tier = tier,
+		Price = row.Price,
+		Watts = row.Watts,
+		SlopPerClick = row.Click,
+		AutoBaseSlopPerSecond = row.Auto,
+		StatLabel = string.format("+%s Clk / %s/s • %dW", ItemCatalog.FormatNumber(row.Click), ItemCatalog.FormatNumber(row.Auto), row.Watts),
+		AccentHex = vis.AccentHex,
+		VisualColorHex = vis.HighlightHex,
+		IconText = row.Icon,
+	}
+end
 
-	-- RAM (3 tiers)
-	ram_8gb = {
-		Id = "ram_8gb",
-		Name = "8GB DDR4 Stick",
+for tier, row in PCPartData.RAMs do
+	local vis = paletteForTier(tier)
+	partsMap[row.Id] = {
+		Id = row.Id,
+		Name = row.Name,
 		Category = "RAM",
-		Tier = 1,
-		Price = 65,
-		Watts = 15,
-		SpeedBonus = 0.10,
-		StatLabel = "+10% Speed • 15W",
-		AccentHex = "#FFD147",
-		VisualColorHex = "#22C55E",
-		IconText = "8G",
-	},
-	ram_32gb = {
-		Id = "ram_32gb",
-		Name = "32GB DDR5 Kit",
-		Category = "RAM",
-		Tier = 2,
-		Price = 650,
-		Watts = 25,
-		SpeedBonus = 0.22,
-		StatLabel = "+22% Speed • 25W",
-		AccentHex = "#FFD147",
-		VisualColorHex = "#38E8FF",
-		IconText = "32G",
-	},
-	ram_128gb = {
-		Id = "ram_128gb",
-		Name = "128GB ECC HyperRAM",
-		Category = "RAM",
-		Tier = 3,
-		Price = 5000,
-		Watts = 40,
-		SpeedBonus = 0.40,
-		StatLabel = "+40% Speed • 40W",
-		AccentHex = "#FFD147",
-		VisualColorHex = "#F59E0B",
-		IconText = "128G",
-	},
+		Tier = tier,
+		Price = row.Price,
+		Watts = row.Watts,
+		SpeedBonus = row.Bonus,
+		StatLabel = string.format("+%d%% Speed • %dW", math.floor(row.Bonus * 100 + 0.5), row.Watts),
+		AccentHex = vis.AccentHex,
+		VisualColorHex = vis.HighlightHex,
+		IconText = row.Icon,
+	}
+end
 
-	-- PSU (3 tiers)
-	psu_350w = {
-		Id = "psu_350w",
-		Name = "350W Bronze PSU",
+for tier, row in PCPartData.PSUs do
+	local vis = paletteForTier(tier)
+	partsMap[row.Id] = {
+		Id = row.Id,
+		Name = row.Name,
 		Category = "PSU",
-		Tier = 1,
-		Price = 70,
+		Tier = tier,
+		Price = row.Price,
 		Watts = 0,
-		WattCapacity = 350,
-		StatLabel = "350W Power Supply",
-		AccentHex = "#F59E0B",
-		VisualColorHex = "#1E293B",
-		IconText = "350W",
-	},
-	psu_650w = {
-		Id = "psu_650w",
-		Name = "650W Gold PSU",
-		Category = "PSU",
-		Tier = 2,
-		Price = 650,
-		Watts = 0,
-		WattCapacity = 650,
-		StatLabel = "650W Power Supply",
-		AccentHex = "#FFD147",
-		VisualColorHex = "#334155",
-		IconText = "650W",
-	},
-	psu_1200w = {
-		Id = "psu_1200w",
-		Name = "1200W Platinum PSU",
-		Category = "PSU",
-		Tier = 3,
-		Price = 4500,
-		Watts = 0,
-		WattCapacity = 1200,
-		StatLabel = "1200W Power Supply",
-		AccentHex = "#39FF88",
-		VisualColorHex = "#0F172A",
-		IconText = "1.2K",
-	},
-} :: { [string]: PCPartDef }
+		WattCapacity = row.Cap,
+		StatLabel = string.format("%sW Power Supply", ItemCatalog.FormatNumber(row.Cap)),
+		AccentHex = vis.AccentHex,
+		VisualColorHex = vis.ChassisHex,
+		IconText = row.Icon,
+	}
+end
+
+PCPartCatalog.Parts = partsMap
 
 local VALID_CATEGORIES: { [string]: boolean } = {}
 for _, cat in PCPartCatalog.Categories do

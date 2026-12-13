@@ -99,6 +99,18 @@ function PCVisualBuilder.BuildCaseAssembly(
 		addPart(model, anchorCF, s, "CaseCornerTrimLeft", Vector3.new(-1.20, 1.13, 0.58), Vector3.new(0.05, 1.92, 0.05), trimHex, Enum.Material.Neon, 0, false)
 		addPart(model, anchorCF, s, "CaseCornerTrimRight", Vector3.new(1.20, 1.13, 0.58), Vector3.new(0.05, 1.92, 0.05), trimHex, Enum.Material.Neon, 0, false)
 	end
+	if caseDef.Tier >= 6 then
+		addPart(model, anchorCF, s, "CaseTopRailL", Vector3.new(0.10, 2.24, -0.45), Vector3.new(1.80, 0.04, 0.06), trimHex, Enum.Material.Neon, 0, false)
+		addPart(model, anchorCF, s, "CaseTopRailR", Vector3.new(0.10, 2.24, 0.45), Vector3.new(1.80, 0.04, 0.06), trimHex, Enum.Material.Neon, 0, false)
+		addPart(model, anchorCF, s, "CaseRearGlow", Vector3.new(-1.29, 1.48, 0), Vector3.new(0.03, 0.72, 0.52), trimHex, Enum.Material.Neon, 0.2, false)
+	end
+	if caseDef.Tier >= 10 then
+		addPart(model, anchorCF, s, "CaseFrontCore", Vector3.new(1.30, 1.13, 0), Vector3.new(0.03, 1.72, 0.16), trimHex, Enum.Material.Neon, 0, false)
+		addPart(model, anchorCF, s, "CaseUnderglow", Vector3.new(0, 0.05, 0), Vector3.new(2.20, 0.03, 1.00), trimHex, Enum.Material.Neon, 0.3, false)
+	end
+	if caseDef.Tier >= 13 then
+		addPart(model, anchorCF, s, "CaseApexCrest", Vector3.new(0, 2.34, 0), Vector3.new(0.85, 0.16, 0.36), trimHex, Enum.Material.Neon, 0, false)
+	end
 	if not isOpen then
 		addPart(model, anchorCF, s, "CaseSideGlass", Vector3.new(0, 1.13, 0.58), Vector3.new(2.38, 1.90, 0.04), trimHex, Enum.Material.Glass, 0.72, false)
 	end
@@ -125,10 +137,13 @@ function PCVisualBuilder.BuildCaseAssembly(
 		-- CPU Bay
 		local cpuDef = PCPartCatalog.GetPart(parts.CPU)
 		if cpuDef and cpuDef.Category == "CPU" then
-			local finDepth = if cpuDef.Tier >= 3 then 0.34 elseif cpuDef.Tier == 2 then 0.28 else 0.22
+			local finDepth = if cpuDef.Tier >= 10 then 0.40 elseif cpuDef.Tier >= 3 then 0.34 elseif cpuDef.Tier == 2 then 0.28 else 0.22
 			local finZ = -0.39 + finDepth * 0.5
 			addPart(model, anchorCF, s, "CPU_Heatsink", Vector3.new(-0.26, 1.62, finZ), Vector3.new(0.38, 0.38, finDepth), "#1E293B", Enum.Material.Metal, 0, false)
 			addPart(model, anchorCF, s, "CPU_CoolerGlow", Vector3.new(-0.26, 1.62, finZ + finDepth * 0.5 + 0.02), Vector3.new(0.28, 0.28, 0.04), cpuDef.VisualColorHex, Enum.Material.Neon, 0, false)
+			if cpuDef.Tier >= 6 then
+				addPart(model, anchorCF, s, "CPU_PumpRing", Vector3.new(-0.26, 1.62, finZ + finDepth * 0.5 + 0.05), Vector3.new(0.18, 0.18, 0.03), cpuDef.AccentHex, Enum.Material.Neon, 0, false)
+			end
 		elseif isOpen then
 			addGhostBay(model, anchorCF, s, "CPU", Vector3.new(-0.26, 1.62, -0.26), Vector3.new(0.38, 0.38, 0.24), highlightCategory)
 		end
@@ -156,6 +171,9 @@ function PCVisualBuilder.BuildCaseAssembly(
 			addPart(model, anchorCF, s, "VGA_Shroud", Vector3.new(centerX, 1.04, -0.14), Vector3.new(len, 0.24, 0.48), "#1E2636", Enum.Material.SmoothPlastic, 0, false)
 			addPart(model, anchorCF, s, "VGA_Backplate", Vector3.new(centerX, 1.17, -0.14), Vector3.new(len - 0.04, 0.03, 0.44), vgaDef.VisualColorHex, Enum.Material.SmoothPlastic, 0, false)
 			addPart(model, anchorCF, s, "VGA_EdgeStrip", Vector3.new(centerX, 1.04, 0.11), Vector3.new(len - 0.10, 0.07, 0.03), vgaDef.VisualColorHex, Enum.Material.Neon, 0, false)
+			if vgaDef.Tier >= 7 then
+				addPart(model, anchorCF, s, "VGA_ApexEmblem", Vector3.new(centerX + len * 0.24, 1.19, -0.14), Vector3.new(0.36, 0.03, 0.22), vgaDef.AccentHex, Enum.Material.Neon, 0, false)
+			end
 		elseif isOpen then
 			addGhostBay(model, anchorCF, s, "VGA", Vector3.new(-0.34, 1.04, -0.14), Vector3.new(1.30, 0.24, 0.46), highlightCategory)
 		end

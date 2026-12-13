@@ -1,7 +1,7 @@
 # PROGRESS.md — AI Slop Simulator
 
 - **Place:** `slop simulator` (`placeId: 79726775281619`, `universeId: 10785761110`)
-- **Versi Cloud Terakhir:** **v57** (`TeamCreate`)
+- **Versi Cloud Terakhir:** **v59** (`TeamCreate`)
 - **Toolchain Lokal:** Rojo **`v7.7.1`** (via Aftman global) + Studio MCP + GitHub (`https://github.com/ItsFoina/ai-slop-simulator.git`)
 
 ---
@@ -40,23 +40,28 @@
   - Memisahkan kurva harga **4 fase slow-pace** pada 18 PC Parts ([PCPartCatalog.luau](file:///d:/roblox/src/shared/PCPartCatalog.luau): T1 `550`, T2 `5,600`, T3 `45,000`), 5 role Worker & kurva XP kuadratik `30 + (lv-1)*25 + 2*(lv-1)^2` ([WorkerConfig.luau](file:///d:/roblox/src/shared/WorkerConfig.luau): `intern 500`, `prompt_engineer 5.5K`, `pc_technician 12K`, `server_engineer 22K`, `ai_architect 28K`), Overclock ([OverclockConfig.luau](file:///d:/roblox/src/shared/OverclockConfig.luau): `Turbo +40%`, `Extreme +85%` / `0.030`, `ServerBreakChancePerTick = 0.007`), LLM Lv.1..6 ([LLMConfig.luau](file:///d:/roblox/src/shared/LLMConfig.luau): biaya `3.5K..1.8M`, `ValueMultiplier x1.00..x3.50`, `SlopBonus +0%..+85%`), Skill Tree ([SkillTreeConfig.luau](file:///d:/roblox/src/shared/SkillTreeConfig.luau): `money_mult +12%/lv` maks `+60%` biaya `800..160K`, `money_surge +20%/lv` maks `+60%` / total `x2.20` biaya `120K..1.5M`, `player_speed 600..95K`, `pc_slots 1.5K..150K`, `worker_slots 2K..200K`), dan Rebirth ([RebirthConfig.luau](file:///d:/roblox/src/shared/RebirthConfig.luau): `BaseCost = 25000`, `CostGrowth = 1.48`, `+0.4x/Rebirth`).
   - Memperbarui tampilan `OperatorLLMTab` ([OperatorLLMTab.luau](file:///d:/roblox/src/client/Client/OperatorLLMTab.luau)) agar menampilkan `x%.2f Cap` pada active badge & setiap kartu tier tanpa mengubah `SCHEMA_VERSION = 11`.
   - Lolos **`rojo build`** (`exit 0`), sync **39 script**, tersimpan ke Cloud **v57**, dan lolos Playtest QA + inspeksi 2 screenshot (`Balance_SkillTree`, `Balance_OperatorLLM`): `MaxSlop = 99,247`, `SlopPerSecond = 8,313.85` (`BrokenCount = 0`, ~11.9 detik penuh vs cooldown `UploadPad` 2.0s), `RebirthMultiplier = 6.6` (`NextRebirthCost = 6,047,900` di R14), `LLMValueMultiplier = 1.55`, `SkillMoneyMultiplier = 2.20`, payout tunggal `UploadPad` (`99,247` Slop × `2.5 * 6.6 * 1.55 * 2.2 = 56.265x`) = **`5,584,132 Cash`** persis, dan `0` error Luau di console.
+- [x] **Ekspansi Progresi 15 Level (PC Parts, Servers & Model LLM) — Slice E1 (`v59`):**
+  - Memperluas katalog komponen PC menjadi **90 part (15 level × 6 kategori)** lewat [PCPartData.luau](file:///d:/roblox/src/shared/PCPartData.luau) & refactor [PCPartCatalog.luau](file:///d:/roblox/src/shared/PCPartCatalog.luau) (ID T1–T3 lama utuh demi kompatibilitas save, rentang rakit `550` s.d. `900M` Cash dengan headroom PSU terjaga tiap tier), serta detail visual 3D bertingkat (`Tier >= 6 / 7 / 10 / 13`) di [PCVisualBuilder.luau](file:///d:/roblox/src/shared/PCVisualBuilder.luau).
+  - Memperluas katalog Server menjadi **15 tier** di [ItemCatalog.luau](file:///d:/roblox/src/shared/ItemCatalog.luau) (`mini_server` T1 `650` s.d. `omega_server` T15 `3.2B` Cash, `+400..+2.5B Slop`, `+20%..+420%`, suffix `Q` di formatter), membuat [ServerVisualBuilder.luau](file:///d:/roblox/src/shared/ServerVisualBuilder.luau) (`5` siluet prosedural ber-`PromptAnchor` & part Neon), dan menyambungkan ke [GridService.luau](file:///d:/roblox/src/server/Services/GridService.luau).
+  - Memperluas Model LLM menjadi **15 tier** (`SlopGPT-0.5` Lv.1 s.d. `SlopGPT-Infinity` Lv.15 `500B` Cash, `Value x18.00`, `Slop +400%`, `Cap x40.00`) di [LLMConfig.luau](file:///d:/roblox/src/shared/LLMConfig.luau), dan memperbaiki urutan kartu `LayoutOrder` + reset `CanvasPosition` di [ShopController.luau](file:///d:/roblox/src/client/Client/ShopController.luau) (`SCHEMA_VERSION = 11` tetap tidak berubah).
+  - Lolos **`rojo build`** (`exit 0`), sync **41 script**, validasi 15/15 build PC (`90` part) & 15/15 model 3D Server/PC, tersimpan ke Cloud **v59**, dan lolos Playtest QA + inspeksi 3 screenshot (`E1_Shop_PCParts_15`, `E1_Shop_Servers_15`, `E1_Operator_LLM_15`): data lama utuh, beli `case_t4` (`-3,100 Cash`, `PartInventory = 1`), beli & pasang `neural_server` T4 (`-28,000 Cash`, `SlotModel_15` + `PromptAnchor` + 8 Neon parts, `MaxSlop -> 102,547`, `Slop/s 4063.05 -> 4302.05`, lalu pulihkan `quantum_server`), 15 kartu LLM ter-scroll rapi, dan `0` error Luau di console.
 
 ---
 
 ## Sedang Dikerjakan
 
-- **Economy Rebalance Pass Selesai (`v57`):** Kurva harga, penyimpanan Slop (`MaxSlop`), XP worker, dan multiplier telah seimbang untuk gameplay slow-pace; siap masuk ke polish UI/model 3D atau ekspansi `future_branch`.
+- **Slice E1 Selesai (`v59`):** 15 level PC Parts (`90` part), 15 level Servers (beserta model 3D prosedural), dan 15 level LLM sudah aktif & teruji; siap melanjutkan ke **Slice E2** (perluasan Skill Tree).
 
 ---
 
 ## Berikutnya
 
-1. **Polish Gameplay, UI & Visual (`roblox-ui-implementation`, `roblox-animation-audio-feedback`, `roblox-asset-pipeline`):**
-   - Peningkatan kualitas visual UI, model 3D bangunan/PC/worker, dan audio/VFX polish setelah sistem & keseimbangan ekonomi inti solid.
-2. **Keamanan & Instrumentasi Ekonomi (`roblox-security-economy`, `roblox-analytics-instrumentation`):**
-   - Audit anti-dupe/rate-limit lanjutan dan event funnel (`FirstPCBuilt`, `FirstRebirth`, `LLMTierUpgraded`) saat bersiap menuju soft launch.
-3. **Fitur Tambahan di Cabang `future_branch` Skill Tree (Opsional):**
-   - Menggantikan placeholder `COMING SOON` di graf Skill Tree dengan mekanik baru sesuai arahan user berikutnya.
+1. **Slice E2 — Ekspansi Skill Tree (`7 -> 14` Node / `57` Level + Efek Gameplay Baru):**
+   - Menambahkan node aktif baru pada graf Skill Tree (seperti cooldown `UploadPad` lebih cepat, *Passive Slop Bank* / bunga, XP Worker lebih cepat, peluang *Overclock Safety* & pengurangan durasi repair, slot preset Custom PC, dll.) beserta kanvas graf yang mendukung scroll & koneksi graf bersih.
+2. **Polish Gameplay, UI & Visual (`roblox-ui-implementation`, `roblox-animation-audio-feedback`, `roblox-asset-pipeline`):**
+   - Peningkatan kualitas visual UI, model 3D bangunan/PC/worker, dan audio/VFX polish setelah seluruh konten progresi lengkap.
+3. **Keamanan & Instrumentasi Ekonomi (`roblox-security-economy`, `roblox-analytics-instrumentation`):**
+   - Audit anti-dupe/rate-limit lanjutan dan pelacakan metrik funnel menuju soft launch.
 
 ---
 

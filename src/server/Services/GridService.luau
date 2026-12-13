@@ -6,6 +6,7 @@ local GridConfig = require(ReplicatedStorage.Shared.GridConfig)
 local WorkerConfig = require(ReplicatedStorage.Shared.WorkerConfig)
 local PCPartCatalog = require(ReplicatedStorage.Shared.PCPartCatalog)
 local PCVisualBuilder = require(ReplicatedStorage.Shared.PCVisualBuilder)
+local ServerVisualBuilder = require(ReplicatedStorage.Shared.ServerVisualBuilder)
 local OverclockConfig = require(ReplicatedStorage.Shared.OverclockConfig)
 
 local GridService = {}
@@ -195,41 +196,14 @@ function GridService.BuildItemModel(
 		end
 
 		attachPCInteraction(model, customPC.Name, workerRoleId, workerBadge)
-	elseif itemId == "mini_server" then
-		makePart(model, "Base", Vector3.new(3.0, 0.3, 2.6), Vector3.new(0, 0.15, 0), "#1E2636")
-		makePart(model, "Chassis", Vector3.new(2.6, 3.2, 2.2), Vector3.new(0, 1.9, 0), "#141923")
-		for row = 1, 4 do
-			makePart(model, "Blade_" .. row, Vector3.new(2.1, 0.24, 0.12), Vector3.new(0, 0.75 + row * 0.62, 1.12), "#38E8FF", Enum.Material.Neon).CanCollide = false
+	elseif ItemCatalog.IsServer(itemId) then
+		local serverDef = ItemCatalog.GetItem(itemId)
+		if serverDef then
+			model:Destroy()
+			local serverModel = ServerVisualBuilder.BuildServerModel(serverDef)
+			serverModel.Name = "Item_" .. itemId
+			return serverModel
 		end
-		local anchor = makePart(model, "PromptAnchor", Vector3.new(0.5, 0.5, 0.5), Vector3.new(0, 2.4, 1.35), "#FFFFFF")
-		anchor.Transparency = 1
-		anchor.CanCollide = false
-		anchor.CanQuery = false
-	elseif itemId == "cloud_server" then
-		makePart(model, "Base", Vector3.new(3.8, 0.35, 3.0), Vector3.new(0, 0.175, 0), "#273145")
-		makePart(model, "TowerL", Vector3.new(1.4, 4.1, 2.4), Vector3.new(-0.95, 2.4, 0), "#141923")
-		makePart(model, "TowerR", Vector3.new(1.4, 4.1, 2.4), Vector3.new(0.95, 2.4, 0), "#141923")
-		for row = 1, 5 do
-			local c = if row % 2 == 0 then "#38E8FF" else "#39FF88"
-			makePart(model, "BayL_" .. row, Vector3.new(1.0, 0.22, 0.1), Vector3.new(-0.95, 0.9 + row * 0.65, 1.22), c, Enum.Material.Neon).CanCollide = false
-			makePart(model, "BayR_" .. row, Vector3.new(1.0, 0.22, 0.1), Vector3.new(0.95, 0.9 + row * 0.65, 1.22), c, Enum.Material.Neon).CanCollide = false
-		end
-		local anchor = makePart(model, "PromptAnchor", Vector3.new(0.5, 0.5, 0.5), Vector3.new(0, 2.7, 1.45), "#FFFFFF")
-		anchor.Transparency = 1
-		anchor.CanCollide = false
-		anchor.CanQuery = false
-	elseif itemId == "quantum_server" then
-		makePart(model, "Base", Vector3.new(4.0, 0.4, 3.4), Vector3.new(0, 0.2, 0), "#141923")
-		makePart(model, "Cabinet", Vector3.new(3.4, 5.1, 2.8), Vector3.new(0, 2.95, 0), "#1E2636")
-		for row = 1, 5 do
-			local c = if row % 2 == 0 then "#FF4FD8" else "#38E8FF"
-			makePart(model, "QBlade_" .. row, Vector3.new(2.8, 0.28, 0.12), Vector3.new(0, 0.95 + row * 0.82, 1.42), c, Enum.Material.Neon).CanCollide = false
-		end
-		makePart(model, "CrownCore", Vector3.new(1.2, 1.2, 1.2), Vector3.new(0, 6.2, 0), "#FFD147", Enum.Material.Neon).CanCollide = false
-		local anchor = makePart(model, "PromptAnchor", Vector3.new(0.5, 0.5, 0.5), Vector3.new(0, 3.2, 1.65), "#FFFFFF")
-		anchor.Transparency = 1
-		anchor.CanCollide = false
-		anchor.CanQuery = false
 	elseif WorkerConfig.IsValidRole(itemId) then
 		model:Destroy()
 		local workerModel = buildWorkerSubModel(itemId, false, workerBadge)

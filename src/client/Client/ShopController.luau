@@ -392,9 +392,10 @@ local function renderMode(mode: ShopMode)
 		end
 	end
 	table.clear(cardRefsById)
+	itemsScroll.CanvasPosition = Vector2.zero
 
 	if mode == "Workers" then
-		for _, def in WorkerConfig.GetSortedRoles() do
+		for idx, def in WorkerConfig.GetSortedRoles() do
 			local stat: string
 			if WorkerConfig.IsServerEngineer(def.Id) then
 				stat = string.format("Auto-Fix Server • %.1fs Fix", def.BaseRepairSeconds or 3.2)
@@ -404,6 +405,7 @@ local function renderMode(mode: ShopMode)
 				stat = string.format("Base x%.2f • +%.2f/Lv", def.BaseMultiplier, def.SkillBonusPerLevel)
 			end
 			local card, buyBtn, buyStroke, ownedLbl = createCardFrame("Card_" .. def.Id, def.IconText, def.AccentHex, def.Name, stat)
+			card.LayoutOrder = idx
 			local refs: CardRefs = {
 				Root = card,
 				BuyButton = buyBtn,
@@ -446,9 +448,10 @@ local function renderMode(mode: ShopMode)
 			end)
 		end
 	elseif mode == "PCParts" then
-		for _, def in PCPartCatalog.GetByCategory(activePartCategory) do
+		for idx, def in PCPartCatalog.GetByCategory(activePartCategory) do
 			local statText = "T" .. tostring(def.Tier) .. " • " .. def.StatLabel
 			local card, buyBtn, buyStroke, ownedLbl = createCardFrame("Card_" .. def.Id, def.IconText, def.AccentHex, def.Name, statText)
+			card.LayoutOrder = idx
 			local refs: CardRefs = {
 				Root = card,
 				BuyButton = buyBtn,
@@ -492,8 +495,10 @@ local function renderMode(mode: ShopMode)
 			end)
 		end
 	else
-		for _, def in ItemCatalog.GetByCategory(mode) do
-			local card, buyBtn, buyStroke, ownedLbl = createCardFrame("Card_" .. def.Id, def.IconText, def.AccentHex, def.Name, def.StatLabel)
+		for idx, def in ItemCatalog.GetByCategory(mode) do
+			local statText = "T" .. tostring(def.Order) .. " • " .. def.StatLabel
+			local card, buyBtn, buyStroke, ownedLbl = createCardFrame("Card_" .. def.Id, def.IconText, def.AccentHex, def.Name, statText)
+			card.LayoutOrder = idx
 			local refs: CardRefs = {
 				Root = card,
 				BuyButton = buyBtn,
