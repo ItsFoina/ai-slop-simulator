@@ -1,6 +1,6 @@
 # AI Slop Simulator — Roadmap
 
-> **Planning Artifacts Only:** Git / this workspace tracks only roadmap, PRD, slice, and UI design files. All Luau code and instances live in the Roblox cloud experience (`slop simulator`, `placeId: 79726775281619`, `universeId: 10785761110`) and are edited via Roblox Studio MCP (`roblox-studio-workflow`).
+> **Workflow Rojo + MCP + GitHub:** Semua script `.luau` berada di `src/` ([default.project.json](file:///d:/roblox/default.project.json)) dan disinkronkan ke Studio lewat Rojo `v7.7.1`; aset 3D non-script & QA Playtest dijalankan di Roblox Studio MCP (`slop simulator`, `placeId: 79726775281619`, `universeId: 10785761110`).
 
 ## Documents & Design Contracts
 
@@ -25,4 +25,4 @@
 - [x] **Slice 04 — Top-Down 3×3 Build Mode (Place, Move, Store)** · `AFK` · `approved 2026-12-12` · Blocked by: Slice 03 · [04-topdown-build-mode.md](file:///d:/roblox/roadmap/ai-slop-simulator/slices/04-topdown-build-mode.md)
 - [x] **Slice 05 — 4-Way Neighbor Synergy Engine & Storage Expansion** · `AFK` · `approved 2026-12-12` · Blocked by: Slice 04 · [05-synergy-and-storage.md](file:///d:/roblox/roadmap/ai-slop-simulator/slices/05-synergy-and-storage.md)
 - [x] **Slice 06 — Rotating Global Trend Market & Street Billboard** · `AFK` · `approved 2026-12-12` · Blocked by: Slice 01 · [06-global-trend-market.md](file:///d:/roblox/roadmap/ai-slop-simulator/slices/06-global-trend-market.md)
-- [~] **Slice 07 — Multi-Plot Street, Rooftop Social Signs & First-Session Onboarding Polish** · `HITL` · `built & automated QA passed, awaiting HITL approval` · Blocked by: Slice 04, Slice 05, Slice 06 · [07-multi-plot-social-onboarding-polish.md](file:///d:/roblox/roadmap/ai-slop-simulator/slices/07-multi-plot-social-onboarding-polish.md)
+- [x] **Slice 07 — Multi-Plot Street, Rooftop Social Signs & First-Session Onboarding Polish** · `HITL` · `approved 2026-12-13` · Blocked by: Slice 04, Slice 05, Slice 06 · [07-multi-plot-social-onboarding-polish.md](file:///d:/roblox/roadmap/ai-slop-simulator/slices/07-multi-plot-social-onboarding-polish.md)

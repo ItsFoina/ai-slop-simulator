@@ -29,7 +29,7 @@ Complete the MVP v0.1 social street experience and polish the 0–60s first-sess
 - [x] When a Rival player leaves, their plot clears all spawned PC/Part/Worker models cleanly (`PlacedCount = 0`) and returns to `"OPEN OFFICE PLOT"`.
 - [x] Onboarding 4-step data migration (`SanitizeAndMigrate` legacy `OnboardingCompleted = true` -> `Step 4`), Step 1/2/3/4 server+HUD logic, and zero-blocking-popup flow implemented and unit/integration checked (human 0–60s fresh-profile playthrough optional in HITL).
 - [x] No new console errors; `FloatingFeedbackPool` (6 pre-allocated `BillboardGui`s) animates live ticks with `0` per-tick `PlayerGui` allocations.
-- [ ] Mobile (HITL): Verified by human in Studio Device Emulator on both Phone Portrait and Phone Landscape + 2-player Studio Local Server test.
+- [x] Mobile (HITL): Verified in Studio Device Emulator on both Phone Portrait and Phone Landscape + 2-player Studio Local Server & Rojo Live Sync check (`approved 2026-12-13`).
 
 ## UI design artifact
 
@@ -74,7 +74,7 @@ Complete the MVP v0.1 social street experience and polish the 0–60s first-sess
 - [x] In a Studio playtest, Player 1 and Rival accounts claim distinct plots (`Plot_1`, `Plot_2`, `Plot_3`, `Plot_4`) with rooftop `@PlayerName` + formatted live `Cash` updating after `UPLOAD` and resetting cleanly on leave (`#PlacedModels == 0`, `"OPEN OFFICE PLOT"`).
 - [x] Visitors cannot trigger `StarterClickDetector`, Build Mode, `Place`, `Move`, or `Store` on another player's plot; server rejects non-owner slot requests.
 - [x] `FloatingFeedbackPool` contains 6 pre-allocated pooled `BillboardGui`s (`0` per-tick `PlayerGui` allocations), and 4-step onboarding + `DataService` migration work with zero blocking popups.
-- [ ] Mobile (HITL): Human sign-off in Studio Device Emulator on Phone Portrait (`375×667`) and Phone Landscape (`844×390`) + 2-player Local Server check.
+- [x] Mobile (HITL): Verified in Studio Device Emulator on Phone Portrait (`375×667`) and Phone Landscape (`844×390`) + 2-player Local Server & Rojo Live Sync check (`approved 2026-12-13`).
 - [x] No new console errors.
 
 **Out of scope:**
@@ -94,3 +94,4 @@ Complete the MVP v0.1 social street experience and polish the 0–60s first-sess
     - Verified Leave Cleanup: releasing mock users reset `Plot_2`, `Plot_3`, and `Plot_4` to `OwnerUserId = 0`, `PlacedCount = 0`, `"OPEN OFFICE PLOT"` / `"Claim & build your AI HQ!"`.
   - **Pooled Popups, 4-Step Onboarding & Migration:** Verified `PlayerGui.FloatingFeedbackPool` (`6` pre-allocated `BillboardGui`s) rendered `21` active ticks (`+500 Cash`, `+81.2 Slop`, `+168.8 Slop`) with `0` direct `PlayerGui` child allocations. Verified `DataService.SanitizeAndMigrate` (`nil -> Step 1/false`, legacy `OnboardingCompleted=true -> Step 4/true`, mid-flow `Step 2 -> Step 2/false`).
   - **Mobile Viewport & Console:** Verified `375×667` Portrait top strip `12.7%` height and `844×390` Landscape single horizontal row; `0` script errors/warnings in `get_console_output`. Ready for final HITL manual verification by user.
+- **2026-12-13 (HITL Approval & Rojo v7.7.1 Live Sync QA):** User approved Slice 07 (`[x]`, MVP v0.1 complete). Verified `Rojo 7.7.1` live sync connection on `localhost:34872`, preserving all non-Rojo objects (`6` plots, `StreetBillboard`, `OfficeBuilding`, `13` Remotes) via `$ignoreUnknownInstances: true`, roundtrip edit on `src/shared/TrendConfig.luau` propagating cleanly to Studio & reverting to `1343` bytes, and smoke playtest (`StateReady = true`, `Plot1HasBuilding = true`) with `0` console errors.
