@@ -1,6 +1,6 @@
 # ARCHITECTURE.md — AI Slop Simulator
 
-> **Status Sinkronisasi:** Seluruh **41 script `.luau`** telah disinkronkan antara workspace lokal `src/` (via Rojo `v7.7.1`, [default.project.json](file:///d:/roblox/default.project.json) dengan `$ignoreUnknownInstances: true`) dan Roblox Studio Cloud (**v60**). File lokal di `src/` merupakan **Source of Truth** kode.
+> **Status Sinkronisasi:** Seluruh **42 script `.luau`** telah disinkronkan antara workspace lokal `src/` (via Rojo `v7.7.1`, [default.project.json](file:///d:/roblox/default.project.json) dengan `$ignoreUnknownInstances: true`) dan Roblox Studio Cloud (**v61**). File lokal di `src/` merupakan **Source of Truth** kode.
 
 ---
 
@@ -16,7 +16,7 @@ d:\roblox\
 ├── ROADMAP.md                  # Indeks Vertical Slices MVP
 ├── design/                     # DESIGN.md & UI brief mvp-core-ui
 ├── roadmap/                    # PRD.md & spesifikasi slice 01..07
-└── src/                        # Kode .luau lokal (Source of Truth — 41 file)
+└── src/                        # Kode .luau lokal (Source of Truth — 42 file)
     ├── shared/                 -> ReplicatedStorage.Shared
     │   ├── ItemCatalog.luau    # Katalog 15 tier Servers (BaseMaxSlop 150; T1..T15 mini_server..omega_server: +400..+2.5B Slop, +20%..+420%, suffix Q)
     │   ├── PCPartData.luau     # Data tabel ringkas 90 PC Parts (6 kategori × 15 tier) & 15 palet warna visual TierPalette
@@ -46,7 +46,8 @@ d:\roblox\
     └── client/                 -> StarterPlayer.StarterPlayerScripts
         ├── ClientMain.client.luau
         └── Client/
-            ├── HUDController.luau                 # Top strip (Cash/Slop/Trend), tombol SKILLS [K] (+badge !), REBIRTH [T] (+badge !), WORKERS [R], BUILD [B] (+badge), objektif, toasts
+            ├── HUDController.luau                 # Top strip (Cash/Slop/Trend), tombol BAG [I] (+BagBadge), SKILLS [K] (+badge !), REBIRTH [T] (+badge !), WORKERS [R], BUILD [B] (+badge), objektif, toasts
+            ├── InventoryController.luau           # Modal AISlopInventoryModal (BAG [I]): 4 tab (Potions, Parts + 7 filter kategori, Servers, PCs), status IN OFFICE vs tombol PLACE / USE
             ├── SkillTreeController.luau           # Modal AISlopSkillTreeModal: header summary pill (Cash/Slop mult + PC/Staff cap), inspector node kanan, & upgrade berbasis Cash
             ├── SkillTreeGraphView.luau            # Canvas graf interaktif scrollable vertikal 620px (14 node & garis penghubung 6 baris × 3 kolom) pada sisi kiri modal
             ├── RebirthController.luau             # Modal AISlopRebirthModal: multiplier saat ini->berikutnya, progres milestone 5/10, CTA Rebirth

@@ -1,7 +1,7 @@
 # PROGRESS.md — AI Slop Simulator
 
 - **Place:** `slop simulator` (`placeId: 79726775281619`, `universeId: 10785761110`)
-- **Versi Cloud Terakhir:** **v60** (`TeamCreate`)
+- **Versi Cloud Terakhir:** **v61** (`TeamCreate`)
 - **Toolchain Lokal:** Rojo **`v7.7.1`** (via Aftman global) + Studio MCP + GitHub (`https://github.com/ItsFoina/ai-slop-simulator.git`)
 
 ---
@@ -50,24 +50,30 @@
   - Mengintegrasikan seluruh efek server-authoritative ke [GridConfig.luau](file:///d:/roblox/src/shared/GridConfig.luau), [GridService.luau](file:///d:/roblox/src/server/Services/GridService.luau), [PCWorkService.luau](file:///d:/roblox/src/server/Services/PCWorkService.luau), [RoamingStaffService.luau](file:///d:/roblox/src/server/Services/RoamingStaffService.luau), dan [EconomyService.luau](file:///d:/roblox/src/server/Services/EconomyService.luau) (refresh `SlopPerSecond`, `MaxSlop`, `RefreshSessionStats` instan saat upgrade skill, `SkillSlopMultiplier`/`SkillClickMultiplier`/`SkillStorageMultiplier` di snapshot, diskon durasi repair & peluang fault OC/Server), serta menyamakan preview auto rate di [BuildCameraController.luau](file:///d:/roblox/src/client/Client/BuildCameraController.luau), [WorkerManagerController.luau](file:///d:/roblox/src/client/Client/WorkerManagerController.luau), & [WorkerProfilePanel.luau](file:///d:/roblox/src/client/Client/WorkerProfilePanel.luau).
   - Mengupgrade [SkillTreeGraphView.luau](file:///d:/roblox/src/client/Client/SkillTreeGraphView.luau) dengan `GraphScroll` (`ScrollingFrame`, `620px`) + `GraphContent` dan memperbarui summary pill & reset scroll di [SkillTreeController.luau](file:///d:/roblox/src/client/Client/SkillTreeController.luau).
   - Lolos **`rojo build`** (`exit 0`), sync **41 script**, tersimpan ke Cloud **v60**, dan lolos Playtest QA + inspeksi 2 screenshot (`E2_SkillTree_Top`, `E2_SkillTree_Bottom`): 14 node & konektor ter-scroll rapi tanpa overlap, `storage_matrix` ditolak `REQUIREMENTS_NOT_MET` sebelum syarat terpenuhi, upgrade `slop_boost` (`Slop/s 4063.05 -> 4469.35` persis `1.10x`), `click_mastery` (`SkillClickMult 1.2`), `storage_matrix` (`MaxSlop 66,247 -> 76,184` persis `1.15x`), `worker_training` (`Slop/s 4469.35 -> 4916.29` persis `1.21x`), `thermal_shield`, & `quick_repair` sukses bersih, dan `0` error Luau di console.
+- [x] **Inventory Terpadu (`BAG [I]`) — Slice I1 (v61):**
+  - `InventoryController.luau` (`AISlopInventoryModal`): modal tas terpadu di [InventoryController.luau](file:///d:/roblox/src/client/Client/InventoryController.luau) dengan 4 tab (`Potions`, `Parts`, `Servers`, `PCs`), 7 filter kategori `PartFilterBar` (`All`, `Case`, `Mobo`, `CPU`, `VGA`, `RAM`, `PSU`), grid responsif 2/3 kolom (`UIGridLayout` `SortOrder = LayoutOrder`), reset `CanvasPosition`, pemilihan tab awal otomatis, status `IN OFFICE (Slot #)` vs tombol cepat `PLACE`, serta kesiapan callback `USE` untuk Potion.
+  - Integrasi HUD & Client di [HUDController.luau](file:///d:/roblox/src/client/Client/HUDController.luau) dan [ClientMain.client.luau](file:///d:/roblox/src/client/ClientMain.client.luau): tombol kanan `BAG` (`[I]`, `#FF4FD8`, `-230px`) lengkap dengan `BagBadge` penghitung total item tersimpan, shortcut `Enum.KeyCode.I`, serta transisi langsung dari tombol `PLACE` ke mode penempatan `BuildCameraController` (`AISlopBuildOverlay`).
+  - Lolos **`rojo build`** (`exit 0`), sync **42 script**, tersimpan ke Cloud **v61**, dan lolos Playtest QA Studio (`BagBadge = 6`, tab `Servers` `3` kartu, `PC PARTS` `2` kartu + filter `Filter_Case` menyisakan `Card_case_t4`, `MY PCs` status `PLACE` vs `IN OFFICE (Slot #1..#3)`, `POTIONS` *empty state* siap untuk Slice I2, hotkey `[I]` + klik `PLACE` membuka `AISlopBuildOverlay`, `0` error Luau baru di console, serta inspeksi screenshot `I1_Inventory_Servers`, `I1_Inventory_PCParts`, `I1_Inventory_CustomPCs`).
 
 ---
 
 ## Sedang Dikerjakan
 
-- **Slices E1–E2 Selesai (`v60`):** Sistem progresi 15 level PC Parts (`90` part), 15 level Servers (beserta 3D prosedural), 15 level LLM, serta 14-node (`57` level) Skill Tree aktif & teruji lengkap tanpa migrasi break.
+- **Slice I1 Selesai (`v61`):** Fitur tas/Inventory terpadu (`BAG [I]`) aktif & teruji lengkap; siap lanjut ke **Slice I2 (Potion Boosts)**.
 
 ---
 
 ## Berikutnya
 
-1. **Penyeimbangan Kurva Endgame 15 Tier (`roblox-economy-balancing`):**
+1. **Slice I2 — Potion Boosts (`Cash`, `Slop`, `Speed Maker`, `Luck`):**
+   - Menambahkan konfigurasi `PotionConfig.luau`, kios `POTION LAB` di Town Hub, skema simpan DataStore `SCHEMA_VERSION = 12`, Remote pembelian & penggunaan potion (`RequestBuyPotion`, `RequestUsePotion`), multiplier server aktif + timer sinkron, `ActiveBoostsBar` di HUD, serta mengaktifkan tombol `USE` pada tab `Potions` di `InventoryController`.
+2. **Penyeimbangan Kurva Endgame 15 Tier (`roblox-economy-balancing`):**
    - Menyesuaikan biaya Rebirth / kurva hadiah untuk menopang ekonomi triliunan–kuadriliun dari tier `10..15` PC/Server/LLM/Skill Tree bila diinginkan *playtest tuning*.
-2. **Polish Gameplay, UI & Visual (`roblox-ui-implementation`, `roblox-animation-audio-feedback`, `roblox-asset-pipeline`):**
+3. **Polish Gameplay, UI & Visual (`roblox-ui-implementation`, `roblox-animation-audio-feedback`, `roblox-asset-pipeline`):**
    - Peningkatan kualitas visual UI, model 3D bangunan/PC/worker, dan audio/VFX polish.
-3. **Keamanan & Instrumentasi Ekonomi (`roblox-security-economy`, `roblox-analytics-instrumentation`):**
+4. **Keamanan & Instrumentasi Ekonomi (`roblox-security-economy`, `roblox-analytics-instrumentation`):**
    - Audit anti-dupe/rate-limit lanjutan dan pelacakan metrik funnel menuju soft launch.
-4. **Fitur Tambahan di Cabang `future_branch` Skill Tree (Opsional):**
+5. **Fitur Tambahan di Cabang `future_branch` Skill Tree (Opsional):**
    - Menggantikan placeholder `COMING SOON` di baris 6 graf Skill Tree sesuai fitur baru berikutnya.
 
 ---

@@ -12,6 +12,7 @@ local BuildCameraController = require(Client:WaitForChild("BuildCameraController
 local WorkerManagerController = require(Client:WaitForChild("WorkerManagerController"))
 local RebirthController = require(Client:WaitForChild("RebirthController"))
 local SkillTreeController = require(Client:WaitForChild("SkillTreeController"))
+local InventoryController = require(Client:WaitForChild("InventoryController"))
 local WorkstationCameraController = require(Client:WaitForChild("WorkstationCameraController"))
 local WorkstationBuilderController = require(Client:WaitForChild("WorkstationBuilderController"))
 local OperatorConsoleController = require(Client:WaitForChild("OperatorConsoleController"))
@@ -50,6 +51,7 @@ local function applySnapshot(state: { [string]: any })
 	WorkerManagerController.ApplyState(state)
 	RebirthController.ApplyState(state)
 	SkillTreeController.ApplyState(state)
+	InventoryController.ApplyState(state)
 	WorkstationBuilderController.ApplyState(state)
 	OperatorConsoleController.ApplyState(state)
 	TownHubController.ApplyState(state)
@@ -146,6 +148,9 @@ local function onWorkersRequested()
 	if SkillTreeController.IsOpen() then
 		SkillTreeController.Close()
 	end
+	if InventoryController.IsOpen() then
+		InventoryController.Close()
+	end
 	WorkerManagerController.Toggle()
 end
 
@@ -179,6 +184,9 @@ local function onBuildRequested()
 	if SkillTreeController.IsOpen() then
 		SkillTreeController.Close()
 	end
+	if InventoryController.IsOpen() then
+		InventoryController.Close()
+	end
 	BuildCameraController.Toggle()
 end
 
@@ -207,6 +215,9 @@ local function onRebirthRequested()
 	end
 	if SkillTreeController.IsOpen() then
 		SkillTreeController.Close()
+	end
+	if InventoryController.IsOpen() then
+		InventoryController.Close()
 	end
 	RebirthController.Toggle()
 end
@@ -237,7 +248,42 @@ local function onSkillsRequested()
 	if OperatorConsoleController.IsOpen() then
 		OperatorConsoleController.Close()
 	end
+	if InventoryController.IsOpen() then
+		InventoryController.Close()
+	end
 	SkillTreeController.Toggle()
+end
+
+local function onInventoryRequested()
+	if WorkstationCameraController.IsActive() then
+		return
+	end
+	if not latestState or latestState.Ready ~= true then
+		HUDController.ShowToast("Profile is still loading", true)
+		return
+	end
+	if PCWorkController.IsActive() then
+		PCWorkController.RequestExit()
+	end
+	if BuildCameraController.IsActive() then
+		BuildCameraController.Exit(true)
+	end
+	if ShopController.IsOpen() then
+		ShopController.Close()
+	end
+	if WorkerManagerController.IsOpen() then
+		WorkerManagerController.Close()
+	end
+	if RebirthController.IsOpen() then
+		RebirthController.Close()
+	end
+	if OperatorConsoleController.IsOpen() then
+		OperatorConsoleController.Close()
+	end
+	if SkillTreeController.IsOpen() then
+		SkillTreeController.Close()
+	end
+	InventoryController.Toggle()
 end
 
 local function onWorkstationRequested(plot: Model)
@@ -265,6 +311,9 @@ local function onWorkstationRequested(plot: Model)
 	end
 	if SkillTreeController.IsOpen() then
 		SkillTreeController.Close()
+	end
+	if InventoryController.IsOpen() then
+		InventoryController.Close()
 	end
 	WorkstationCameraController.Enter(plot)
 end
@@ -294,6 +343,9 @@ local function onOperatorRequested(plot: Model)
 	end
 	if SkillTreeController.IsOpen() then
 		SkillTreeController.Close()
+	end
+	if InventoryController.IsOpen() then
+		InventoryController.Close()
 	end
 	OperatorConsoleController.Open(plot)
 end
@@ -512,6 +564,7 @@ end
 
 local function onPlaceNowRequested(itemId: string)
 	ShopController.Close()
+	InventoryController.Close()
 	if not WorldSignifierController.HasOwnedPlot() then
 		HUDController.ShowToast("Setting up your office...", true)
 		return
@@ -770,7 +823,7 @@ local function invokeWorkbenchRemote(remote: RemoteFunction, ...: any): { [strin
 	return res
 end
 
-HUDController.Init(onBuildRequested, onWorkersRequested, onRebirthRequested, onSkillsRequested)
+HUDController.Init(onBuildRequested, onWorkersRequested, onRebirthRequested, onSkillsRequested, onInventoryRequested)
 ShopController.Init({
 	OnBuyItem = onBuyItemRequested,
 	OnBuyPCPart = onBuyPCPartRequested,
@@ -797,6 +850,9 @@ RebirthController.Init({
 })
 SkillTreeController.Init({
 	OnUpgradeSkill = onUpgradeSkillRequested,
+})
+InventoryController.Init({
+	OnPlaceItem = onPlaceNowRequested,
 })
 BuildCameraController.Init({
 	OnPlaceItem = onPlaceItemRequested,
@@ -885,6 +941,9 @@ TownHubController.Init({
 		end
 		if SkillTreeController.IsOpen() then
 			SkillTreeController.Close()
+		end
+		if InventoryController.IsOpen() then
+			InventoryController.Close()
 		end
 		ShopController.Open(station)
 		if latestState.OnboardingStep == 3 then
@@ -1004,7 +1063,7 @@ Remotes.FeedbackEvent.OnClientEvent:Connect(function(payload)
 	end
 end)
 
--- Desktop convenience shortcuts: [B] Build, [R] Workers, [T] Rebirth, [K] Skills
+-- Desktop convenience shortcuts: [B] Build, [R] Workers, [T] Rebirth, [K] Skills, [I] Inventory
 UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
 	if gameProcessed or WorkstationCameraController.IsActive() then
 		return
@@ -1020,6 +1079,8 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 		onRebirthRequested()
 	elseif input.KeyCode == Enum.KeyCode.K then
 		onSkillsRequested()
+	elseif input.KeyCode == Enum.KeyCode.I then
+		onInventoryRequested()
 	end
 end)
 

@@ -12,6 +12,7 @@ local RebirthConfig = require(Shared:WaitForChild("RebirthConfig"))
 local TrendConfig = require(Shared:WaitForChild("TrendConfig"))
 local WorkerConfig = require(Shared:WaitForChild("WorkerConfig"))
 local SkillTreeConfig = require(Shared:WaitForChild("SkillTreeConfig"))
+local PCPartCatalog = require(Shared:WaitForChild("PCPartCatalog"))
 
 local HUDController = {}
 
@@ -48,6 +49,9 @@ local rebirthReadyBadge: TextLabel
 local skillsButton: TextButton
 local skillsKeyHint: TextLabel
 local skillsReadyBadge: TextLabel
+local inventoryButton: TextButton
+local inventoryKeyHint: TextLabel
+local bagCountBadge: TextLabel
 local buildButton: TextButton
 local buildKeyHint: TextLabel
 local inventoryBadge: TextLabel
@@ -94,6 +98,9 @@ local function updateKeyHintVisibility()
 	end
 	if skillsKeyHint then
 		skillsKeyHint.Visible = isKeyboard
+	end
+	if inventoryKeyHint then
+		inventoryKeyHint.Visible = isKeyboard
 	end
 	if buildKeyHint then
 		buildKeyHint.Visible = isKeyboard
@@ -204,6 +211,9 @@ function HUDController.SetWorkMode(active: boolean)
 	end
 	if skillsButton then
 		skillsButton.Visible = not active
+	end
+	if inventoryButton then
+		inventoryButton.Visible = not active
 	end
 end
 
@@ -407,6 +417,28 @@ function HUDController.ApplyState(state: { [string]: any })
 		inventoryBadge.Visible = invCount > 0
 	end
 
+	if bagCountBadge then
+		local partCount = 0
+		if typeof(state.PartInventory) == "table" then
+			for partId, qty in state.PartInventory do
+				if PCPartCatalog.GetPart(partId) and typeof(qty) == "number" and qty > 0 then
+					partCount += math.floor(qty)
+				end
+			end
+		end
+		local potionCount = 0
+		if typeof(state.PotionInventory) == "table" then
+			for _, qty in state.PotionInventory do
+				if typeof(qty) == "number" and qty > 0 then
+					potionCount += math.floor(qty)
+				end
+			end
+		end
+		local bagTotal = ItemCatalog.CountInventory(state.Inventory) + partCount + unplacedCustomPCs + potionCount
+		bagCountBadge.Text = ItemCatalog.FormatNumber(bagTotal)
+		bagCountBadge.Visible = bagTotal > 0
+	end
+
 	if idleWorkersBadge then
 		local assignedIds: { [string]: boolean } = {}
 		if typeof(state.SlotWorkers) == "table" then
@@ -445,7 +477,8 @@ function HUDController.Init(
 	onBuildRequested: (() -> ())?,
 	onWorkersRequested: (() -> ())?,
 	onRebirthRequested: (() -> ())?,
-	onSkillsRequested: (() -> ())?
+	onSkillsRequested: (() -> ())?,
+	onInventoryRequested: (() -> ())?
 )
 	local existing = playerGui:FindFirstChild("AISlopHUD")
 	if existing then
@@ -826,8 +859,8 @@ function HUDController.Init(
 		"#38E8FF",
 		"B",
 		Vector2.new(1, 1),
-		UDim2.new(1, -16, 1, -16),
-		UDim2.fromOffset(152, 52)
+		UDim2.new(1, -16, 1, -14),
+		UDim2.fromOffset(152, 46)
 	)
 	workersButton, workersKeyHint = createThumbButton(
 		screenGui,
@@ -836,8 +869,8 @@ function HUDController.Init(
 		"#FFD147",
 		"R",
 		Vector2.new(1, 1),
-		UDim2.new(1, -16, 1, -78),
-		UDim2.fromOffset(152, 52)
+		UDim2.new(1, -16, 1, -68),
+		UDim2.fromOffset(152, 46)
 	)
 	rebirthButton, rebirthKeyHint = createThumbButton(
 		screenGui,
@@ -846,8 +879,8 @@ function HUDController.Init(
 		"#A855F7",
 		"T",
 		Vector2.new(1, 1),
-		UDim2.new(1, -16, 1, -140),
-		UDim2.fromOffset(152, 52)
+		UDim2.new(1, -16, 1, -122),
+		UDim2.fromOffset(152, 46)
 	)
 	skillsButton, skillsKeyHint = createThumbButton(
 		screenGui,
@@ -856,9 +889,35 @@ function HUDController.Init(
 		"#39FF88",
 		"K",
 		Vector2.new(1, 1),
-		UDim2.new(1, -16, 1, -202),
-		UDim2.fromOffset(152, 52)
+		UDim2.new(1, -16, 1, -176),
+		UDim2.fromOffset(152, 46)
 	)
+	inventoryButton, inventoryKeyHint = createThumbButton(
+		screenGui,
+		"InventoryButton",
+		"BAG",
+		"#FF4FD8",
+		"I",
+		Vector2.new(1, 1),
+		UDim2.new(1, -16, 1, -230),
+		UDim2.fromOffset(152, 46)
+	)
+
+	bagCountBadge = Instance.new("TextLabel")
+	bagCountBadge.Name = "BagBadge"
+	bagCountBadge.AnchorPoint = Vector2.new(0.5, 0.5)
+	bagCountBadge.Position = UDim2.new(0, 6, 0, 4)
+	bagCountBadge.Size = UDim2.fromOffset(24, 24)
+	bagCountBadge.BackgroundColor3 = Color3.fromHex("#FF4FD8")
+	bagCountBadge.Font = Enum.Font.GothamBold
+	bagCountBadge.TextColor3 = Color3.fromHex("#0F172A")
+	bagCountBadge.TextScaled = true
+	bagCountBadge.Text = "0"
+	bagCountBadge.Visible = false
+	addCorner(bagCountBadge, 12)
+	addStroke(bagCountBadge, "#141923", 2)
+	addTextConstraint(bagCountBadge, 11, 16)
+	bagCountBadge.Parent = inventoryButton
 
 	skillsReadyBadge = Instance.new("TextLabel")
 	skillsReadyBadge.Name = "SkillsReadyBadge"
@@ -942,6 +1001,11 @@ function HUDController.Init(
 	skillsButton.Activated:Connect(function()
 		if onSkillsRequested then
 			onSkillsRequested()
+		end
+	end)
+	inventoryButton.Activated:Connect(function()
+		if onInventoryRequested then
+			onInventoryRequested()
 		end
 	end)
 
