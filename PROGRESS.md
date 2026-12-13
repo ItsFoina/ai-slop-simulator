@@ -1,7 +1,7 @@
 # PROGRESS.md — AI Slop Simulator
 
 - **Place:** `slop simulator` (`placeId: 79726775281619`, `universeId: 10785761110`)
-- **Versi Cloud Terakhir:** **v22** (`TeamCreate`)
+- **Versi Cloud Terakhir:** **v25** (`TeamCreate`)
 - **Toolchain Lokal:** Rojo **`v7.7.1`** (via Aftman global) + Studio MCP + GitHub (`https://github.com/ItsFoina/ai-slop-simulator.git`)
 
 ---
@@ -29,6 +29,7 @@
 - [x] **Rebuild Mountains & Batas Void (`v20`):** Membangun ulang cincin gunung 360° di `Workspace.WorldBlockout.Mountains` (`40` `Peak_1..40`, `24` `PeakCap`, `24` `Foothill_1..24`, serta `4` batas void tak terlihat `Boundary_North/South/West/East` di `±228` → `92` part pada `Mountains`, total `177` part `WorldBlockout`), memastikan `Baseplate` `720x16x720`, lolos smoke playtest (`0` error skrip di console), dan tersimpan ke Cloud.
 - [x] **Mekanik Kerja PC Manual (`Use PC`) & Otomatisasi Worker 1-ke-1 (`v22`):** Mengubah PC agar pasif `0 Slop/s` (wajib dipakai lewat `ProximityPrompt` `Use PC` `[E]` + `WorkSeat` dan overlay klik `PCWorkController`/`PCWorkService` ber-cooldown server `0.09s`; shortcut `UPLOAD` pindah ke `[U]`), menugaskan `Workers` langsung 1-ke-1 ke slot PC via Build Mode (`SlotWorkers`, model `AssignedWorker`, Move/Unassign/Store anti-dupe, serta blokir klik manual pada PC yang sudah berpegawai), migrasi DataStore `SchemaVersion = 2`, **18 Remote** + **17 script** Rojo tersinkronisasi, dan lolos Playtest QA (`0` error skrip).
 - [x] **Buff Kecepatan Part Global ke Semua PC:** Memperluas buff kecepatan Part (`GlobalSpeedBonus` pada `Cooling Fan` `+50%` & `Liquid Cooler` `+100%`) agar berlaku ke **seluruh PC** di plot (klik manual & auto-Worker), memperbarui label katalog (`All PCs +50%` / `+100%`), tampilan `All PCs Buff` & tag `+<X>% ALL` di Build Mode, serta lolos Playtest QA (`+112.5/click` & `120/s` lintas sudut non-adjacent, `0` error).
+- [x] **Layout 15 Slot Terkategori (`5` Kiri PC, `5` Kanan PC, `5` Tengah Part — `v25`):** Mengubah `GridSlots` pada `Plot_1..Plot_6` menjadi `15` slot berjejer simetris (`Slot_1..5` PC tembok kiri, `Slot_6..10` PC tembok kanan menghadap lorong tengah, `Slot_11..15` Part di tengah, plus label `SlotTag` & validasi tipe slot `WRONG_SLOT_TYPE`), kamera & highlight Build Mode responsif (`Slot_13` center + guard highlight `Slot_1`), migrasi save `SchemaVersion = 3` (relokasi otomatis Parts v2→v3 ke slot tengah), tersimpan ke Cloud **v25**, dan lolos Playtest QA + inspeksi screenshot (`0` error).
 
 ---
 

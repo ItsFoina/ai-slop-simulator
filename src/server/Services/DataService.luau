@@ -20,7 +20,7 @@ export type PersistedProfile = {
 }
 
 local DATASTORE_NAME = "PlayerProfile_v1"
-local SCHEMA_VERSION = 2
+local SCHEMA_VERSION = 3
 local SESSION_LOCK_TTL = 120
 local AUTOSAVE_INTERVAL = 60
 local MAX_RETRIES = 3
@@ -79,8 +79,7 @@ local function serializeForStore(runtimeData: any): { [string]: any }
 				slotIdx
 				and GridConfig.IsValidSlot(slotIdx)
 				and typeof(itemId) == "string"
-				and ItemCatalog.GetItem(itemId)
-				and not ItemCatalog.IsWorker(itemId)
+				and GridConfig.CanSlotAcceptItem(slotIdx, itemId)
 			then
 				cleanGrid[tostring(slotIdx)] = itemId
 			end
@@ -152,6 +151,17 @@ function DataService.SanitizeAndMigrate(raw: any): PersistedProfile
 		end
 	end
 
+	local rawWorkersBySlot: { [number]: string } = {}
+	if typeof(raw.SlotWorkers) == "table" then
+		for k, workerId in raw.SlotWorkers do
+			local slotIdx = if typeof(k) == "number" then k else tonumber(k)
+			if slotIdx and GridConfig.IsValidSlot(slotIdx) and typeof(workerId) == "string" and ItemCatalog.IsWorker(workerId) then
+				rawWorkersBySlot[slotIdx] = workerId
+			end
+		end
+	end
+
+	local relocateList: { { OldSlot: number, ItemId: string } } = {}
 	if typeof(raw.GridSlots) == "table" then
 		for k, itemId in raw.GridSlots do
 			local slotIdx = if typeof(k) == "number" then k else tonumber(k)
@@ -159,23 +169,51 @@ function DataService.SanitizeAndMigrate(raw: any): PersistedProfile
 				if ItemCatalog.IsWorker(itemId) then
 					-- Migrate legacy v1 grid-placed Workers back into Inventory without item loss
 					clean.Inventory[itemId] = (clean.Inventory[itemId] or 0) + 1
-				else
+				elseif GridConfig.CanSlotAcceptItem(slotIdx, itemId) then
 					clean.GridSlots[slotIdx] = itemId
+				else
+					table.insert(relocateList, { OldSlot = slotIdx, ItemId = itemId })
 				end
 			end
 		end
 	end
 
-	if typeof(raw.SlotWorkers) == "table" then
-		for k, workerId in raw.SlotWorkers do
-			local slotIdx = if typeof(k) == "number" then k else tonumber(k)
-			if slotIdx and GridConfig.IsValidSlot(slotIdx) and typeof(workerId) == "string" and ItemCatalog.IsWorker(workerId) then
-				if ItemCatalog.IsPC(clean.GridSlots[slotIdx]) and clean.SlotWorkers[slotIdx] == nil then
-					clean.SlotWorkers[slotIdx] = workerId
-				else
-					clean.Inventory[workerId] = (clean.Inventory[workerId] or 0) + 1
-				end
+	table.sort(relocateList, function(a, b)
+		return a.OldSlot < b.OldSlot
+	end)
+
+	for _, entry in relocateList do
+		local slotType: GridConfig.SlotType = if ItemCatalog.IsPC(entry.ItemId) then "PC" else "Part"
+		local targetSlot: number? = nil
+		for _, candidateSlot in GridConfig.GetSlotsByType(slotType) do
+			if clean.GridSlots[candidateSlot] == nil then
+				targetSlot = candidateSlot
+				break
 			end
+		end
+
+		if targetSlot then
+			clean.GridSlots[targetSlot] = entry.ItemId
+			local attached = rawWorkersBySlot[entry.OldSlot]
+			if ItemCatalog.IsPC(entry.ItemId) and attached then
+				clean.SlotWorkers[targetSlot] = attached
+				rawWorkersBySlot[entry.OldSlot] = nil
+			end
+		else
+			clean.Inventory[entry.ItemId] = (clean.Inventory[entry.ItemId] or 0) + 1
+			local attached = rawWorkersBySlot[entry.OldSlot]
+			if attached then
+				clean.Inventory[attached] = (clean.Inventory[attached] or 0) + 1
+				rawWorkersBySlot[entry.OldSlot] = nil
+			end
+		end
+	end
+
+	for slotIdx, workerId in rawWorkersBySlot do
+		if ItemCatalog.IsPC(clean.GridSlots[slotIdx]) and clean.SlotWorkers[slotIdx] == nil then
+			clean.SlotWorkers[slotIdx] = workerId
+		else
+			clean.Inventory[workerId] = (clean.Inventory[workerId] or 0) + 1
 		end
 	end
 
@@ -185,7 +223,14 @@ function DataService.SanitizeAndMigrate(raw: any): PersistedProfile
 	if raw.OnboardingCompleted == true then
 		step = math.max(step, 4)
 	end
-	if clean.GridSlots[1] ~= nil then
+	local hasAnyPC = false
+	for _, itemId in clean.GridSlots do
+		if ItemCatalog.IsPC(itemId) then
+			hasAnyPC = true
+			break
+		end
+	end
+	if hasAnyPC then
 		step = math.max(step, 2)
 	end
 

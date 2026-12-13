@@ -46,6 +46,10 @@ local function setPlotOccupiedVisuals(plot: Model, occupied: boolean): Model?
 				if outline and outline:IsA("SelectionBox") then
 					outline.Visible = occupied
 				end
+				local slotTag = slot:FindFirstChild("SlotTag")
+				if slotTag and slotTag:IsA("SurfaceGui") then
+					slotTag.Enabled = occupied
+				end
 				if not occupied then
 					local detector = slot:FindFirstChildOfClass("ClickDetector")
 					if detector then
@@ -276,7 +280,9 @@ end
 function PlotService.TeleportToPlotSpawn(player: Player, character: Model)
 	local plot = plotsByUserId[player.UserId]
 	local spawnPart: BasePart? = if plot then plot:FindFirstChild("PlotSpawn") :: BasePart? else nil
-	local slot1: BasePart? = if plot then PlotService.GetSlotPart(plot, 1) else nil
+	local lookSlot: BasePart? = if plot
+		then (PlotService.GetSlotPart(plot, 13) or PlotService.GetSlotPart(plot, 1))
+		else nil
 	local fallbackSpawn = Workspace:FindFirstChildOfClass("SpawnLocation")
 
 	if not (spawnPart and spawnPart:IsA("BasePart")) and not fallbackSpawn then
@@ -291,8 +297,8 @@ function PlotService.TeleportToPlotSpawn(player: Player, character: Model)
 		if hrp and hrp:IsA("BasePart") then
 			if spawnPart and spawnPart:IsA("BasePart") then
 				local targetPos = spawnPart.Position + Vector3.new(0, 3, 0)
-				local lookTarget = if slot1
-					then Vector3.new(slot1.Position.X, targetPos.Y, slot1.Position.Z)
+				local lookTarget = if lookSlot
+					then Vector3.new(lookSlot.Position.X, targetPos.Y, lookSlot.Position.Z)
 					else targetPos + spawnPart.CFrame.LookVector * 12
 				character:PivotTo(CFrame.lookAt(targetPos, lookTarget))
 			elseif fallbackSpawn then

@@ -282,6 +282,15 @@ function EconomyService.HandlePlaceItem(player: Player, itemId: any, slotIndex: 
 		if not GridConfig.IsValidSlot(slotIndex) then
 			return { Success = false, Code = "INVALID_SLOT", Message = "Invalid slot" }
 		end
+		if not GridConfig.CanSlotAcceptItem(slotIndex, itemId) then
+			return {
+				Success = false,
+				Code = "WRONG_SLOT_TYPE",
+				Message = if ItemCatalog.IsPC(itemId)
+					then "Place PCs on side-wall PC slots"
+					else "Place Parts on center Part slots",
+			}
+		end
 
 		local plot = PlotService.GetPlayerPlot(player)
 		if not plot or plot:GetAttribute("OwnerUserId") ~= player.UserId then
@@ -332,6 +341,15 @@ function EconomyService.HandleMoveItem(player: Player, fromSlot: any, toSlot: an
 		local itemId = profile.GridSlots[fromSlot]
 		if not itemId then
 			return { Success = false, Code = "SOURCE_EMPTY", Message = "Nothing on source tile" }
+		end
+		if not GridConfig.CanSlotAcceptItem(toSlot, itemId) then
+			return {
+				Success = false,
+				Code = "WRONG_SLOT_TYPE",
+				Message = if ItemCatalog.IsPC(itemId)
+					then "Move PCs to a side-wall PC slot"
+					else "Move Parts to a center Part slot",
+			}
 		end
 		if profile.GridSlots[toSlot] ~= nil then
 			return { Success = false, Code = "SLOT_OCCUPIED", Message = "Target tile is occupied" }

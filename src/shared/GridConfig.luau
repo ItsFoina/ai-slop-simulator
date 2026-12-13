@@ -5,10 +5,13 @@ local ItemCatalog = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChil
 
 local GridConfig = {}
 
+export type SlotType = "PC" | "Part"
+
 export type SlotMeta = {
 	Index: number,
 	Row: number,
 	Col: number,
+	SlotType: SlotType,
 }
 
 export type SynergyLink = {
@@ -23,18 +26,28 @@ export type SynergyPreview = {
 	LinkedSlots: { number },
 }
 
-GridConfig.TotalSlots = 9
+GridConfig.TotalSlots = 15
+GridConfig.CenterSlotIndex = 13
 
 GridConfig.Slots = {
-	[1] = { Index = 1, Row = 1, Col = 2 },
-	[2] = { Index = 2, Row = 1, Col = 1 },
-	[3] = { Index = 3, Row = 1, Col = 3 },
-	[4] = { Index = 4, Row = 2, Col = 1 },
-	[5] = { Index = 5, Row = 2, Col = 2 },
-	[6] = { Index = 6, Row = 2, Col = 3 },
-	[7] = { Index = 7, Row = 3, Col = 1 },
-	[8] = { Index = 8, Row = 3, Col = 2 },
-	[9] = { Index = 9, Row = 3, Col = 3 },
+	-- Left wall row (front to back): PC slots 1..5
+	[1] = { Index = 1, Row = 1, Col = 1, SlotType = "PC" },
+	[2] = { Index = 2, Row = 2, Col = 1, SlotType = "PC" },
+	[3] = { Index = 3, Row = 3, Col = 1, SlotType = "PC" },
+	[4] = { Index = 4, Row = 4, Col = 1, SlotType = "PC" },
+	[5] = { Index = 5, Row = 5, Col = 1, SlotType = "PC" },
+	-- Right wall row (front to back): PC slots 6..10
+	[6] = { Index = 6, Row = 1, Col = 3, SlotType = "PC" },
+	[7] = { Index = 7, Row = 2, Col = 3, SlotType = "PC" },
+	[8] = { Index = 8, Row = 3, Col = 3, SlotType = "PC" },
+	[9] = { Index = 9, Row = 4, Col = 3, SlotType = "PC" },
+	[10] = { Index = 10, Row = 5, Col = 3, SlotType = "PC" },
+	-- Center row (front to back): Part slots 11..15
+	[11] = { Index = 11, Row = 1, Col = 2, SlotType = "Part" },
+	[12] = { Index = 12, Row = 2, Col = 2, SlotType = "Part" },
+	[13] = { Index = 13, Row = 3, Col = 2, SlotType = "Part" },
+	[14] = { Index = 14, Row = 4, Col = 2, SlotType = "Part" },
+	[15] = { Index = 15, Row = 5, Col = 2, SlotType = "Part" },
 } :: { [number]: SlotMeta }
 
 function GridConfig.IsValidSlot(slotIndex: any): boolean
@@ -42,6 +55,35 @@ function GridConfig.IsValidSlot(slotIndex: any): boolean
 		and slotIndex >= 1
 		and slotIndex <= GridConfig.TotalSlots
 		and math.floor(slotIndex) == slotIndex
+end
+
+function GridConfig.GetSlotType(slotIndex: number): SlotType?
+	local meta = GridConfig.Slots[slotIndex]
+	return if meta then meta.SlotType else nil
+end
+
+function GridConfig.CanSlotAcceptItem(slotIndex: number, itemId: string?): boolean
+	if not GridConfig.IsValidSlot(slotIndex) or typeof(itemId) ~= "string" then
+		return false
+	end
+	local slotType = GridConfig.GetSlotType(slotIndex)
+	if slotType == "PC" then
+		return ItemCatalog.IsPC(itemId)
+	elseif slotType == "Part" then
+		return ItemCatalog.IsPart(itemId)
+	end
+	return false
+end
+
+function GridConfig.GetSlotsByType(slotType: SlotType): { number }
+	local result: { number } = {}
+	for idx = 1, GridConfig.TotalSlots do
+		local meta = GridConfig.Slots[idx]
+		if meta and meta.SlotType == slotType then
+			table.insert(result, idx)
+		end
+	end
+	return result
 end
 
 function GridConfig.AreAdjacent(slotA: number, slotB: number): boolean

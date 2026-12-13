@@ -173,7 +173,11 @@ local function updateStatusPrompt()
 		local itemId = getSlotItem(movingFromSlot)
 		local def = if itemId then ItemCatalog.GetItem(itemId) else nil
 		local name = if def then def.Name else "Item"
-		statusLabel.Text = "MOVE: Tap a Cyan tile for " .. name
+		if itemId and ItemCatalog.IsPart(itemId) then
+			statusLabel.Text = "MOVE PART: Tap a Green center slot for " .. name
+		else
+			statusLabel.Text = "MOVE PC: Tap a Cyan side-wall slot for " .. name
+		end
 	elseif selectedItemId and ItemCatalog.IsWorker(selectedItemId) then
 		local def = ItemCatalog.GetItem(selectedItemId)
 		local name = if def then def.Name else selectedItemId
@@ -182,17 +186,17 @@ local function updateStatusPrompt()
 		local def = ItemCatalog.GetItem(selectedItemId)
 		local name = if def then def.Name else selectedItemId
 		local gridMap = if currentState then currentState.GridSlots else nil
-		if def and def.GlobalSpeedBonus and def.GlobalSpeedBonus > 0 then
-			statusLabel.Text = "PLACE: Tap any Cyan tile (" .. def.StatLabel .. ")"
+		if def and def.Category == "Parts" then
+			statusLabel.Text = "PLACE PART: Tap a Green center slot (" .. def.StatLabel .. ")"
 		elseif def and def.Category == "PCs" then
 			local bonus = GridConfig.GetGlobalSpeedBonus(gridMap)
 			if bonus > 0 then
-				statusLabel.Text = "PLACE: Tap any Cyan tile (" .. name .. " • +" .. tostring(math.floor(bonus * 100 + 0.5)) .. "% buff)"
+				statusLabel.Text = "PLACE PC: Tap a Cyan side-wall slot (" .. name .. " • +" .. tostring(math.floor(bonus * 100 + 0.5)) .. "% buff)"
 			else
-				statusLabel.Text = "PLACE: Tap a Cyan tile for " .. name
+				statusLabel.Text = "PLACE PC: Tap a Cyan side-wall slot for " .. name
 			end
 		else
-			statusLabel.Text = "PLACE: Tap a Cyan tile for " .. name
+			statusLabel.Text = "PLACE: Tap a matching Cyan/Green slot for " .. name
 		end
 	else
 		statusLabel.Text = "BUILD: Pick an item or tap a placed tile"
@@ -265,6 +269,17 @@ local function spawnSynergyBeam(folder: Folder, slotA: BasePart, slotB: BasePart
 	lbl.Parent = bb
 end
 
+local function applyRestingTileVisual(slotPart: BasePart, slotIndex: number)
+	local isPC = (GridConfig.GetSlotType(slotIndex) == "PC")
+	slotPart.Color = Color3.fromHex(if isPC then "#233044" else "#1F3534")
+	local outline = slotPart:FindFirstChild("TileOutline")
+	if outline and outline:IsA("SelectionBox") then
+		outline.Color3 = Color3.fromHex(if isPC then "#38E8FF" else "#39FF88")
+		outline.Transparency = 0.45
+		outline.LineThickness = 0.04
+	end
+end
+
 local function updateTileHighlights()
 	clearSynergyVisuals()
 
@@ -288,12 +303,7 @@ local function updateTileHighlights()
 		if slotPart and slotPart:IsA("BasePart") then
 			local outline = slotPart:FindFirstChild("TileOutline")
 			if not isActive then
-				slotPart.Color = Color3.fromHex("#273145")
-				if outline and outline:IsA("SelectionBox") then
-					outline.Color3 = Color3.fromHex("#394763")
-					outline.Transparency = 0.35
-					outline.LineThickness = 0.04
-				end
+				applyRestingTileVisual(slotPart, idx)
 			elseif isAssigningWorker and activeItemId ~= nil then
 				local placedItemId = getSlotItem(idx)
 				local existingWorker = getSlotWorker(idx)
@@ -364,29 +374,27 @@ local function updateTileHighlights()
 						outline.LineThickness = 0.06
 					end
 				elseif activeItemId ~= nil then
-					local preview = GridConfig.GetPlacementSynergyPreview(gridMap, activeItemId, idx, movingFromSlot)
-					if preview.HasSynergy then
-						slotPart.Color = Color3.fromHex("#17472A")
+					if GridConfig.CanSlotAcceptItem(idx, activeItemId) then
+						local isPart = ItemCatalog.IsPart(activeItemId)
+						slotPart.Color = Color3.fromHex(if isPart then "#17472A" else "#19404F")
 						if outline and outline:IsA("SelectionBox") then
-							outline.Color3 = Color3.fromHex("#22C55E")
-							outline.Transparency = 0
-							outline.LineThickness = 0.1
-						end
-						if visualsFolder then
-							spawnPreviewTag(visualsFolder, slotPart, preview.Label, "#22C55E")
-						end
-					else
-						slotPart.Color = Color3.fromHex("#19404F")
-						if outline and outline:IsA("SelectionBox") then
-							outline.Color3 = Color3.fromHex("#38E8FF")
+							outline.Color3 = Color3.fromHex(if isPart then "#39FF88" else "#38E8FF")
 							outline.Transparency = 0
 							outline.LineThickness = 0.09
 						end
+					else
+						slotPart.Color = Color3.fromHex("#1C2330")
+						if outline and outline:IsA("SelectionBox") then
+							outline.Color3 = Color3.fromHex("#2B364C")
+							outline.Transparency = 0.65
+							outline.LineThickness = 0.04
+						end
 					end
 				else
-					slotPart.Color = Color3.fromHex("#223447")
+					local isPC = (GridConfig.GetSlotType(idx) == "PC")
+					slotPart.Color = Color3.fromHex(if isPC then "#223447" else "#1D3834")
 					if outline and outline:IsA("SelectionBox") then
-						outline.Color3 = Color3.fromHex("#38E8FF")
+						outline.Color3 = Color3.fromHex(if isPC then "#38E8FF" else "#39FF88")
 						outline.Transparency = 0.45
 						outline.LineThickness = 0.05
 					end
@@ -635,7 +643,7 @@ function BuildCameraController.Enter(preselectItemId: string?)
 		return
 	end
 	local gridSlots = plot:FindFirstChild("GridSlots")
-	local centerSlot = if gridSlots then gridSlots:FindFirstChild("Slot_5") else nil
+	local centerSlot = if gridSlots then gridSlots:FindFirstChild("Slot_" .. tostring(GridConfig.CenterSlotIndex)) else nil
 	local centerPos = if centerSlot and centerSlot:IsA("BasePart")
 		then centerSlot.Position
 		else Vector3.new(0, 1.125, -20)
@@ -667,9 +675,13 @@ function BuildCameraController.Enter(preselectItemId: string?)
 		camTween:Cancel()
 	end
 	cam.CameraType = Enum.CameraType.Scriptable
+	local vp = cam.ViewportSize
+	local aspect = math.max(0.5, vp.X / math.max(1, vp.Y))
+	local camHeight = if aspect < 0.9 then 52 else 40
+	local camBack = 14
 	local camPos = if centerSlot and centerSlot:IsA("BasePart")
-		then centerSlot.CFrame:PointToWorldSpace(Vector3.new(0, 28, 12))
-		else centerPos + Vector3.new(0, 28, 12)
+		then centerSlot.CFrame:PointToWorldSpace(Vector3.new(0, camHeight, camBack))
+		else centerPos + Vector3.new(0, camHeight, camBack)
 	local goalCFrame = CFrame.lookAt(camPos, centerPos)
 	camTween = TweenService:Create(cam, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 		CFrame = goalCFrame,

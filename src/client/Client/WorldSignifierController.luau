@@ -31,6 +31,7 @@ local currentTrend: { [string]: any }? = nil
 local latestOnboardingStep = 1
 local trendLoopStarted = false
 local watchedPlotModels: { [Model]: boolean } = {}
+local starterHighlightActive = false
 
 local function getOwnedPlot(): Model?
 	local plots = Workspace:FindFirstChild("Plots")
@@ -70,14 +71,17 @@ local function hideStarterPrompt()
 		starterPrompt:Destroy()
 		starterPrompt = nil
 	end
-	local slot1 = getSlotPart(1)
-	if slot1 then
-		slot1.Color = Color3.fromHex("#273145")
-		local outline = slot1:FindFirstChild("TileOutline")
-		if outline and outline:IsA("SelectionBox") then
-			outline.Color3 = Color3.fromHex("#394763")
-			outline.Transparency = 0.35
-			outline.LineThickness = 0.04
+	if starterHighlightActive then
+		starterHighlightActive = false
+		local slot1 = getSlotPart(1)
+		if slot1 then
+			slot1.Color = Color3.fromHex("#233044")
+			local outline = slot1:FindFirstChild("TileOutline")
+			if outline and outline:IsA("SelectionBox") then
+				outline.Color3 = Color3.fromHex("#38E8FF")
+				outline.Transparency = 0.45
+				outline.LineThickness = 0.04
+			end
 		end
 	end
 end
@@ -88,6 +92,7 @@ local function showStarterPrompt()
 		return
 	end
 
+	starterHighlightActive = true
 	slot1.Color = Color3.fromHex("#1B3B4B")
 	local outline = slot1:FindFirstChild("TileOutline")
 	if outline and outline:IsA("SelectionBox") then
