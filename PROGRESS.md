@@ -1,7 +1,7 @@
 # PROGRESS.md — AI Slop Simulator
 
 - **Place:** `slop simulator` (`placeId: 79726775281619`, `universeId: 10785761110`)
-- **Versi Cloud Terakhir:** **v17** (`TeamCreate`)
+- **Versi Cloud Terakhir:** **v20** (`TeamCreate`)
 - **Toolchain Lokal:** Rojo **`v7.7.1`** (via Aftman global) + Studio MCP + GitHub (`https://github.com/ItsFoina/ai-slop-simulator.git`)
 
 ---
@@ -26,6 +26,7 @@
 - [x] **Inisialisasi Git & Koneksi GitHub (`main`):** Menambahkan `.gitignore` dan menghubungkan workspace lokal ke `https://github.com/ItsFoina/ai-slop-simulator.git` (`5955cb2`).
 - [x] **Migrasi Penuh ke Rojo (`v7.7.1`):** Mengekspor seluruh **15 script `.luau`** dari Studio **v17** ke `src/{shared,server,client}`, membuat [default.project.json](file:///d:/roblox/default.project.json) (`$ignoreUnknownInstances: true`) & [aftman.toml](file:///d:/roblox/aftman.toml), lolos cek `rojo sourcemap` & `rojo build`, serta menyelaraskan [GEMINI.md](file:///d:/roblox/GEMINI.md) & [CLAUDE.md](file:///d:/roblox/CLAUDE.md) (`5d1ecd7`).
 - [x] **Verifikasi Rojo Live Sync (`v7.7.1`):** Terhubung ke `localhost:34872`, uji roundtrip edit lokal `TrendConfig.luau` → Studio sukses & revert bersih (`1343` byte), seluruh `6` plot / `StreetBillboard` / `OfficeBuilding` / `13` Remotes utuh, dan smoke playtest `0` console error.
+- [x] **Rebuild Mountains & Batas Void (`v20`):** Membangun ulang cincin gunung 360° di `Workspace.WorldBlockout.Mountains` (`40` `Peak_1..40`, `24` `PeakCap`, `24` `Foothill_1..24`, serta `4` batas void tak terlihat `Boundary_North/South/West/East` di `±228` → `92` part pada `Mountains`, total `177` part `WorldBlockout`), memastikan `Baseplate` `720x16x720`, lolos smoke playtest (`0` error skrip di console), dan tersimpan ke Cloud.
 
 ---
 
@@ -37,8 +38,7 @@
 
 ## Berikutnya
 
-1. **Cek `Workspace.WorldBlockout.Mountains`:** Memastikan dengan user apakah folder `Mountains` (saat ini `0` part, menyisakan `85` part di `Roads`/`CentralHub`/`TownBlocks`) memang sengaja dikosongkan atau perlu dibangun ulang.
-2. **Pengembangan Fitur & Polish Lanjutan (sesuai urutan prioritas Anda):**
+1. **Pengembangan Fitur & Polish Lanjutan (sesuai urutan prioritas Anda):**
    - Toko fisik interaktif di dalam `TOWN SHOP HUB` (Central Hub Lobby).
    - `roblox-economy-balancing`: penyempurnaan angka ekonomi & sistem gameplay.
    - `roblox-ui-implementation` & `roblox-animation-audio-feedback`: pemolesan gaya UI, SFX, dan VFX.
@@ -48,4 +48,4 @@
 
 ## Known Bugs & Catatan Terbuka
 
-- **`Workspace.WorldBlockout.Mountains` Terdeteksi Kosong (`0` part):** Saat cek non-destruktif di Studio terbaru, `Roads` (`22` part), `CentralHub` (`15` part), dan `TownBlocks` (`48` part) hadir (`85` part total), sementara folder `Mountains` berisi `0` part — menunggu konfirmasi user untuk membangun ulang cincin gunung 360° + batas void `±228`.
+- Tidak ada known bugs aktif saat ini.
