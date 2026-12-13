@@ -1,0 +1,89 @@
+--!strict
+local OverclockConfig = {}
+
+export type OverclockMode = "Off" | "Turbo" | "Extreme"
+
+export type OverclockTierDef = {
+	Id: OverclockMode,
+	Name: string,
+	SlopBonus: number,
+	BreakChancePerTick: number,
+	AccentHex: string,
+	OutputLabel: string,
+	RiskLabel: string,
+	Description: string,
+	Order: number,
+}
+
+OverclockConfig.ManualClickBreakMultiplier = 0.35
+OverclockConfig.PlayerRepairHoldSeconds = 1.5
+OverclockConfig.MaxOperatorDistance = 18
+OverclockConfig.MaxRepairDistance = 16
+
+OverclockConfig.Tiers = {
+	Off = {
+		Id = "Off",
+		Name = "Standard (Off)",
+		SlopBonus = 0,
+		BreakChancePerTick = 0,
+		AccentHex = "#94A3B8",
+		OutputLabel = "+0% Output",
+		RiskLabel = "Safe (0% Risk)",
+		Description = "Standard clock speeds. GPUs stay cool and never overheat.",
+		Order = 1,
+	},
+	Turbo = {
+		Id = "Turbo",
+		Name = "Turbo Overclock",
+		SlopBonus = 0.50,
+		BreakChancePerTick = 0.012,
+		AccentHex = "#FFD147",
+		OutputLabel = "+50% Output",
+		RiskLabel = "Low GPU Risk",
+		Description = "Boosts all PCs +50%. Occasional VGA overheating requires repair.",
+		Order = 2,
+	},
+	Extreme = {
+		Id = "Extreme",
+		Name = "Extreme Overclock",
+		SlopBonus = 1.00,
+		BreakChancePerTick = 0.032,
+		AccentHex = "#FF5A5F",
+		OutputLabel = "+100% Output",
+		RiskLabel = "High GPU Risk",
+		Description = "Doubles all PC output! High risk of VGA breakdown.",
+		Order = 3,
+	},
+} :: { [string]: OverclockTierDef }
+
+function OverclockConfig.GetTier(mode: any): OverclockTierDef?
+	if typeof(mode) ~= "string" then
+		return nil
+	end
+	return OverclockConfig.Tiers[mode]
+end
+
+function OverclockConfig.IsValidMode(mode: any): boolean
+	return OverclockConfig.GetTier(mode) ~= nil
+end
+
+function OverclockConfig.GetMultiplier(mode: any): number
+	local tier = OverclockConfig.GetTier(mode)
+	if not tier then
+		return 1.0
+	end
+	return 1.0 + tier.SlopBonus
+end
+
+function OverclockConfig.GetSortedTiers(): { OverclockTierDef }
+	local list: { OverclockTierDef } = {}
+	for _, tier in OverclockConfig.Tiers do
+		table.insert(list, tier)
+	end
+	table.sort(list, function(a, b)
+		return a.Order < b.Order
+	end)
+	return list
+end
+
+return OverclockConfig

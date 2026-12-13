@@ -5,6 +5,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
 local WorkerConfig = require(Shared:WaitForChild("WorkerConfig"))
 local PCPartCatalog = require(Shared:WaitForChild("PCPartCatalog"))
+local OverclockConfig = require(Shared:WaitForChild("OverclockConfig"))
 
 local GridConfig = {}
 
@@ -156,13 +157,25 @@ function GridConfig.GetGlobalSpeedBonus(gridSlots: { [any]: string }?, ignoreSlo
 	return bonus
 end
 
+function GridConfig.IsSlotBroken(brokenSlots: { [any]: boolean }?, slotIndex: number): boolean
+	if typeof(brokenSlots) ~= "table" then
+		return false
+	end
+	return brokenSlots[slotIndex] == true or brokenSlots[tostring(slotIndex)] == true
+end
+
 function GridConfig.ComputeSlotManualClick(
 	gridSlots: { [any]: string }?,
 	slotWorkers: { [any]: string }?,
 	slotIndex: number,
-	customPCs: { [string]: PCPartCatalog.CustomPCRecord }?
+	customPCs: { [string]: PCPartCatalog.CustomPCRecord }?,
+	overclockMode: OverclockConfig.OverclockMode?,
+	brokenSlots: { [any]: boolean }?
 ): number
 	if not GridConfig.IsValidSlot(slotIndex) then
+		return 0
+	end
+	if GridConfig.IsSlotBroken(brokenSlots, slotIndex) then
 		return 0
 	end
 	local clean = normalizeGrid(gridSlots)
@@ -182,7 +195,8 @@ function GridConfig.ComputeSlotManualClick(
 	end
 
 	local speedBonus = GridConfig.GetGlobalSpeedBonus(clean)
-	return round2(stats.SlopPerClick * (1 + speedBonus))
+	local ocMult = OverclockConfig.GetMultiplier(overclockMode)
+	return round2(stats.SlopPerClick * (1 + speedBonus) * ocMult)
 end
 
 function GridConfig.ComputeSlotAutoRate(
@@ -190,9 +204,14 @@ function GridConfig.ComputeSlotAutoRate(
 	slotWorkers: { [any]: string }?,
 	workers: { [string]: WorkerConfig.WorkerRecord }?,
 	slotIndex: number,
-	customPCs: { [string]: PCPartCatalog.CustomPCRecord }?
+	customPCs: { [string]: PCPartCatalog.CustomPCRecord }?,
+	overclockMode: OverclockConfig.OverclockMode?,
+	brokenSlots: { [any]: boolean }?
 ): number
 	if not GridConfig.IsValidSlot(slotIndex) or typeof(workers) ~= "table" then
+		return 0
+	end
+	if GridConfig.IsSlotBroken(brokenSlots, slotIndex) then
 		return 0
 	end
 	local clean = normalizeGrid(gridSlots)
@@ -216,7 +235,8 @@ function GridConfig.ComputeSlotAutoRate(
 
 	local speedBonus = GridConfig.GetGlobalSpeedBonus(clean)
 	local workerMult = WorkerConfig.GetEffectiveMultiplier(worker.RoleId, worker.Level or 1)
-	return round2(stats.AutoBaseSlopPerSecond * (1 + speedBonus) * workerMult)
+	local ocMult = OverclockConfig.GetMultiplier(overclockMode)
+	return round2(stats.AutoBaseSlopPerSecond * (1 + speedBonus) * workerMult * ocMult)
 end
 
 function GridConfig.PreviewWorkerAutoRate(
@@ -224,7 +244,8 @@ function GridConfig.PreviewWorkerAutoRate(
 	slotIndex: number,
 	roleId: string,
 	level: number?,
-	customPCs: { [string]: PCPartCatalog.CustomPCRecord }?
+	customPCs: { [string]: PCPartCatalog.CustomPCRecord }?,
+	overclockMode: OverclockConfig.OverclockMode?
 ): number
 	if not GridConfig.IsValidSlot(slotIndex) then
 		return 0
@@ -245,14 +266,17 @@ function GridConfig.PreviewWorkerAutoRate(
 
 	local speedBonus = GridConfig.GetGlobalSpeedBonus(clean)
 	local workerMult = WorkerConfig.GetEffectiveMultiplier(roleId, level or 1)
-	return round2(stats.AutoBaseSlopPerSecond * (1 + speedBonus) * workerMult)
+	local ocMult = OverclockConfig.GetMultiplier(overclockMode)
+	return round2(stats.AutoBaseSlopPerSecond * (1 + speedBonus) * workerMult * ocMult)
 end
 
 function GridConfig.ComputeProduction(
 	gridSlots: { [any]: string }?,
 	slotWorkers: { [any]: string }?,
 	workers: { [string]: WorkerConfig.WorkerRecord }?,
-	customPCs: { [string]: PCPartCatalog.CustomPCRecord }?
+	customPCs: { [string]: PCPartCatalog.CustomPCRecord }?,
+	overclockMode: OverclockConfig.OverclockMode?,
+	brokenSlots: { [any]: boolean }?
 ): (number, number, { SynergyLink })
 	local clean = normalizeGrid(gridSlots)
 	local cleanWorkers = normalizeSlotWorkers(slotWorkers)
@@ -275,7 +299,7 @@ function GridConfig.ComputeProduction(
 				})
 			end
 		elseif PCPartCatalog.GetCustomPC(customPCs, itemId) then
-			totalSlopPerSec += GridConfig.ComputeSlotAutoRate(clean, cleanWorkers, workers, slotIdx, customPCs)
+			totalSlopPerSec += GridConfig.ComputeSlotAutoRate(clean, cleanWorkers, workers, slotIdx, customPCs, overclockMode, brokenSlots)
 		end
 	end
 

@@ -162,7 +162,8 @@ function WorkerProfilePanel.Update(worker: WorkerConfig.WorkerRecord?, state: { 
 		local pcId = if gridSlots then (gridSlots[tostring(assignedSlot)] or gridSlots[assignedSlot]) else nil
 		local pcRec = if customPCs and pcId then customPCs[pcId] else nil
 		local pcName = if pcRec and typeof(pcRec.Name) == "string" then pcRec.Name else "Custom PC"
-		local rate = GridConfig.PreviewWorkerAutoRate(gridSlots, assignedSlot, worker.RoleId, worker.Level, customPCs)
+		local overclockMode = if state then state.OverclockMode else nil
+		local rate = GridConfig.PreviewWorkerAutoRate(gridSlots, assignedSlot, worker.RoleId, worker.Level, customPCs, overclockMode)
 		statusLabel.Text = "Slot " .. tostring(assignedSlot) .. " • " .. pcName .. " (+" .. ItemCatalog.FormatNumber(rate) .. "/s)"
 		statusLabel.TextColor3 = Color3.fromHex("#39FF88")
 		statusStroke.Color = Color3.fromHex("#22C55E")

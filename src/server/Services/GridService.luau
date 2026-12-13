@@ -6,6 +6,7 @@ local GridConfig = require(ReplicatedStorage.Shared.GridConfig)
 local WorkerConfig = require(ReplicatedStorage.Shared.WorkerConfig)
 local PCPartCatalog = require(ReplicatedStorage.Shared.PCPartCatalog)
 local PCVisualBuilder = require(ReplicatedStorage.Shared.PCVisualBuilder)
+local OverclockConfig = require(ReplicatedStorage.Shared.OverclockConfig)
 
 local GridService = {}
 
@@ -255,6 +256,140 @@ function GridService.UpdateWorkerBadge(plot: Model, slotIndex: number, badgeText
 	end
 end
 
+local function setBrokenPartColor(inst: Instance?, isBroken: boolean)
+	if not inst or not inst:IsA("BasePart") then
+		return
+	end
+	if isBroken then
+		if inst:GetAttribute("OrigColorHex") == nil then
+			inst:SetAttribute("OrigColorHex", inst.Color:ToHex())
+		end
+		inst.Color = Color3.fromHex("#FF3B30")
+	else
+		local origHex = inst:GetAttribute("OrigColorHex")
+		if typeof(origHex) == "string" and #origHex >= 6 then
+			inst.Color = Color3.fromHex(origHex)
+		end
+	end
+end
+
+function GridService.SetSlotFaultVisual(
+	plot: Model,
+	slotIndex: number,
+	isBroken: boolean,
+	faultLabel: string?,
+	actionText: string?,
+	holdDuration: number?
+)
+	local placedFolder = plot:FindFirstChild("PlacedModels")
+	local slotModel = if placedFolder then placedFolder:FindFirstChild("SlotModel_" .. tostring(slotIndex)) else nil
+	if not slotModel then
+		return
+	end
+
+	local existingFX = slotModel:FindFirstChild("FaultFX")
+	if existingFX then
+		existingFX:Destroy()
+	end
+
+	local promptAnchor = slotModel:FindFirstChild("PromptAnchor")
+	local usePrompt = slotModel:FindFirstChild("UsePCPrompt", true)
+	if usePrompt and usePrompt:IsA("ProximityPrompt") then
+		usePrompt:SetAttribute("IsBroken", isBroken)
+		local workerAttr = tostring(usePrompt:GetAttribute("WorkerId") or "")
+		usePrompt.Enabled = (not isBroken) and (workerAttr == "")
+	end
+
+	local existingRepair = slotModel:FindFirstChild("RepairPrompt", true)
+	if not isBroken then
+		if existingRepair then
+			existingRepair:Destroy()
+		end
+		setBrokenPartColor(slotModel:FindFirstChild("MonitorScreen"), false)
+		setBrokenPartColor(slotModel:FindFirstChild("DeskAccent"), false)
+		return
+	end
+
+	setBrokenPartColor(slotModel:FindFirstChild("MonitorScreen"), true)
+	setBrokenPartColor(slotModel:FindFirstChild("DeskAccent"), true)
+
+	local fxFolder = Instance.new("Folder")
+	fxFolder.Name = "FaultFX"
+	fxFolder.Parent = slotModel
+
+	local ownerId = tonumber(slotModel:GetAttribute("OwnerUserId")) or 0
+	if promptAnchor and promptAnchor:IsA("BasePart") then
+		local baseCF = promptAnchor.CFrame
+		for i, offset in {
+			Vector3.new(1.4, 0.9, -0.6),
+			Vector3.new(1.75, 1.35, -0.45),
+			Vector3.new(1.2, 1.55, -0.75),
+		} do
+			local spark = Instance.new("Part")
+			spark.Name = "FaultSpark_" .. tostring(i)
+			spark.Size = Vector3.new(0.26, 0.26, 0.26)
+			spark.CFrame = baseCF * CFrame.new(offset.X, offset.Y, offset.Z) * CFrame.Angles(0.4 * i, 0.6 * i, 0.3)
+			spark.Color = Color3.fromHex(if i % 2 == 0 then "#FF9500" else "#FF3B30")
+			spark.Material = Enum.Material.Neon
+			spark.Anchored = true
+			spark.CanCollide = false
+			spark.CanQuery = false
+			spark.Parent = fxFolder
+		end
+
+		local bb = Instance.new("BillboardGui")
+		bb.Name = "FaultBanner"
+		bb.Adornee = promptAnchor
+		bb.AlwaysOnTop = false
+		bb.MaxDistance = 36
+		bb.Size = UDim2.fromOffset(140, 32)
+		bb.StudsOffset = Vector3.new(0, 2.2, 0)
+		bb.Parent = fxFolder
+
+		local lbl = Instance.new("TextLabel")
+		lbl.Name = "FaultText"
+		lbl.Size = UDim2.fromScale(1, 1)
+		lbl.BackgroundColor3 = Color3.fromHex("#141923")
+		lbl.BackgroundTransparency = 0.05
+		lbl.Font = Enum.Font.GothamBlack
+		lbl.Text = "VGA BROKEN!"
+		lbl.TextColor3 = Color3.fromHex("#FF5A5F")
+		lbl.TextScaled = true
+		lbl.Parent = bb
+
+		local corner = Instance.new("UICorner")
+		corner.CornerRadius = UDim.new(0, 8)
+		corner.Parent = lbl
+
+		local stroke = Instance.new("UIStroke")
+		stroke.Color = Color3.fromHex("#FF3B30")
+		stroke.Thickness = 2
+		stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+		stroke.Parent = lbl
+
+		local tc = Instance.new("UITextSizeConstraint")
+		tc.MinTextSize = 10
+		tc.MaxTextSize = 15
+		tc.Parent = lbl
+
+		local rp = if existingRepair and existingRepair:IsA("ProximityPrompt")
+			then existingRepair
+			else Instance.new("ProximityPrompt")
+		rp.Name = "RepairPrompt"
+		rp.ActionText = actionText or "Repair GPU"
+		rp.ObjectText = faultLabel or "Broken VGA"
+		rp.KeyboardKeyCode = Enum.KeyCode.E
+		rp.HoldDuration = holdDuration or OverclockConfig.PlayerRepairHoldSeconds
+		rp.MaxActivationDistance = 12
+		rp.RequiresLineOfSight = false
+		rp.Enabled = true
+		rp:SetAttribute("SlotIndex", slotIndex)
+		rp:SetAttribute("OwnerUserId", ownerId)
+		rp:SetAttribute("IsBroken", true)
+		rp.Parent = promptAnchor
+	end
+end
+
 function GridService.SpawnItemOnSlot(
 	plot: Model,
 	slotIndex: number,
@@ -262,7 +397,8 @@ function GridService.SpawnItemOnSlot(
 	workerRoleId: string?,
 	ownerUserId: number?,
 	workerBadge: string?,
-	customPC: PCPartCatalog.CustomPCRecord?
+	customPC: PCPartCatalog.CustomPCRecord?,
+	isBroken: boolean?
 ): Model?
 	local placedFolder = plot:FindFirstChild("PlacedModels")
 	local gridSlots = plot:FindFirstChild("GridSlots")
@@ -306,6 +442,11 @@ function GridService.SpawnItemOnSlot(
 	local slotTopY = slotPart.Position.Y + (slotPart.Size.Y * 0.5)
 	model:PivotTo(CFrame.new(slotPart.Position.X, slotTopY, slotPart.Position.Z) * slotPart.CFrame.Rotation)
 	model.Parent = placedFolder
+
+	if isBroken then
+		GridService.SetSlotFaultVisual(plot, slotIndex, true)
+	end
+
 	return model
 end
 
@@ -323,9 +464,18 @@ function GridService.ComputeProduction(
 	gridSlots: { [number]: string },
 	slotWorkers: { [number]: string }?,
 	workers: { [string]: WorkerConfig.WorkerRecord }?,
-	customPCs: { [string]: PCPartCatalog.CustomPCRecord }?
+	customPCs: { [string]: PCPartCatalog.CustomPCRecord }?,
+	overclockMode: OverclockConfig.OverclockMode?,
+	brokenSlots: { [any]: boolean }?
 ): (number, number)
-	local totalSlopPerSec, maxSlop = GridConfig.ComputeProduction(gridSlots, slotWorkers, workers, customPCs)
+	local totalSlopPerSec, maxSlop = GridConfig.ComputeProduction(
+		gridSlots,
+		slotWorkers,
+		workers,
+		customPCs,
+		overclockMode,
+		brokenSlots
+	)
 	return totalSlopPerSec, maxSlop
 end
 

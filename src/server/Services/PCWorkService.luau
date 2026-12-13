@@ -100,10 +100,11 @@ function PCWorkService.RefreshSessionStats(player: Player)
 
 	local itemId = profile.GridSlots[session.SlotIndex]
 	local workerId = profile.SlotWorkers[session.SlotIndex]
+	local isBroken = typeof(profile.BrokenSlots) == "table" and profile.BrokenSlots[session.SlotIndex] == true
 	local customPC = if typeof(itemId) == "string" and typeof(profile.CustomPCs) == "table"
 		then profile.CustomPCs[itemId]
 		else nil
-	if not customPC or workerId ~= nil then
+	if not customPC or workerId ~= nil or isBroken then
 		PCWorkService.ExitPC(player)
 		return
 	end
@@ -112,7 +113,9 @@ function PCWorkService.RefreshSessionStats(player: Player)
 		profile.GridSlots,
 		profile.SlotWorkers,
 		session.SlotIndex,
-		profile.CustomPCs
+		profile.CustomPCs,
+		profile.OverclockMode,
+		profile.BrokenSlots
 	)
 	Remotes.WorkSessionChanged:FireClient(player, {
 		Active = true,
@@ -147,6 +150,9 @@ function PCWorkService.EnterPC(player: Player, slotIndex: number): (boolean, str
 		else nil
 	if not customPC then
 		return false, "No PC on this slot"
+	end
+	if typeof(profile.BrokenSlots) == "table" and profile.BrokenSlots[slotIndex] == true then
+		return false, "VGA is broken! Repair this PC first!"
 	end
 	if profile.SlotWorkers[slotIndex] ~= nil then
 		return false, "PC is automated by a Worker"
@@ -202,7 +208,9 @@ function PCWorkService.EnterPC(player: Player, slotIndex: number): (boolean, str
 		profile.GridSlots,
 		profile.SlotWorkers,
 		slotIndex,
-		profile.CustomPCs
+		profile.CustomPCs,
+		profile.OverclockMode,
+		profile.BrokenSlots
 	)
 	Remotes.WorkSessionChanged:FireClient(player, {
 		Active = true,

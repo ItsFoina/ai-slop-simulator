@@ -13,6 +13,7 @@ local WorkerManagerController = require(Client:WaitForChild("WorkerManagerContro
 local RebirthController = require(Client:WaitForChild("RebirthController"))
 local WorkstationCameraController = require(Client:WaitForChild("WorkstationCameraController"))
 local WorkstationBuilderController = require(Client:WaitForChild("WorkstationBuilderController"))
+local OperatorConsoleController = require(Client:WaitForChild("OperatorConsoleController"))
 local TownHubController = require(Client:WaitForChild("TownHubController"))
 local WorldSignifierController = require(Client:WaitForChild("WorldSignifierController"))
 local PCWorkController = require(Client:WaitForChild("PCWorkController"))
@@ -20,6 +21,7 @@ local PCWorkController = require(Client:WaitForChild("PCWorkController"))
 local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
 local WorkerConfig = require(Shared:WaitForChild("WorkerConfig"))
 local PCPartCatalog = require(Shared:WaitForChild("PCPartCatalog"))
+local OverclockConfig = require(Shared:WaitForChild("OverclockConfig"))
 
 local actionInFlight = false
 local latestState: { [string]: any }? = nil
@@ -47,6 +49,7 @@ local function applySnapshot(state: { [string]: any })
 	WorkerManagerController.ApplyState(state)
 	RebirthController.ApplyState(state)
 	WorkstationBuilderController.ApplyState(state)
+	OperatorConsoleController.ApplyState(state)
 	TownHubController.ApplyState(state)
 	WorldSignifierController.ApplyState(state)
 	PCWorkController.ApplyState(state)
@@ -135,6 +138,9 @@ local function onWorkersRequested()
 	if RebirthController.IsOpen() then
 		RebirthController.Close()
 	end
+	if OperatorConsoleController.IsOpen() then
+		OperatorConsoleController.Close()
+	end
 	WorkerManagerController.Toggle()
 end
 
@@ -162,6 +168,9 @@ local function onBuildRequested()
 	if RebirthController.IsOpen() then
 		RebirthController.Close()
 	end
+	if OperatorConsoleController.IsOpen() then
+		OperatorConsoleController.Close()
+	end
 	BuildCameraController.Toggle()
 end
 
@@ -184,6 +193,9 @@ local function onRebirthRequested()
 	end
 	if WorkerManagerController.IsOpen() then
 		WorkerManagerController.Close()
+	end
+	if OperatorConsoleController.IsOpen() then
+		OperatorConsoleController.Close()
 	end
 	RebirthController.Toggle()
 end
@@ -208,7 +220,93 @@ local function onWorkstationRequested(plot: Model)
 	if RebirthController.IsOpen() then
 		RebirthController.Close()
 	end
+	if OperatorConsoleController.IsOpen() then
+		OperatorConsoleController.Close()
+	end
 	WorkstationCameraController.Enter(plot)
+end
+
+local function onOperatorRequested(plot: Model)
+	if WorkstationCameraController.IsActive() then
+		return
+	end
+	if not latestState or latestState.Ready ~= true then
+		HUDController.ShowToast("Profile is still loading", true)
+		return
+	end
+	if PCWorkController.IsActive() then
+		PCWorkController.RequestExit()
+	end
+	if BuildCameraController.IsActive() then
+		BuildCameraController.Exit(true)
+	end
+	if ShopController.IsOpen() then
+		ShopController.Close()
+	end
+	if WorkerManagerController.IsOpen() then
+		WorkerManagerController.Close()
+	end
+	if RebirthController.IsOpen() then
+		RebirthController.Close()
+	end
+	OperatorConsoleController.Open(plot)
+end
+
+local function onSetOverclockRequested(mode: OverclockConfig.OverclockMode): { [string]: any }
+	if not latestState or latestState.Ready ~= true then
+		return { Success = false, Message = "Profile is still loading" }
+	end
+	if actionInFlight then
+		return { Success = false, Message = "Action in progress" }
+	end
+
+	actionInFlight = true
+	local ok, res = pcall(function()
+		return Remotes.RequestSetOverclock:InvokeServer(mode)
+	end)
+	actionInFlight = false
+
+	if not ok or typeof(res) ~= "table" then
+		HUDController.ShowToast("Overclock error, try again", true)
+		return { Success = false, Message = "Overclock error" }
+	end
+
+	if res.Success then
+		if res.State then
+			applySnapshot(res.State)
+		end
+	elseif res.Message then
+		HUDController.ShowToast(tostring(res.Message), true)
+	end
+	return res
+end
+
+local function onRepairSlotRequested(slotIndex: number)
+	if not latestState or latestState.Ready ~= true then
+		return
+	end
+	if actionInFlight then
+		return
+	end
+
+	actionInFlight = true
+	local ok, res = pcall(function()
+		return Remotes.RequestRepairSlot:InvokeServer(slotIndex)
+	end)
+	actionInFlight = false
+
+	if not ok or typeof(res) ~= "table" then
+		HUDController.ShowToast("Repair failed, try again", true)
+		return
+	end
+
+	if res.Success then
+		if res.State then
+			applySnapshot(res.State)
+		end
+	elseif res.Message then
+		HUDController.ShowToast(tostring(res.Message), true)
+	end
 end
 
 local function onExecuteRebirthRequested(): { [string]: any }
@@ -637,12 +735,17 @@ WorkstationBuilderController.Init({
 		return invokeWorkbenchRemote(Remotes.RequestWorkbenchLoadPC, pcId)
 	end,
 })
+OperatorConsoleController.Init({
+	OnSetOverclock = onSetOverclockRequested,
+})
 WorldSignifierController.Init(
 	onStarterPlaceRequested,
 	onWorkstationRequested,
 	function()
 		return WorkstationCameraController.IsActive()
-	end
+	end,
+	onOperatorRequested,
+	onRepairSlotRequested
 )
 PCWorkController.Init({
 	OnSessionChanged = function(active: boolean)
@@ -668,6 +771,9 @@ TownHubController.Init({
 		end
 		if RebirthController.IsOpen() then
 			RebirthController.Close()
+		end
+		if OperatorConsoleController.IsOpen() then
+			OperatorConsoleController.Close()
 		end
 		ShopController.Open(station)
 		if latestState.OnboardingStep == 3 then
@@ -705,6 +811,8 @@ Remotes.FeedbackEvent.OnClientEvent:Connect(function(payload)
 	end
 	if payload.Type == "Toast" and payload.Message then
 		HUDController.ShowToast(tostring(payload.Message), payload.IsError == true)
+	elseif payload.Type == "Repaired" then
+		WorldSignifierController.SpawnFloatingText(payload.SlotIndex or 1, "VGA Repaired!", "#39FF88")
 	elseif payload.Type == "SlopTick" and payload.Amount then
 		local txt = WorldSignifierController.FormatGainText("+", payload.Amount, " Slop")
 		WorldSignifierController.SpawnFloatingText(payload.SlotIndex or 1, txt, "#39FF88")

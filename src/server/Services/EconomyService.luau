@@ -1,12 +1,15 @@
 --!strict
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
+local ServerScriptService = game:GetService("ServerScriptService")
 
 local ItemCatalog = require(ReplicatedStorage.Shared.ItemCatalog)
 local GridConfig = require(ReplicatedStorage.Shared.GridConfig)
 local WorkerConfig = require(ReplicatedStorage.Shared.WorkerConfig)
 local RebirthConfig = require(ReplicatedStorage.Shared.RebirthConfig)
 local PCPartCatalog = require(ReplicatedStorage.Shared.PCPartCatalog)
+local OverclockConfig = require(ReplicatedStorage.Shared.OverclockConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local PlotService = require(script.Parent.PlotService)
@@ -24,6 +27,8 @@ export type PlayerProfile = {
 	SlopPerSecond: number,
 	TrendMultiplier: number,
 	Rebirths: number,
+	OverclockMode: OverclockConfig.OverclockMode,
+	BrokenSlots: { [number]: boolean },
 	ClaimedMilestones: { [string]: boolean },
 	OnboardingStep: number,
 	PlotName: string,
@@ -89,6 +94,12 @@ local function buildSnapshot(profile: PlayerProfile): { [string]: any }
 	for wId, rec in profile.Workers do
 		serializedRoster[wId] = table.clone(rec)
 	end
+	local serializedBroken: { [string]: boolean } = {}
+	for slotIndex, broken in profile.BrokenSlots do
+		if broken == true then
+			serializedBroken[tostring(slotIndex)] = true
+		end
+	end
 	return {
 		Ready = true,
 		Cash = profile.Cash,
@@ -99,6 +110,8 @@ local function buildSnapshot(profile: PlayerProfile): { [string]: any }
 		Rebirths = profile.Rebirths,
 		RebirthMultiplier = RebirthConfig.GetMoneyMultiplier(profile.Rebirths),
 		NextRebirthCost = RebirthConfig.GetRebirthCost(profile.Rebirths),
+		OverclockMode = profile.OverclockMode,
+		BrokenSlots = serializedBroken,
 		ClaimedMilestones = table.clone(profile.ClaimedMilestones),
 		OnboardingStep = profile.OnboardingStep,
 		PlotName = profile.PlotName,
@@ -147,7 +160,9 @@ local function refreshProductionAndSync(player: Player, profile: PlayerProfile, 
 		profile.GridSlots,
 		profile.SlotWorkers,
 		profile.Workers,
-		profile.CustomPCs
+		profile.CustomPCs,
+		profile.OverclockMode,
+		profile.BrokenSlots
 	)
 	profile.SlopPerSecond = slopPerSec
 	profile.MaxSlop = maxSlop
@@ -161,6 +176,81 @@ local function refreshProductionAndSync(player: Player, profile: PlayerProfile, 
 	syncPlayer(player, profile)
 end
 
+local function isPlayerNearOperatorDesk(player: Player): boolean
+	local plot = PlotService.GetPlayerPlot(player)
+	if not plot or plot:GetAttribute("OwnerUserId") ~= player.UserId then
+		return false
+	end
+	local char = player.Character
+	local hrp = if char then char:FindFirstChild("HumanoidRootPart") else nil
+	if not hrp or not hrp:IsA("BasePart") then
+		return false
+	end
+	local building = plot:FindFirstChild("Building")
+	local opDesk = if building then building:FindFirstChild("OperatorDesk") else nil
+	if not opDesk or not opDesk:IsA("Model") then
+		return false
+	end
+	local target = opDesk:FindFirstChild("PromptAnchor") or opDesk.PrimaryPart
+	if target and target:IsA("BasePart") then
+		return (hrp.Position - target.Position).Magnitude <= OverclockConfig.MaxOperatorDistance
+	end
+	return (hrp.Position - opDesk:GetPivot().Position).Magnitude <= OverclockConfig.MaxOperatorDistance
+end
+
+local function isPlayerNearSlot(player: Player, slotIndex: number): boolean
+	local plot = PlotService.GetPlayerPlot(player)
+	if not plot or plot:GetAttribute("OwnerUserId") ~= player.UserId then
+		return false
+	end
+	local char = player.Character
+	local hrp = if char then char:FindFirstChild("HumanoidRootPart") else nil
+	if not hrp or not hrp:IsA("BasePart") then
+		return false
+	end
+	local slotPart = PlotService.GetSlotPart(plot, slotIndex)
+	if not slotPart then
+		return false
+	end
+	return (hrp.Position - slotPart.Position).Magnitude <= OverclockConfig.MaxRepairDistance
+end
+
+local function triggerPCFault(
+	player: Player?,
+	userId: number,
+	profile: PlayerProfile,
+	plot: Model?,
+	slotIndex: number
+): boolean
+	if not isCustomPC(profile, profile.GridSlots[slotIndex]) then
+		return false
+	end
+	if profile.BrokenSlots[slotIndex] == true then
+		return false
+	end
+	profile.BrokenSlots[slotIndex] = true
+	PCWorkService.ForceExitSlot(userId, slotIndex)
+	if plot then
+		GridService.SetSlotFaultVisual(
+			plot,
+			slotIndex,
+			true,
+			"Broken VGA",
+			"Repair GPU",
+			OverclockConfig.PlayerRepairHoldSeconds
+		)
+	end
+	if player then
+		refreshProductionAndSync(player, profile, false)
+		Remotes.FeedbackEvent:FireClient(player, {
+			Type = "Toast",
+			Message = "VGA overheated on Slot " .. tostring(slotIndex) .. "! Hold [E] to repair!",
+			IsError = true,
+		})
+	end
+	return true
+end
+
 function EconomyService.ApplyManualClick(player: Player, slotIndex: number): (boolean, number, boolean, string?)
 	local profile = profiles[player.UserId]
 	if not profile then
@@ -169,6 +259,9 @@ function EconomyService.ApplyManualClick(player: Player, slotIndex: number): (bo
 	local itemId = profile.GridSlots[slotIndex]
 	if not isCustomPC(profile, itemId) then
 		return false, 0, false, "No PC on this slot"
+	end
+	if profile.BrokenSlots[slotIndex] == true then
+		return false, 0, false, "VGA is broken! Repair this PC first!"
 	end
 	if profile.SlotWorkers[slotIndex] ~= nil then
 		return false, 0, false, "PC is automated by a Worker"
@@ -185,7 +278,9 @@ function EconomyService.ApplyManualClick(player: Player, slotIndex: number): (bo
 		profile.GridSlots,
 		profile.SlotWorkers,
 		slotIndex,
-		profile.CustomPCs
+		profile.CustomPCs,
+		profile.OverclockMode,
+		profile.BrokenSlots
 	)
 	if gain <= 0 then
 		return false, 0, false, "Cannot work on this PC"
@@ -204,6 +299,14 @@ function EconomyService.ApplyManualClick(player: Player, slotIndex: number): (bo
 		SlotIndex = slotIndex,
 		IsFull = isFull,
 	})
+
+	if profile.OverclockMode ~= "Off" then
+		local tier = OverclockConfig.GetTier(profile.OverclockMode)
+		if tier and math.random() < (tier.BreakChancePerTick * OverclockConfig.ManualClickBreakMultiplier) then
+			triggerPCFault(player, player.UserId, profile, PlotService.GetPlayerPlot(player), slotIndex)
+		end
+	end
+
 	return true, gained, isFull, nil
 end
 
@@ -686,10 +789,13 @@ function EconomyService.HandleMoveItem(player: Player, fromSlot: any, toSlot: an
 
 		local attachedWorkerId = profile.SlotWorkers[fromSlot]
 		local attachedWorker = if attachedWorkerId then profile.Workers[attachedWorkerId] else nil
+		local isBroken = profile.BrokenSlots[fromSlot] == true
 		profile.GridSlots[fromSlot] = nil
 		profile.GridSlots[toSlot] = itemId
 		profile.SlotWorkers[fromSlot] = nil
 		profile.SlotWorkers[toSlot] = if attachedWorker then attachedWorkerId else nil
+		profile.BrokenSlots[fromSlot] = nil
+		profile.BrokenSlots[toSlot] = if isBroken then true else nil
 
 		GridService.RemoveItemOnSlot(plot, fromSlot)
 		GridService.SpawnItemOnSlot(
@@ -699,7 +805,8 @@ function EconomyService.HandleMoveItem(player: Player, fromSlot: any, toSlot: an
 			if attachedWorker then attachedWorker.RoleId else nil,
 			player.UserId,
 			if attachedWorker then WorkerService.FormatBadge(attachedWorker) else nil,
-			customPC
+			customPC,
+			isBroken
 		)
 		PCWorkService.BindSlotPrompt(plot, toSlot)
 
@@ -728,6 +835,9 @@ function EconomyService.HandleStoreItem(player: Player, slotIndex: any, extraArg
 		if not itemId then
 			return { Success = false, Code = "SLOT_EMPTY", Message = "Tile is already empty" }
 		end
+		if profile.BrokenSlots[slotIndex] == true then
+			return { Success = false, Code = "PC_BROKEN", Message = "Repair this broken PC before storing it!" }
+		end
 
 		PCWorkService.ForceExitSlot(player.UserId, slotIndex)
 
@@ -736,12 +846,94 @@ function EconomyService.HandleStoreItem(player: Player, slotIndex: any, extraArg
 			profile.Inventory[itemId] = (profile.Inventory[itemId] or 0) + 1
 		end
 		profile.SlotWorkers[slotIndex] = nil
+		profile.BrokenSlots[slotIndex] = nil
 
 		GridService.RemoveItemOnSlot(plot, slotIndex)
 		refreshProductionAndSync(player, profile, false)
 		PCWorkService.RefreshSessionStats(player)
 
 		return { Success = true, State = buildSnapshot(profile) }
+	end)
+end
+
+function EconomyService.HandleSetOverclock(player: Player, mode: any, extraArg: any): { [string]: any }
+	return withPlayerLock(player, function(profile)
+		if extraArg ~= nil then
+			return { Success = false, Code = "INVALID_PAYLOAD", Message = "Invalid overclock request" }
+		end
+		if not OverclockConfig.IsValidMode(mode) then
+			return { Success = false, Code = "INVALID_MODE", Message = "Invalid overclock mode" }
+		end
+
+		local plot = PlotService.GetPlayerPlot(player)
+		if not plot or plot:GetAttribute("OwnerUserId") ~= player.UserId then
+			return { Success = false, Code = "NO_PLOT", Message = "You do not own this office" }
+		end
+		if not isPlayerNearOperatorDesk(player) then
+			return { Success = false, Code = "TOO_FAR", Message = "Walk to your Operator Desk first!" }
+		end
+
+		local validMode = mode :: OverclockConfig.OverclockMode
+		profile.OverclockMode = validMode
+		refreshProductionAndSync(player, profile, false)
+		PCWorkService.RefreshSessionStats(player)
+
+		local tier = OverclockConfig.GetTier(validMode)
+		local tierName = if tier then tier.Name else validMode
+		Remotes.FeedbackEvent:FireClient(player, {
+			Type = "Toast",
+			Message = "Overclock set to " .. tierName .. "!",
+			IsError = false,
+		})
+
+		return {
+			Success = true,
+			Mode = validMode,
+			State = buildSnapshot(profile),
+		}
+	end)
+end
+
+function EconomyService.HandleRepairSlot(player: Player, slotIndex: any, extraArg: any): { [string]: any }
+	return withPlayerLock(player, function(profile)
+		if extraArg ~= nil then
+			return { Success = false, Code = "INVALID_PAYLOAD", Message = "Invalid repair request" }
+		end
+		if not GridConfig.IsValidSlot(slotIndex) then
+			return { Success = false, Code = "INVALID_SLOT", Message = "Invalid slot" }
+		end
+
+		local plot = PlotService.GetPlayerPlot(player)
+		if not plot or plot:GetAttribute("OwnerUserId") ~= player.UserId then
+			return { Success = false, Code = "NO_PLOT", Message = "You do not own this office" }
+		end
+		if profile.BrokenSlots[slotIndex] ~= true then
+			return { Success = false, Code = "NOT_BROKEN", Message = "This PC is not broken" }
+		end
+		if not isPlayerNearSlot(player, slotIndex) then
+			return { Success = false, Code = "TOO_FAR", Message = "Walk closer to repair this PC!" }
+		end
+
+		profile.BrokenSlots[slotIndex] = nil
+		GridService.SetSlotFaultVisual(plot, slotIndex, false)
+		PCWorkService.BindSlotPrompt(plot, slotIndex)
+		refreshProductionAndSync(player, profile, false)
+
+		Remotes.FeedbackEvent:FireClient(player, {
+			Type = "Toast",
+			Message = "VGA Repaired on Slot " .. tostring(slotIndex) .. "!",
+			IsError = false,
+		})
+		Remotes.FeedbackEvent:FireClient(player, {
+			Type = "Repaired",
+			SlotIndex = slotIndex,
+		})
+
+		return {
+			Success = true,
+			SlotIndex = slotIndex,
+			State = buildSnapshot(profile),
+		}
 	end)
 end
 
@@ -968,7 +1160,9 @@ function EconomyService.OnPlayerAdded(player: Player)
 		loadedData.GridSlots,
 		loadedData.SlotWorkers,
 		loadedData.Workers,
-		loadedData.CustomPCs
+		loadedData.CustomPCs,
+		loadedData.OverclockMode,
+		{}
 	)
 	local profile: PlayerProfile = {
 		Cash = loadedData.Cash,
@@ -977,6 +1171,8 @@ function EconomyService.OnPlayerAdded(player: Player)
 		SlopPerSecond = slopPerSec,
 		TrendMultiplier = TrendService.GetMultiplier(),
 		Rebirths = loadedData.Rebirths,
+		OverclockMode = loadedData.OverclockMode,
+		BrokenSlots = {},
 		ClaimedMilestones = loadedData.ClaimedMilestones,
 		OnboardingStep = loadedData.OnboardingStep,
 		PlotName = if plot then plot.Name else "",
@@ -1007,7 +1203,8 @@ function EconomyService.OnPlayerAdded(player: Player)
 				if worker then worker.RoleId else nil,
 				userId,
 				if worker then WorkerService.FormatBadge(worker) else nil,
-				customPC
+				customPC,
+				profile.BrokenSlots[slotIndex] == true
 			)
 			PCWorkService.BindSlotPrompt(plot, slotIndex)
 		end
@@ -1160,6 +1357,52 @@ function EconomyService.Init()
 		return EconomyService.HandleRebirth(player, extraArg)
 	end
 
+	Remotes.RequestSetOverclock.OnServerInvoke = function(player: Player, mode: any, extraArg: any)
+		return EconomyService.HandleSetOverclock(player, mode, extraArg)
+	end
+
+	Remotes.RequestRepairSlot.OnServerInvoke = function(player: Player, slotIndex: any, extraArg: any)
+		return EconomyService.HandleRepairSlot(player, slotIndex, extraArg)
+	end
+
+	if RunService:IsStudio() then
+		local existingTest = ServerScriptService:FindFirstChild("TestOverclock")
+		if existingTest then
+			existingTest:Destroy()
+		end
+		local testFn = Instance.new("BindableFunction")
+		testFn.Name = "TestOverclock"
+		testFn.OnInvoke = function(action: any, targetPlayer: any, arg2: any)
+			if typeof(targetPlayer) ~= "Instance" or not targetPlayer:IsA("Player") then
+				return { Success = false, Error = "Invalid player" }
+			end
+			local profile = profiles[targetPlayer.UserId]
+			if not profile then
+				return { Success = false, Error = "Profile not loaded" }
+			end
+			if action == "breakSlot" then
+				local slotIdx = tonumber(arg2) or 1
+				local plot = PlotService.GetPlayerPlot(targetPlayer)
+				local didBreak = triggerPCFault(targetPlayer, targetPlayer.UserId, profile, plot, slotIdx)
+				return { Success = didBreak, Broken = profile.BrokenSlots[slotIdx] == true }
+			elseif action == "status" then
+				local brokenList = {}
+				for k, v in profile.BrokenSlots do
+					if v == true then
+						brokenList[tostring(k)] = true
+					end
+				end
+				return {
+					OverclockMode = profile.OverclockMode,
+					BrokenSlots = brokenList,
+					SlopPerSecond = profile.SlopPerSecond,
+				}
+			end
+			return nil
+		end
+		testFn.Parent = ServerScriptService
+	end
+
 	Remotes.CompleteShopOnboarding.OnServerEvent:Connect(function(player: Player)
 		local profile = profiles[player.UserId]
 		if not profile then
@@ -1197,7 +1440,9 @@ function EconomyService.Start()
 								profile.GridSlots,
 								profile.SlotWorkers,
 								profile.Workers,
-								profile.CustomPCs
+								profile.CustomPCs,
+								profile.OverclockMode,
+								profile.BrokenSlots
 							)
 							profile.SlopPerSecond = newRate
 							profile.MaxSlop = newMax
@@ -1209,7 +1454,7 @@ function EconomyService.Start()
 							local feedbackSlot = 1
 							for idx = 1, GridConfig.TotalSlots do
 								local sid = profile.GridSlots[idx]
-								if isCustomPC(profile, sid) and profile.SlotWorkers[idx] ~= nil then
+								if isCustomPC(profile, sid) and profile.SlotWorkers[idx] ~= nil and not profile.BrokenSlots[idx] then
 									feedbackSlot = idx
 									break
 								end
@@ -1227,6 +1472,25 @@ function EconomyService.Start()
 									Message = string.format("%s reached Lv.%d! (x%.2g Auto)", w.Name, w.Level, mult),
 									IsError = false,
 								})
+							end
+						end
+
+						if profile.OverclockMode ~= "Off" then
+							local tier = OverclockConfig.GetTier(profile.OverclockMode)
+							if tier and tier.BreakChancePerTick > 0 then
+								for idx = 1, GridConfig.TotalSlots do
+									local sid = profile.GridSlots[idx]
+									if
+										isCustomPC(profile, sid)
+										and profile.SlotWorkers[idx] ~= nil
+										and not profile.BrokenSlots[idx]
+									then
+										if math.random() < tier.BreakChancePerTick then
+											triggerPCFault(player, userId, profile, plot, idx)
+											break
+										end
+									end
+								end
 							end
 						end
 					end

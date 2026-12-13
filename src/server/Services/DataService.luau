@@ -9,12 +9,14 @@ local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
 local GridConfig = require(Shared:WaitForChild("GridConfig"))
 local WorkerConfig = require(Shared:WaitForChild("WorkerConfig"))
 local PCPartCatalog = require(Shared:WaitForChild("PCPartCatalog"))
+local OverclockConfig = require(Shared:WaitForChild("OverclockConfig"))
 
 export type PersistedProfile = {
 	SchemaVersion: number,
 	Cash: number,
 	Slop: number,
 	Rebirths: number,
+	OverclockMode: OverclockConfig.OverclockMode,
 	ClaimedMilestones: { [string]: boolean },
 	Inventory: { [string]: number },
 	PartInventory: { [string]: number },
@@ -30,7 +32,7 @@ export type PersistedProfile = {
 }
 
 local DATASTORE_NAME = "PlayerProfile_v1"
-local SCHEMA_VERSION = 7
+local SCHEMA_VERSION = 8
 local SESSION_LOCK_TTL = 120
 local AUTOSAVE_INTERVAL = 60
 local MAX_RETRIES = 3
@@ -62,6 +64,7 @@ local function createDefaultProfile(): PersistedProfile
 		Cash = ItemCatalog.StarterCash,
 		Slop = 0,
 		Rebirths = 0,
+		OverclockMode = "Off",
 		ClaimedMilestones = {},
 		Inventory = {},
 		PartInventory = {
@@ -280,11 +283,16 @@ local function serializeForStore(runtimeData: any): { [string]: any }
 		end
 	end
 
+	local overclockMode: OverclockConfig.OverclockMode = if OverclockConfig.IsValidMode(runtimeData.OverclockMode)
+		then runtimeData.OverclockMode
+		else "Off"
+
 	return {
 		SchemaVersion = SCHEMA_VERSION,
 		Cash = cash,
 		Slop = slop,
 		Rebirths = rebirths,
+		OverclockMode = overclockMode,
 		ClaimedMilestones = cleanMilestones,
 		Inventory = cleanInventory,
 		PartInventory = cleanPartInventory,
@@ -314,6 +322,9 @@ function DataService.SanitizeAndMigrate(raw: any): PersistedProfile
 	end
 	if isFiniteNumber(raw.Rebirths) then
 		clean.Rebirths = math.max(0, math.floor(raw.Rebirths))
+	end
+	if OverclockConfig.IsValidMode(raw.OverclockMode) then
+		clean.OverclockMode = raw.OverclockMode
 	end
 	if typeof(raw.ClaimedMilestones) == "table" then
 		for key, unlocked in raw.ClaimedMilestones do

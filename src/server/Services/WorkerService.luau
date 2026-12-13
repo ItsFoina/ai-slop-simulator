@@ -112,11 +112,13 @@ function WorkerService.AssignWorker(
 		profile.SlotWorkers[previousSlot] = nil
 		local prevPC = profile.GridSlots[previousSlot]
 		local prevCustomPC = getCustomPC(profile, prevPC)
+		local prevBroken = typeof(profile.BrokenSlots) == "table" and profile.BrokenSlots[previousSlot] == true
 		if prevPC and prevCustomPC then
-			GridService.SpawnItemOnSlot(plot, previousSlot, prevPC, nil, player.UserId, nil, prevCustomPC)
+			GridService.SpawnItemOnSlot(plot, previousSlot, prevPC, nil, player.UserId, nil, prevCustomPC, prevBroken)
 		end
 	end
 
+	local targetBroken = typeof(profile.BrokenSlots) == "table" and profile.BrokenSlots[slotIndex] == true
 	profile.SlotWorkers[slotIndex] = workerId
 	GridService.SpawnItemOnSlot(
 		plot,
@@ -125,7 +127,8 @@ function WorkerService.AssignWorker(
 		worker.RoleId,
 		player.UserId,
 		WorkerService.FormatBadge(worker),
-		customPC
+		customPC,
+		targetBroken
 	)
 
 	return true, nil, nil, previousSlot
@@ -150,8 +153,9 @@ function WorkerService.UnassignWorker(
 		return false, "NOT_A_PC", "No PC on this slot"
 	end
 
+	local isBroken = typeof(profile.BrokenSlots) == "table" and profile.BrokenSlots[slotIndex] == true
 	profile.SlotWorkers[slotIndex] = nil
-	GridService.SpawnItemOnSlot(plot, slotIndex, pcItemId, nil, player.UserId, nil, customPC)
+	GridService.SpawnItemOnSlot(plot, slotIndex, pcItemId, nil, player.UserId, nil, customPC, isBroken)
 	return true, nil, nil
 end
 
@@ -174,8 +178,9 @@ function WorkerService.FireWorker(
 		profile.SlotWorkers[assignedSlot] = nil
 		local pcItemId = profile.GridSlots[assignedSlot]
 		local customPC = getCustomPC(profile, pcItemId)
+		local isBroken = typeof(profile.BrokenSlots) == "table" and profile.BrokenSlots[assignedSlot] == true
 		if pcItemId and customPC then
-			GridService.SpawnItemOnSlot(plot, assignedSlot, pcItemId, nil, player.UserId, nil, customPC)
+			GridService.SpawnItemOnSlot(plot, assignedSlot, pcItemId, nil, player.UserId, nil, customPC, isBroken)
 		end
 	end
 
@@ -187,7 +192,8 @@ end
 function WorkerService.TickWorkingXp(profile: any, plot: Model?): { WorkerConfig.WorkerRecord }
 	local leveledUp: { WorkerConfig.WorkerRecord } = {}
 	for slotIdx, workerId in profile.SlotWorkers do
-		if getCustomPC(profile, profile.GridSlots[slotIdx]) then
+		local isBroken = typeof(profile.BrokenSlots) == "table" and profile.BrokenSlots[slotIdx] == true
+		if not isBroken and getCustomPC(profile, profile.GridSlots[slotIdx]) then
 			local worker = profile.Workers[workerId]
 			if worker and WorkerConfig.IsValidRole(worker.RoleId) then
 				local didLevel = WorkerConfig.AddXp(worker, WorkerConfig.XpPerWorkTick)

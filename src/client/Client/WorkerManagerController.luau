@@ -372,7 +372,8 @@ local function refreshTeamList()
 
 			if assignedSlot then
 				local customPCs = if currentState and typeof(currentState.CustomPCs) == "table" then currentState.CustomPCs else nil
-				local slotRate = GridConfig.PreviewWorkerAutoRate(gridSlots, assignedSlot, rec.RoleId, rec.Level, customPCs)
+				local overclockMode = if currentState then currentState.OverclockMode else nil
+				local slotRate = GridConfig.PreviewWorkerAutoRate(gridSlots, assignedSlot, rec.RoleId, rec.Level, customPCs, overclockMode)
 				refs.StatusLabel.Text = multStr .. " • Slot " .. tostring(assignedSlot) .. " (+" .. ItemCatalog.FormatNumber(slotRate) .. "/s)"
 				refs.StatusLabel.TextColor3 = Color3.fromHex("#39FF88")
 			else

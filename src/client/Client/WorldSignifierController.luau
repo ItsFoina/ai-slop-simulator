@@ -8,6 +8,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
 local TrendConfig = require(Shared:WaitForChild("TrendConfig"))
+local OverclockConfig = require(Shared:WaitForChild("OverclockConfig"))
 
 local WorldSignifierController = {}
 
@@ -29,12 +30,17 @@ local popupPool: { PopupSlot } = {}
 local starterPlaceCallback: (() -> ())? = nil
 local workstationCallback: ((plot: Model) -> ())? = nil
 local isWorkstationActiveFn: (() -> boolean)? = nil
+local operatorCallback: ((plot: Model) -> ())? = nil
+local repairCallback: ((slotIndex: number) -> ())? = nil
 local currentTrend: { [string]: any }? = nil
+local currentState: { [string]: any }? = nil
 local latestOnboardingStep = 1
 local trendLoopStarted = false
 local watchedPlotModels: { [Model]: boolean } = {}
 local watchedPlotWorkstations: { [Model]: boolean } = {}
 local boundWorkstationPrompts: { [ProximityPrompt]: boolean } = {}
+local boundOperatorPrompts: { [ProximityPrompt]: boolean } = {}
+local boundRepairPrompts: { [ProximityPrompt]: boolean } = {}
 local starterHighlightActive = false
 
 local function getOwnedPlot(): Model?
@@ -147,6 +153,53 @@ function WorldSignifierController.HasOwnedPlot(): boolean
 	return getOwnedPlot() ~= nil
 end
 
+local function refreshOperatorDeskScreen()
+	local plot = getOwnedPlot()
+	if not plot then
+		return
+	end
+	local building = plot:FindFirstChild("Building")
+	local opDesk = if building then building:FindFirstChild("OperatorDesk") else nil
+	local monitor = if opDesk then opDesk:FindFirstChild("CenterMonitor") else nil
+	if not monitor then
+		return
+	end
+
+	local mode = if currentState and OverclockConfig.IsValidMode(currentState.OverclockMode)
+		then (currentState.OverclockMode :: OverclockConfig.OverclockMode)
+		else "Off"
+	local tier = OverclockConfig.GetTier(mode)
+	local accentHex = if tier then tier.AccentHex else "#38E8FF"
+	local brokenCount = 0
+	if currentState and typeof(currentState.BrokenSlots) == "table" then
+		for _, isBroken in currentState.BrokenSlots do
+			if isBroken == true then
+				brokenCount += 1
+			end
+		end
+	end
+
+	local displayText = "OPERATOR CONSOLE\nOVERCLOCK: " .. string.upper(mode)
+	if brokenCount > 0 then
+		displayText ..= "\nVGA BROKEN: " .. tostring(brokenCount)
+		accentHex = "#FF5A5F"
+	end
+
+	for _, guiName in { "StatusScreenFront", "StatusScreenBack" } do
+		local sg = monitor:FindFirstChild(guiName)
+		local bg = if sg then sg:FindFirstChild("BG") else nil
+		local lbl = if bg then bg:FindFirstChild("StatusText") else nil
+		if lbl and lbl:IsA("TextLabel") then
+			lbl.Text = displayText
+			lbl.TextColor3 = Color3.fromHex(accentHex)
+		end
+		local stroke = if bg then bg:FindFirstChildOfClass("UIStroke") else nil
+		if stroke then
+			stroke.Color = Color3.fromHex(accentHex)
+		end
+	end
+end
+
 local function syncPlotPrompts(plot: Model)
 	local isOwner = (plot:GetAttribute("OwnerUserId") == localPlayer.UserId)
 	local placed = plot:FindFirstChild("PlacedModels")
@@ -154,7 +207,39 @@ local function syncPlotPrompts(plot: Model)
 		for _, desc in placed:GetDescendants() do
 			if desc:IsA("ProximityPrompt") and desc.Name == "UsePCPrompt" then
 				local workerAttr = tostring(desc:GetAttribute("WorkerId") or "")
-				desc.Enabled = isOwner and (workerAttr == "")
+				local isBroken = desc:GetAttribute("IsBroken") == true
+				desc.Enabled = isOwner and (workerAttr == "") and (not isBroken)
+			elseif desc:IsA("ProximityPrompt") and desc.Name == "RepairPrompt" then
+				local isBroken = desc:GetAttribute("IsBroken") == true
+				desc.Enabled = isOwner and isBroken
+				if not boundRepairPrompts[desc] then
+					boundRepairPrompts[desc] = true
+					desc.Triggered:Connect(function()
+						if plot:GetAttribute("OwnerUserId") == localPlayer.UserId and repairCallback then
+							local slotIdx = tonumber(desc:GetAttribute("SlotIndex"))
+							if slotIdx then
+								repairCallback(slotIdx)
+							end
+						end
+					end)
+				end
+			end
+		end
+	end
+
+	local building = plot:FindFirstChild("Building")
+	if building then
+		local opDesk = building:FindFirstChild("OperatorDesk")
+		local opPrompt = if opDesk then opDesk:FindFirstChild("OperatorPrompt", true) else nil
+		if opPrompt and opPrompt:IsA("ProximityPrompt") then
+			opPrompt.Enabled = isOwner
+			if not boundOperatorPrompts[opPrompt] then
+				boundOperatorPrompts[opPrompt] = true
+				opPrompt.Triggered:Connect(function()
+					if plot:GetAttribute("OwnerUserId") == localPlayer.UserId and operatorCallback then
+						operatorCallback(plot)
+					end
+				end)
 			end
 		end
 	end
@@ -197,7 +282,7 @@ function WorldSignifierController.SyncPlotInteractions()
 			if placed and not watchedPlotModels[plot] then
 				watchedPlotModels[plot] = true
 				placed.DescendantAdded:Connect(function(desc)
-					if desc:IsA("ProximityPrompt") and desc.Name == "UsePCPrompt" then
+					if desc:IsA("ProximityPrompt") and (desc.Name == "UsePCPrompt" or desc.Name == "RepairPrompt") then
 						task.defer(syncPlotPrompts, plot)
 					end
 				end)
@@ -205,8 +290,14 @@ function WorldSignifierController.SyncPlotInteractions()
 			if not watchedPlotWorkstations[plot] then
 				watchedPlotWorkstations[plot] = true
 				plot.DescendantAdded:Connect(function(desc)
-					if desc.Name == "Workstation" or (desc:IsA("ProximityPrompt") and desc.Name == "WorkstationPrompt") then
+					if
+						desc.Name == "Workstation"
+						or desc.Name == "Building"
+						or desc.Name == "OperatorDesk"
+						or (desc:IsA("ProximityPrompt") and (desc.Name == "WorkstationPrompt" or desc.Name == "OperatorPrompt"))
+					then
 						task.defer(syncPlotPrompts, plot)
+						task.defer(refreshOperatorDeskScreen)
 					end
 				end)
 			end
@@ -217,12 +308,14 @@ function WorldSignifierController.SyncPlotInteractions()
 	else
 		hideStarterPrompt()
 	end
+	refreshOperatorDeskScreen()
 end
 
 function WorldSignifierController.ApplyState(state: { [string]: any })
 	if not state or state.Ready ~= true then
 		return
 	end
+	currentState = state
 	latestOnboardingStep = state.OnboardingStep or 1
 	WorldSignifierController.SyncPlotInteractions()
 end
@@ -348,11 +441,15 @@ end
 function WorldSignifierController.Init(
 	onStarterPlaceRequested: () -> (),
 	onWorkstationRequested: ((plot: Model) -> ())?,
-	isWorkstationActive: (() -> boolean)?
+	isWorkstationActive: (() -> boolean)?,
+	onOperatorRequested: ((plot: Model) -> ())?,
+	onRepairRequested: ((slotIndex: number) -> ())?
 )
 	starterPlaceCallback = onStarterPlaceRequested
 	workstationCallback = onWorkstationRequested
 	isWorkstationActiveFn = isWorkstationActive
+	operatorCallback = onOperatorRequested
+	repairCallback = onRepairRequested
 	ensurePopupPool()
 	WorldSignifierController.SyncPlotInteractions()
 	if not trendLoopStarted then

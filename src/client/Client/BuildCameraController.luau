@@ -376,6 +376,8 @@ local function updateTileHighlights()
 	local workerMap = if currentState then currentState.SlotWorkers else nil
 	local workersMap = if currentState then currentState.Workers else nil
 	local customPCs = getCustomPCs()
+	local overclockMode = if currentState then currentState.OverclockMode else nil
+	local brokenSlots = if currentState then currentState.BrokenSlots else nil
 	local visualsFolder = if isActive then getVisualsFolder() else nil
 	local assignWorker = if isActive and assigningWorkerId then getWorkerRecord(assigningWorkerId) else nil
 
@@ -389,7 +391,7 @@ local function updateTileHighlights()
 				local placedItemId = getSlotItem(idx)
 				local existingWorkerId = getSlotWorker(idx)
 				if isSlotPC(placedItemId) then
-					local previewRate = GridConfig.PreviewWorkerAutoRate(gridMap, idx, assignWorker.RoleId, assignWorker.Level, customPCs)
+					local previewRate = GridConfig.PreviewWorkerAutoRate(gridMap, idx, assignWorker.RoleId, assignWorker.Level, customPCs, overclockMode)
 					if existingWorkerId == assignWorker.Id then
 						slotPart.Color = Color3.fromHex("#19404F")
 						if outline and outline:IsA("SelectionBox") then
@@ -502,7 +504,7 @@ local function updateTileHighlights()
 	end
 
 	if isActive and not assignWorker and visualsFolder and gridMap then
-		local _, _, activeLinks = GridConfig.ComputeProduction(gridMap, workerMap, workersMap, customPCs)
+		local _, _, activeLinks = GridConfig.ComputeProduction(gridMap, workerMap, workersMap, customPCs, overclockMode, brokenSlots)
 		for _, link in activeLinks do
 			local slotA = gridSlots:FindFirstChild("Slot_" .. tostring(link.FromSlot))
 			if slotA and slotA:IsA("BasePart") then

@@ -1,7 +1,7 @@
 # PROGRESS.md — AI Slop Simulator
 
 - **Place:** `slop simulator` (`placeId: 79726775281619`, `universeId: 10785761110`)
-- **Versi Cloud Terakhir:** **v43** (`TeamCreate`)
+- **Versi Cloud Terakhir:** **v45** (`TeamCreate`)
 - **Toolchain Lokal:** Rojo **`v7.7.1`** (via Aftman global) + Studio MCP + GitHub (`https://github.com/ItsFoina/ai-slop-simulator.git`)
 
 ---
@@ -46,20 +46,30 @@
   - Menambahkan [BuildCameraRig.luau](file:///d:/roblox/src/client/Client/BuildCameraRig.luau) dengan kontrol kamera maju/mundur lokal relatif terhadap `Slot_13.CFrame` (`PAN_MIN_Z = -18` ke dinding belakang, `PAN_MAX_Z = 20` ke depan/pintu masuk, sehingga berlaku identik untuk seluruh `Plot_1..Plot_6`), mendukung keyboard `W`/`S` atau `Up`/`Down`, drag mouse/touch (`DRAG_THRESHOLD_PX = 10` agar tap slot tidak terganggu), serta zoom scroll (`0.62x..1.15x`).
   - Mengintegrasikan rig ke [BuildCameraController.luau](file:///d:/roblox/src/client/Client/BuildCameraController.luau) lengkap dengan tracking `SlotActionPill` real-time saat kamera bergerak dan pill petunjuk kontrol `CameraHintPill` adaptif desktop/touch (`PreferredInput`).
   - Lolos **`rojo build`** (`exit 0`), sync **31 script**, tersimpan ke Cloud **v43**, dan lolos Playtest QA + inspeksi screenshot (`Build_Camera_Forward`, `Build_Camera_Backward`): maju mentok bersih di local Z `-4` (`panZ = -18`), mundur mentok bersih di local Z `+34` (`panZ = 20`), tap slot tetap membuka `SlotActionPill` dan ikut bergeser saat drag + zoom (`Y = 29.2`), `0` error skrip Luau.
+- [x] **Operator Desk, Overclocking PC, & Repair VGA Manual — Slice G1 (`v45`):**
+  - Membangun template non-script `ServerStorage.Templates.OfficeBuilding.OperatorDesk` (`13` anak di `(8.5, 0.5, 17.5)` sejajar `UploadPad` lengkap dengan `CenterMonitor` `StatusScreenFront`/`StatusScreenBack`, `OverheadSign`, & `PromptAnchor.OperatorPrompt` `[E]`) dan 2 remote baru (`RequestSetOverclock`, `RequestRepairSlot` -> **28 Remote**).
+  - Menambahkan [OverclockConfig.luau](file:///d:/roblox/src/shared/OverclockConfig.luau) (`Off` `+0%`/0 risiko, `Turbo` `+50%`/`0.012` chance/tick, `Extreme` `+100%`/`0.032` chance/tick, jarak Operator `18` / Repair `16` stud), memperluas [GridConfig.luau](file:///d:/roblox/src/shared/GridConfig.luau) & [DataService.luau](file:///d:/roblox/src/server/Services/DataService.luau) (`SCHEMA_VERSION = 8` dengan `OverclockMode`), serta mengintegrasikan multiplier Overclock, penghentian produksi PC rusak, `FaultFX`/`FaultBanner` `"VGA BROKEN!"` + `RepairPrompt` `[E]` hold `1.5s`, dan proteksi `UsePCPrompt`/`PC_BROKEN`/`TOO_FAR` di [GridService.luau](file:///d:/roblox/src/server/Services/GridService.luau), [PCWorkService.luau](file:///d:/roblox/src/server/Services/PCWorkService.luau), [WorkerService.luau](file:///d:/roblox/src/server/Services/WorkerService.luau), dan [EconomyService.luau](file:///d:/roblox/src/server/Services/EconomyService.luau).
+  - Membuat [OperatorConsoleController.luau](file:///d:/roblox/src/client/Client/OperatorConsoleController.luau) (`AISlopOperatorUI` tab `OVERCLOCK` & `LLM MODEL (SOON)`, auto-close jarak `> 20` stud) dan menghubungkannya dengan [WorldSignifierController.luau](file:///d:/roblox/src/client/Client/WorldSignifierController.luau) + [ClientMain.client.luau](file:///d:/roblox/src/client/ClientMain.client.luau).
+  - Lolos **`rojo build`** (`exit 0`), sync **33 script**, tersimpan ke Cloud **v45**, dan lolos Playtest QA + inspeksi screenshot (`Office_OperatorDesk`, `Operator_Console_UI`, `Office_Broken_VGA`): `TOO_FAR` (`30.03` stud) ditolak, `Turbo` exact `1.5x` (`7796.36 -> 11694.54/s`), `Extreme` exact `2.0x` (`15592.72/s`), `breakSlot` memutus output (`+0/s`) & memblokir `Use PC`/`Store` (`PC_BROKEN`), repair memulihkan visual & `15592.72/s`, `0` error Luau di console.
 
 ---
 
 ## Sedang Dikerjakan
 
-- Fitur **Workstation & Custom PC Builder (Slice W1–W4)** selesai seluruhnya! Menunggu review atau arah polish berikutnya dari user.
+- **Gimmick Features — Slice G1 Selesai (`v45`):** Siap melanjutkan ke **Slice G2 (Pegawai Teknisi PC Keliling)**.
 
 ---
 
 ## Berikutnya
 
-1. **Polish Gameplay, UI & Visual (`roblox-economy-balancing`, `roblox-ui-implementation`, `roblox-animation-audio-feedback`, `roblox-asset-pipeline`):**
-   - Menyeimbangkan kurva harga PC Parts, Server, Worker, dan target Rebirth setelah pengujian playtest panjang.
-   - Meningkatkan detail model 3D komponen PC, efek audio/animasi feedback klik & perakitan, serta polish UI HUD/modal sesuai prioritas fitur → sistem → UI/model.
+1. **Slice G2 — Pegawai Teknisi PC Keliling (`PC Technician`):**
+   - Menambahkan role pegawai baru di `WorkerHireCounter` (`TOWN SHOP HUB`) yang otomatis berjalan keliling kantor untuk memperbaiki VGA PC yang rusak (`BrokenSlots`), sambil tetap mempertahankan opsi repair manual oleh player.
+2. **Slice G3 — Kerusakan Server & Pegawai Maintenance Server:**
+   - Menambahkan mekanik gangguan/kerusakan pada `Servers` (`Slot_11..15`) dan role pegawai baru yang berkeliling menjaga/memperbaiki Server (plus aksi maintenance manual oleh player).
+3. **Slice G4 — Upgrade Model LLM Perusahaan (`Operator Console`):**
+   - Mengaktifkan tab `LLM MODEL` pada `OperatorDesk` / [OperatorConsoleController.luau](file:///d:/roblox/src/client/Client/OperatorConsoleController.luau) agar player dapat meng-upgrade model LLM perusahaan untuk mendongkrak value/kapasitas Slop AI.
+4. **Polish Gameplay, UI & Visual (`roblox-economy-balancing`, `roblox-ui-implementation`, `roblox-animation-audio-feedback`, `roblox-asset-pipeline`):**
+   - Menyeimbangkan kurva harga PC Parts, Server, Worker, Overclock/Repair, dan target Rebirth setelah seluruh fitur inti lengkap, serta peningkatan model 3D & audio/VFX polish.
 
 ---
 
