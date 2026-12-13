@@ -1,6 +1,6 @@
 # ARCHITECTURE.md — AI Slop Simulator
 
-> **Status Sinkronisasi:** Seluruh **20 script `.luau`** telah disinkronkan antara workspace lokal `src/` (via Rojo `v7.7.1`, [default.project.json](file:///d:/roblox/default.project.json) dengan `$ignoreUnknownInstances: true`) dan Roblox Studio Cloud (**v28**). File lokal di `src/` merupakan **Source of Truth** kode.
+> **Status Sinkronisasi:** Seluruh **21 script `.luau`** telah disinkronkan antara workspace lokal `src/` (via Rojo `v7.7.1`, [default.project.json](file:///d:/roblox/default.project.json) dengan `$ignoreUnknownInstances: true`) dan Roblox Studio Cloud (**v30**). File lokal di `src/` merupakan **Source of Truth** kode.
 
 ---
 
@@ -16,13 +16,13 @@ d:\roblox\
 ├── ROADMAP.md                  # Indeks Vertical Slices MVP
 ├── design/                     # DESIGN.md & UI brief mvp-core-ui
 ├── roadmap/                    # PRD.md & spesifikasi slice 01..07
-└── src/                        # Kode .luau lokal (Source of Truth — 20 file)
+└── src/                        # Kode .luau lokal (Source of Truth — 21 file)
     ├── shared/                 -> ReplicatedStorage.Shared
     │   ├── ItemCatalog.luau    # Katalog 6 item (PCs + Servers buff global/storage), tabel rename & refund migrasi Parts lama
     │   ├── WorkerConfig.luau   # 3 role Worker (Intern/Prompt Engineer/AI Architect), roster max 15, kurva XP & level 1..20
     │   ├── GridConfig.luau     # Grid 15 slot (1..5 PC kiri, 6..10 PC kanan, 11..15 Server tengah), validasi tipe, buff & rate Worker
     │   ├── TrendConfig.luau    # 5 Global Trends (x1.0..x3.0), RotationSeconds = 120, formatter
-    │   └── Remotes.luau        # Resolver aman 19 RemoteEvent & RemoteFunction dari ReplicatedStorage.Remotes
+    │   └── Remotes.luau        # Resolver aman 20 RemoteEvent & RemoteFunction dari ReplicatedStorage.Remotes
     ├── server/                 -> ServerScriptService
     │   ├── ServerMain.server.luau
     │   └── Services/
@@ -31,15 +31,16 @@ d:\roblox\
     │       ├── GridService.luau     # Model prosedural PCs & Servers, WorkSeat + PromptAnchor UsePCPrompt, AssignedWorker + WorkerBadge
     │       ├── PCWorkService.luau   # Otoritas sesi duduk Use PC, validasi jarak/slot, click cooldown 0.09s, exit
     │       ├── TrendService.luau    # Rotasi Global Trend 120s tanpa pengulangan berurutan
-    │       ├── WorkerService.luau   # Hire/Assign/Unassign roster Worker & tick XP per detik produksi aktif + auto level-up
-    │       └── EconomyService.luau  # Player lock, klik manual, validasi tipe slot, hire/assign/unassign Worker, move/store, Upload
+    │       ├── WorkerService.luau   # Hire/Assign/Unassign/Fire roster Worker & tick XP per detik produksi aktif + auto level-up
+    │       └── EconomyService.luau  # Player lock, klik manual, validasi tipe slot, hire/assign/unassign/fire Worker, move/store, Upload
     └── client/                 -> StarterPlayer.StarterPlayerScripts
         ├── ClientMain.client.luau
         └── Client/
             ├── HUDController.luau             # Top strip (Cash/Slop/Trend), WORKERS [R] + Idle badge, SHOP/BUILD, Upload [U], SetWorkMode
             ├── ShopController.luau            # Modal Shop 2 tab (PCs & Servers) + Quick-Place ("Place Now")
-            ├── WorkerManagerController.luau   # Modal AISlopWorkerModal: My Team (XP/Lv anti-flicker), Hire Staff, & PC Slot Picker
-            ├── BuildCameraController.luau     # Kamera Top-Down 15 slot (Slot_13 center), highlight kategori PC/Server & buff global
+            ├── WorkerManagerController.luau   # Modal AISlopWorkerModal: My Team (baris selektif + split layout ke kanan) & Hire Staff
+            ├── WorkerProfilePanel.luau        # Panel profil pekerja kiri (foto dummy portrait, Lv/XP/status, Assign PC/Change & Fire 2-tap)
+            ├── BuildCameraController.luau     # Kamera Top-Down 15 slot (Slot_13 center): mode Build PC/Server & Assign Worker ke PC
             ├── PCWorkController.luau          # Overlay Work Mode (WORK / STORAGE FULL — UPLOAD! / EXIT), desktop click & Esc
             └── WorldSignifierController.luau  # FloatingFeedbackPool, StarterPrompt (guard highlight), UsePCPrompt per owner, Billboard
 ```
@@ -58,11 +59,11 @@ d:\roblox\
 - **`ServerStorage.Templates.OfficeBuilding`** (`ModelStreamingMode = Atomic`): Template 8 komponen kantor + `RooftopSign` + `HeaderSign` (`PivotAnchor`) yang di-clone oleh `PlotService` saat player masuk.
 - **`Workspace.WorldBlockout` (`177` part):** `CentralHub` (`ShopBuildingShell` `"TOWN SHOP HUB"`, `West/EastKioskPad`), `Roads` (4 jalan utama + Ring Road + 6 driveway), `TownBlocks` (siluet kota & pohon), dan `Mountains` (cincin bukit & gunung 360° + 4 dinding batas void `±228`).
 - **`Workspace.StreetBillboard`:** Billboard Global Trend 2-sisi di sisi Selatan Central Hub `(0, 16.5, 38)`.
-- **`ReplicatedStorage.Remotes` (`19` instance):** Folder instance Remote standar (dikelola di Studio).
+- **`ReplicatedStorage.Remotes` (`20` instance):** Folder instance Remote standar (dikelola di Studio).
 
 ---
 
-## 3. Daftar Remote (`ReplicatedStorage.Remotes` — `19` Remote)
+## 3. Daftar Remote (`ReplicatedStorage.Remotes` — `20` Remote)
 
 | Nama Remote | Tipe | Arah | Fungsi & Validasi |
 | :--- | :--- | :--- | :--- |
@@ -77,6 +78,7 @@ d:\roblox\
 | `RequestHireWorker` | `RemoteFunction` | C → S | Rekrut Worker baru (`intern`/`prompt_engineer`/`ai_architect`) ke roster `Workers` (maks `15`, bayar 1x `HirePrice`) |
 | `RequestAssignWorker` | `RemoteFunction` | C → S | Tugaskan `workerId` dari roster ke PC di `Slot_1..10` (pindah dari slot lama bila sedang aktif); nonaktifkan `UsePCPrompt` |
 | `RequestUnassignWorker` | `RemoteFunction` | C → S | Lepas Worker dari PC di `Slot_1..10` kembali idle di `Workers`; aktifkan lagi `UsePCPrompt` |
+| `RequestFireWorker` | `RemoteFunction` | C → S | Pecat/hapus Worker permanen dari `Workers` (lepas slot PC bila sedang bekerja & aktifkan lagi `UsePCPrompt`) |
 | `RequestPCClick` | `RemoteEvent` | C → S | Trigger klik kerja manual saat duduk di PC tanpa Worker; cooldown server `0.09s` |
 | `RequestExitPC` | `RemoteEvent` | C → S | Keluar dari sesi duduk `Use PC` dan berdiri dari `WorkSeat` |
 | `WorkSessionChanged` | `RemoteEvent` | S → C | Sinkronisasi status sesi `Use PC` aktif/nonaktif beserta `SlopPerClick` terbaru ke klien |

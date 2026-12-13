@@ -115,7 +115,7 @@ local function onShopRequested()
 		PCWorkController.RequestExit()
 	end
 	if BuildCameraController.IsActive() then
-		BuildCameraController.Exit()
+		BuildCameraController.Exit(true)
 	end
 	if WorkerManagerController.IsOpen() then
 		WorkerManagerController.Close()
@@ -136,7 +136,7 @@ local function onWorkersRequested()
 		PCWorkController.RequestExit()
 	end
 	if BuildCameraController.IsActive() then
-		BuildCameraController.Exit()
+		BuildCameraController.Exit(true)
 	end
 	if ShopController.IsOpen() then
 		ShopController.Close()
@@ -392,6 +392,47 @@ local function onUnassignWorkerRequested(slotIndex: number): { [string]: any }
 	return res
 end
 
+local function onFireWorkerRequested(workerId: string): { [string]: any }
+	if not latestState or latestState.Ready ~= true then
+		return { Success = false, Message = "Profile is still loading" }
+	end
+	if actionInFlight then
+		return { Success = false, Message = "Action in progress" }
+	end
+
+	actionInFlight = true
+	local ok, res = pcall(function()
+		return Remotes.RequestFireWorker:InvokeServer(workerId)
+	end)
+	actionInFlight = false
+
+	if not ok or typeof(res) ~= "table" then
+		HUDController.ShowToast("Fire failed, try again", true)
+		return { Success = false, Message = "Fire failed" }
+	end
+
+	if res.Success then
+		if res.State then
+			applySnapshot(res.State)
+		end
+	elseif res.Message then
+		HUDController.ShowToast(tostring(res.Message), true)
+	end
+	return res
+end
+
+local function hasPlacedPC(): boolean
+	if not latestState or typeof(latestState.GridSlots) ~= "table" then
+		return false
+	end
+	for _, itemId in latestState.GridSlots do
+		if typeof(itemId) == "string" and ItemCatalog.IsPC(itemId) then
+			return true
+		end
+	end
+	return false
+end
+
 HUDController.Init(onUploadRequested, onShopRequested, onBuildRequested, onWorkersRequested)
 ShopController.Init({
 	OnBuyItem = onBuyItemRequested,
@@ -399,19 +440,29 @@ ShopController.Init({
 })
 WorkerManagerController.Init({
 	OnHireWorker = onHireWorkerRequested,
-	OnAssignWorker = onAssignWorkerRequested,
-	OnUnassignWorker = onUnassignWorkerRequested,
-	OnOpenBuild = function()
-		if WorldSignifierController.HasOwnedPlot() then
-			BuildCameraController.Enter()
+	OnStartAssignMode = function(workerId: string)
+		if not hasPlacedPC() then
+			HUDController.ShowToast("Place a PC in BUILD mode first!", true)
+			return
 		end
+		if not WorldSignifierController.HasOwnedPlot() then
+			HUDController.ShowToast("Setting up your office...", true)
+			return
+		end
+		WorkerManagerController.Close()
+		BuildCameraController.EnterAssignWorker(workerId)
 	end,
+	OnFireWorker = onFireWorkerRequested,
 })
 BuildCameraController.Init({
 	OnPlaceItem = onPlaceItemRequested,
 	OnMoveItem = onMoveItemRequested,
 	OnStoreItem = onStoreItemRequested,
+	OnAssignWorker = onAssignWorkerRequested,
 	OnUnassignWorker = onUnassignWorkerRequested,
+	OnCancelAssignWorker = function(workerId: string)
+		WorkerManagerController.Open("MyTeam", workerId)
+	end,
 	OnOpenShop = function()
 		WorkerManagerController.Close()
 		ShopController.Open()

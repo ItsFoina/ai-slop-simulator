@@ -525,6 +525,39 @@ function EconomyService.HandleUnassignWorker(player: Player, slotIndex: any, ext
 	end)
 end
 
+function EconomyService.HandleFireWorker(player: Player, workerId: any, extraArg: any): { [string]: any }
+	return withPlayerLock(player, function(profile)
+		if extraArg ~= nil then
+			return { Success = false, Code = "INVALID_PAYLOAD", Message = "Invalid fire request" }
+		end
+
+		local plot = PlotService.GetPlayerPlot(player)
+		if not plot or plot:GetAttribute("OwnerUserId") ~= player.UserId then
+			return { Success = false, Code = "NO_PLOT", Message = "You do not own this office" }
+		end
+
+		local ok, errCode, errMsg, freedSlot, firedName = WorkerService.FireWorker(profile, plot, player, workerId)
+		if not ok then
+			return { Success = false, Code = errCode, Message = errMsg or "Could not fire Worker" }
+		end
+
+		if freedSlot ~= nil then
+			PCWorkService.BindSlotPrompt(plot, freedSlot)
+		end
+
+		refreshProductionAndSync(player, profile, false)
+
+		local safeName = firedName or "Worker"
+		Remotes.FeedbackEvent:FireClient(player, {
+			Type = "Toast",
+			Message = "Fired " .. safeName .. ".",
+			IsError = false,
+		})
+
+		return { Success = true, FiredName = safeName, State = buildSnapshot(profile) }
+	end)
+end
+
 function EconomyService.OnPlayerAdded(player: Player)
 	local userId = player.UserId
 	if profiles[userId] or loadingUsers[userId] then
@@ -692,6 +725,10 @@ function EconomyService.Init()
 
 	Remotes.RequestHireWorker.OnServerInvoke = function(player: Player, roleId: any, extraArg: any)
 		return EconomyService.HandleHireWorker(player, roleId, extraArg)
+	end
+
+	Remotes.RequestFireWorker.OnServerInvoke = function(player: Player, workerId: any, extraArg: any)
+		return EconomyService.HandleFireWorker(player, workerId, extraArg)
 	end
 
 	Remotes.CompleteShopOnboarding.OnServerEvent:Connect(function(player: Player)

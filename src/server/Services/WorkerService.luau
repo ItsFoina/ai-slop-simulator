@@ -143,6 +143,34 @@ function WorkerService.UnassignWorker(
 	return true, nil, nil
 end
 
+function WorkerService.FireWorker(
+	profile: any,
+	plot: Model,
+	player: Player,
+	workerId: any
+): (boolean, string?, string?, number?, string?)
+	if typeof(workerId) ~= "string" then
+		return false, "NOT_FOUND", "Worker not found in roster", nil, nil
+	end
+	local worker = profile.Workers[workerId]
+	if not worker then
+		return false, "NOT_FOUND", "Worker not found in roster", nil, nil
+	end
+
+	local assignedSlot = WorkerService.FindAssignedSlot(profile.SlotWorkers, workerId)
+	if assignedSlot ~= nil then
+		profile.SlotWorkers[assignedSlot] = nil
+		local pcItemId = profile.GridSlots[assignedSlot]
+		if pcItemId and ItemCatalog.IsPC(pcItemId) then
+			GridService.SpawnItemOnSlot(plot, assignedSlot, pcItemId, nil, player.UserId, nil)
+		end
+	end
+
+	local firedName = worker.Name
+	profile.Workers[workerId] = nil
+	return true, nil, nil, assignedSlot, firedName
+end
+
 function WorkerService.TickWorkingXp(profile: any, plot: Model?): { WorkerConfig.WorkerRecord }
 	local leveledUp: { WorkerConfig.WorkerRecord } = {}
 	for slotIdx, workerId in profile.SlotWorkers do

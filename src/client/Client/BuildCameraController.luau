@@ -8,6 +8,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
 local GridConfig = require(Shared:WaitForChild("GridConfig"))
+local WorkerConfig = require(Shared:WaitForChild("WorkerConfig"))
 
 local BuildCameraController = {}
 
@@ -15,7 +16,9 @@ export type BuildCallbacks = {
 	OnPlaceItem: (itemId: string, slotIndex: number) -> { [string]: any },
 	OnMoveItem: (fromSlot: number, toSlot: number) -> { [string]: any },
 	OnStoreItem: (slotIndex: number) -> { [string]: any },
+	OnAssignWorker: (workerId: string, slotIndex: number) -> { [string]: any },
 	OnUnassignWorker: (slotIndex: number) -> { [string]: any },
+	OnCancelAssignWorker: ((workerId: string) -> ())?,
 	OnOpenShop: () -> (),
 	OnEnter: () -> (),
 	OnExit: () -> (),
@@ -28,6 +31,7 @@ local overlayGui: ScreenGui
 local statusLabel: TextLabel
 local legendLabel: TextLabel
 local doneButton: TextButton
+local doneStroke: UIStroke
 local stripFrame: Frame
 local invScroll: ScrollingFrame
 local emptyBanner: Frame
@@ -43,6 +47,7 @@ local callbacks: BuildCallbacks? = nil
 local currentState: { [string]: any }? = nil
 local isActive = false
 local busy = false
+local assigningWorkerId: string? = nil
 local selectedItemId: string? = nil
 local movingFromSlot: number? = nil
 local inspectedSlot: number? = nil
@@ -122,6 +127,17 @@ local function getSlotWorker(slotIndex: number): string?
 	return currentState.SlotWorkers[tostring(slotIndex)] or currentState.SlotWorkers[slotIndex]
 end
 
+local function getWorkerRecord(workerId: string): WorkerConfig.WorkerRecord?
+	if not currentState or typeof(currentState.Workers) ~= "table" then
+		return nil
+	end
+	local rec = currentState.Workers[workerId]
+	if typeof(rec) == "table" and rec.Id then
+		return rec
+	end
+	return nil
+end
+
 local function setCharacterGhost(enabled: boolean)
 	local char = localPlayer.Character
 	if not char then
@@ -168,7 +184,14 @@ local function updateStatusPrompt()
 	if not statusLabel then
 		return
 	end
-	if movingFromSlot then
+	if assigningWorkerId then
+		local worker = getWorkerRecord(assigningWorkerId)
+		if worker then
+			statusLabel.Text = "ASSIGN " .. worker.Name .. " (Lv." .. tostring(worker.Level) .. "): Tap a highlighted PC"
+		else
+			statusLabel.Text = "ASSIGN WORKER: Tap a highlighted PC"
+		end
+	elseif movingFromSlot then
 		local itemId = getSlotItem(movingFromSlot)
 		local def = if itemId then ItemCatalog.GetItem(itemId) else nil
 		local name = if def then def.Name else "Item"
@@ -292,6 +315,7 @@ local function updateTileHighlights()
 	local workerMap = if currentState then currentState.SlotWorkers else nil
 	local workersMap = if currentState then currentState.Workers else nil
 	local visualsFolder = if isActive then getVisualsFolder() else nil
+	local assignWorker = if isActive and assigningWorkerId then getWorkerRecord(assigningWorkerId) else nil
 
 	for idx = 1, GridConfig.TotalSlots do
 		local slotPart = gridSlots:FindFirstChild("Slot_" .. tostring(idx))
@@ -299,6 +323,60 @@ local function updateTileHighlights()
 			local outline = slotPart:FindFirstChild("TileOutline")
 			if not isActive then
 				applyRestingTileVisual(slotPart, idx)
+			elseif assignWorker then
+				local placedItemId = getSlotItem(idx)
+				local existingWorkerId = getSlotWorker(idx)
+				if ItemCatalog.IsPC(placedItemId) then
+					local previewRate = GridConfig.PreviewWorkerAutoRate(gridMap, idx, assignWorker.RoleId, assignWorker.Level)
+					if existingWorkerId == assignWorker.Id then
+						slotPart.Color = Color3.fromHex("#19404F")
+						if outline and outline:IsA("SelectionBox") then
+							outline.Color3 = Color3.fromHex("#38E8FF")
+							outline.Transparency = 0
+							outline.LineThickness = 0.09
+						end
+						if visualsFolder then
+							spawnPreviewTag(visualsFolder, slotPart, "CURRENT", "#38E8FF")
+						end
+					elseif existingWorkerId ~= nil then
+						slotPart.Color = Color3.fromHex("#3B331A")
+						if outline and outline:IsA("SelectionBox") then
+							outline.Color3 = Color3.fromHex("#FFD147")
+							outline.Transparency = 0
+							outline.LineThickness = 0.1
+						end
+						if visualsFolder then
+							spawnPreviewTag(
+								visualsFolder,
+								slotPart,
+								"REPLACE +" .. ItemCatalog.FormatNumber(previewRate) .. "/s",
+								"#FFD147"
+							)
+						end
+					else
+						slotPart.Color = Color3.fromHex("#17472A")
+						if outline and outline:IsA("SelectionBox") then
+							outline.Color3 = Color3.fromHex("#22C55E")
+							outline.Transparency = 0
+							outline.LineThickness = 0.1
+						end
+						if visualsFolder then
+							spawnPreviewTag(
+								visualsFolder,
+								slotPart,
+								"+" .. ItemCatalog.FormatNumber(previewRate) .. "/s",
+								"#22C55E"
+							)
+						end
+					end
+				else
+					slotPart.Color = Color3.fromHex("#1C2330")
+					if outline and outline:IsA("SelectionBox") then
+						outline.Color3 = Color3.fromHex("#2B364C")
+						outline.Transparency = 0.65
+						outline.LineThickness = 0.04
+					end
+				end
 			else
 				local occupied = getSlotItem(idx) ~= nil
 				if movingFromSlot == idx then
@@ -346,17 +424,22 @@ local function updateTileHighlights()
 	end
 
 	if legendLabel then
-		local globalBonus = GridConfig.GetGlobalSpeedBonus(gridMap)
-		if globalBonus > 0 then
-			legendLabel.Text = "All PCs Buff: +" .. tostring(math.floor(globalBonus * 100 + 0.5)) .. "%  |  Cyan: Empty  |  Gold: Move"
-			legendLabel.TextColor3 = Color3.fromHex("#39FF88")
+		if assignWorker then
+			legendLabel.Text = "Green: Empty PC  |  Gold: Replace Worker  |  Cyan: Current"
+			legendLabel.TextColor3 = Color3.fromHex("#38E8FF")
 		else
-			legendLabel.Text = "Green: Server Slot  |  Cyan: PC Slot  |  Gold: Move"
-			legendLabel.TextColor3 = Color3.fromHex("#A9B4C7")
+			local globalBonus = GridConfig.GetGlobalSpeedBonus(gridMap)
+			if globalBonus > 0 then
+				legendLabel.Text = "All PCs Buff: +" .. tostring(math.floor(globalBonus * 100 + 0.5)) .. "%  |  Cyan: Empty  |  Gold: Move"
+				legendLabel.TextColor3 = Color3.fromHex("#39FF88")
+			else
+				legendLabel.Text = "Green: Server Slot  |  Cyan: PC Slot  |  Gold: Move"
+				legendLabel.TextColor3 = Color3.fromHex("#A9B4C7")
+			end
 		end
 	end
 
-	if isActive and visualsFolder and gridMap then
+	if isActive and not assignWorker and visualsFolder and gridMap then
 		local _, _, activeLinks = GridConfig.ComputeProduction(gridMap, workerMap, workersMap)
 		for _, link in activeLinks do
 			local slotA = gridSlots:FindFirstChild("Slot_" .. tostring(link.FromSlot))
@@ -556,6 +639,57 @@ local function resolveSlotFromTap(screenPos: Vector2): number?
 	return nil
 end
 
+local function openTopDownCamera(plot: Model)
+	local cam = Workspace.CurrentCamera
+	if not cam then
+		return
+	end
+	local gridSlots = plot:FindFirstChild("GridSlots")
+	local centerSlot = if gridSlots then gridSlots:FindFirstChild("Slot_" .. tostring(GridConfig.CenterSlotIndex)) else nil
+	local centerPos = if centerSlot and centerSlot:IsA("BasePart")
+		then centerSlot.Position
+		else Vector3.new(0, 1.125, -20)
+
+	setCharacterGhost(true)
+	if camTween then
+		camTween:Cancel()
+	end
+	cam.CameraType = Enum.CameraType.Scriptable
+	local vp = cam.ViewportSize
+	local aspect = math.max(0.5, vp.X / math.max(1, vp.Y))
+	local camHeight = if aspect < 0.9 then 52 else 40
+	local camBack = 14
+	local camPos = if centerSlot and centerSlot:IsA("BasePart")
+		then centerSlot.CFrame:PointToWorldSpace(Vector3.new(0, camHeight, camBack))
+		else centerPos + Vector3.new(0, camHeight, camBack)
+	local goalCFrame = CFrame.lookAt(camPos, centerPos)
+	camTween = TweenService:Create(cam, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		CFrame = goalCFrame,
+	})
+	camTween:Play()
+end
+
+local function applyDoneButtonStyle(isAssignMode: boolean)
+	if not doneButton then
+		return
+	end
+	if isAssignMode then
+		doneButton.Text = "BACK"
+		doneButton.BackgroundColor3 = Color3.fromHex("#1E2636")
+		doneButton.TextColor3 = Color3.fromHex("#38E8FF")
+		if doneStroke then
+			doneStroke.Color = Color3.fromHex("#38E8FF")
+		end
+	else
+		doneButton.Text = "DONE"
+		doneButton.BackgroundColor3 = Color3.fromHex("#22C55E")
+		doneButton.TextColor3 = Color3.fromHex("#0F172A")
+		if doneStroke then
+			doneStroke.Color = Color3.fromHex("#FFFFFF")
+		end
+	end
+end
+
 function BuildCameraController.IsActive(): boolean
 	return isActive
 end
@@ -566,33 +700,44 @@ function BuildCameraController.ApplyState(state: { [string]: any })
 	end
 	currentState = state
 	if isActive then
-		rebuildInventoryStrip()
+		if assigningWorkerId then
+			if not getWorkerRecord(assigningWorkerId) then
+				BuildCameraController.Exit(true)
+				return
+			end
+			updateStatusPrompt()
+			updateTileHighlights()
+		else
+			rebuildInventoryStrip()
+		end
 	end
 end
 
 function BuildCameraController.Enter(preselectItemId: string?)
 	if isActive then
+		if assigningWorkerId then
+			assigningWorkerId = nil
+			stripFrame.Visible = true
+			applyDoneButtonStyle(false)
+		end
 		if preselectItemId then
 			selectedItemId = preselectItemId
-			rebuildInventoryStrip()
 		end
+		rebuildInventoryStrip()
 		return
 	end
 
 	local plot = getOwnedPlot()
-	local cam = Workspace.CurrentCamera
-	if not plot or not cam then
+	if not plot then
 		return
 	end
-	local gridSlots = plot:FindFirstChild("GridSlots")
-	local centerSlot = if gridSlots then gridSlots:FindFirstChild("Slot_" .. tostring(GridConfig.CenterSlotIndex)) else nil
-	local centerPos = if centerSlot and centerSlot:IsA("BasePart")
-		then centerSlot.Position
-		else Vector3.new(0, 1.125, -20)
 
 	isActive = true
+	assigningWorkerId = nil
 	movingFromSlot = nil
 	hideActionPill()
+	stripFrame.Visible = true
+	applyDoneButtonStyle(false)
 
 	local inv = if currentState and typeof(currentState.Inventory) == "table" then currentState.Inventory else {}
 	if preselectItemId and (inv[preselectItemId] or 0) > 0 then
@@ -612,24 +757,7 @@ function BuildCameraController.Enter(preselectItemId: string?)
 		end
 	end
 
-	setCharacterGhost(true)
-	if camTween then
-		camTween:Cancel()
-	end
-	cam.CameraType = Enum.CameraType.Scriptable
-	local vp = cam.ViewportSize
-	local aspect = math.max(0.5, vp.X / math.max(1, vp.Y))
-	local camHeight = if aspect < 0.9 then 52 else 40
-	local camBack = 14
-	local camPos = if centerSlot and centerSlot:IsA("BasePart")
-		then centerSlot.CFrame:PointToWorldSpace(Vector3.new(0, camHeight, camBack))
-		else centerPos + Vector3.new(0, camHeight, camBack)
-	local goalCFrame = CFrame.lookAt(camPos, centerPos)
-	camTween = TweenService:Create(cam, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		CFrame = goalCFrame,
-	})
-	camTween:Play()
-
+	openTopDownCamera(plot)
 	overlayGui.Enabled = true
 	if callbacks then
 		callbacks.OnEnter()
@@ -637,14 +765,42 @@ function BuildCameraController.Enter(preselectItemId: string?)
 	rebuildInventoryStrip()
 end
 
-function BuildCameraController.Exit()
+function BuildCameraController.EnterAssignWorker(workerId: string)
+	local worker = getWorkerRecord(workerId)
+	local plot = getOwnedPlot()
+	if not worker or not plot or not Workspace.CurrentCamera then
+		return
+	end
+
+	isActive = true
+	assigningWorkerId = workerId
+	selectedItemId = nil
+	movingFromSlot = nil
+	hideActionPill()
+	stripFrame.Visible = false
+	applyDoneButtonStyle(true)
+
+	openTopDownCamera(plot)
+	overlayGui.Enabled = true
+	if callbacks then
+		callbacks.OnEnter()
+	end
+	updateStatusPrompt()
+	updateTileHighlights()
+end
+
+function BuildCameraController.Exit(skipCancelCallback: boolean?)
 	if not isActive then
 		return
 	end
+	local wasAssigning = assigningWorkerId
 	isActive = false
+	assigningWorkerId = nil
 	movingFromSlot = nil
 	selectedItemId = nil
 	hideActionPill()
+	stripFrame.Visible = true
+	applyDoneButtonStyle(false)
 
 	if camTween then
 		camTween:Cancel()
@@ -661,12 +817,15 @@ function BuildCameraController.Exit()
 
 	if callbacks then
 		callbacks.OnExit()
+		if wasAssigning and not skipCancelCallback and callbacks.OnCancelAssignWorker then
+			callbacks.OnCancelAssignWorker(wasAssigning)
+		end
 	end
 end
 
 function BuildCameraController.Toggle()
 	if isActive then
-		BuildCameraController.Exit()
+		BuildCameraController.Exit(true)
 	else
 		BuildCameraController.Enter()
 	end
@@ -752,7 +911,7 @@ function BuildCameraController.Init(buildCallbacks: BuildCallbacks)
 	doneButton.TextScaled = true
 	doneButton.Text = "DONE"
 	addCorner(doneButton, 10)
-	addStroke(doneButton, "#FFFFFF", 2)
+	doneStroke = addStroke(doneButton, "#FFFFFF", 2)
 	addTextConstraint(doneButton, 15, 22)
 	doneButton.Parent = overlayGui
 
@@ -877,10 +1036,12 @@ function BuildCameraController.Init(buildCallbacks: BuildCallbacks)
 	addTextConstraint(storeActionBtn, 14, 18)
 	storeActionBtn.Parent = slotActionPill
 
-	doneButton.Activated:Connect(BuildCameraController.Exit)
+	doneButton.Activated:Connect(function()
+		BuildCameraController.Exit(false)
+	end)
 
 	openShopBtn.Activated:Connect(function()
-		BuildCameraController.Exit()
+		BuildCameraController.Exit(true)
 		if callbacks then
 			callbacks.OnOpenShop()
 		end
@@ -926,6 +1087,29 @@ function BuildCameraController.Init(buildCallbacks: BuildCallbacks)
 		end
 
 		local slotIndex = resolveSlotFromTap(Vector2.new(input.Position.X, input.Position.Y))
+		if assigningWorkerId then
+			hideActionPill()
+			if not slotIndex or not callbacks then
+				return
+			end
+			local targetWorkerId = assigningWorkerId
+			local itemId = getSlotItem(slotIndex)
+			if not ItemCatalog.IsPC(itemId) or getSlotWorker(slotIndex) == targetWorkerId then
+				updateStatusPrompt()
+				return
+			end
+			busy = true
+			local res = callbacks.OnAssignWorker(targetWorkerId, slotIndex)
+			busy = false
+			if res and res.Success then
+				BuildCameraController.Exit(true)
+			else
+				updateStatusPrompt()
+				updateTileHighlights()
+			end
+			return
+		end
+
 		if not slotIndex then
 			hideActionPill()
 			return
