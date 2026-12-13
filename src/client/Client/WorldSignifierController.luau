@@ -10,6 +10,7 @@ local GridConfig = require(Shared:WaitForChild("GridConfig"))
 local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
 local TrendConfig = require(Shared:WaitForChild("TrendConfig"))
 local OverclockConfig = require(Shared:WaitForChild("OverclockConfig"))
+local LLMConfig = require(Shared:WaitForChild("LLMConfig"))
 
 local WorldSignifierController = {}
 
@@ -43,6 +44,8 @@ local boundWorkstationPrompts: { [ProximityPrompt]: boolean } = {}
 local boundOperatorPrompts: { [ProximityPrompt]: boolean } = {}
 local boundRepairPrompts: { [ProximityPrompt]: boolean } = {}
 local starterHighlightActive = false
+local watchedPlotsFolder: Instance? = nil
+local watchedWorkspacePlots = false
 
 local function getOwnedPlot(): Model?
 	local plots = Workspace:FindFirstChild("Plots")
@@ -186,7 +189,8 @@ local function refreshOperatorDeskScreen()
 		end
 	end
 
-	local displayText = "OPERATOR CONSOLE\nOVERCLOCK: " .. string.upper(mode)
+	local llmTier = LLMConfig.GetTier(if currentState then currentState.LLMLevel else 1)
+	local displayText = "OPERATOR CONSOLE\nOVERCLOCK: " .. string.upper(mode) .. "\nLLM: " .. llmTier.Name
 	if brokenPCs > 0 and brokenServers > 0 then
 		displayText ..= string.format("\nVGA: %d DOWN • SRV: %d DOWN", brokenPCs, brokenServers)
 		accentHex = "#FF5A5F"
@@ -280,6 +284,12 @@ function WorldSignifierController.SyncPlotInteractions()
 	if not plots then
 		return
 	end
+	if watchedPlotsFolder ~= plots then
+		watchedPlotsFolder = plots
+		plots.ChildAdded:Connect(function()
+			task.defer(WorldSignifierController.SyncPlotInteractions)
+		end)
+	end
 	for _, plot in plots:GetChildren() do
 		if plot:IsA("Model") then
 			local gridSlots = plot:FindFirstChild("GridSlots")
@@ -302,6 +312,9 @@ function WorldSignifierController.SyncPlotInteractions()
 			end
 			if not watchedPlotWorkstations[plot] then
 				watchedPlotWorkstations[plot] = true
+				plot:GetAttributeChangedSignal("OwnerUserId"):Connect(function()
+					task.defer(WorldSignifierController.SyncPlotInteractions)
+				end)
 				plot.DescendantAdded:Connect(function(desc)
 					if
 						desc.Name == "Workstation"
@@ -464,6 +477,14 @@ function WorldSignifierController.Init(
 	operatorCallback = onOperatorRequested
 	repairCallback = onRepairRequested
 	ensurePopupPool()
+	if not watchedWorkspacePlots then
+		watchedWorkspacePlots = true
+		Workspace.ChildAdded:Connect(function(child)
+			if child.Name == "Plots" then
+				task.defer(WorldSignifierController.SyncPlotInteractions)
+			end
+		end)
+	end
 	WorldSignifierController.SyncPlotInteractions()
 	if not trendLoopStarted then
 		trendLoopStarted = true
@@ -471,6 +492,17 @@ function WorldSignifierController.Init(
 			while true do
 				task.wait(1)
 				refreshStreetBillboard()
+				local owned = getOwnedPlot()
+				if not owned then
+					WorldSignifierController.SyncPlotInteractions()
+				else
+					local building = owned:FindFirstChild("Building")
+					local opDesk = if building then building:FindFirstChild("OperatorDesk") else nil
+					local opPrompt = if opDesk then opDesk:FindFirstChild("OperatorPrompt", true) else nil
+					if opPrompt and opPrompt:IsA("ProximityPrompt") and not boundOperatorPrompts[opPrompt] then
+						WorldSignifierController.SyncPlotInteractions()
+					end
+				end
 			end
 		end)
 	end

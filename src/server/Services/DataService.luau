@@ -10,6 +10,7 @@ local GridConfig = require(Shared:WaitForChild("GridConfig"))
 local WorkerConfig = require(Shared:WaitForChild("WorkerConfig"))
 local PCPartCatalog = require(Shared:WaitForChild("PCPartCatalog"))
 local OverclockConfig = require(Shared:WaitForChild("OverclockConfig"))
+local LLMConfig = require(Shared:WaitForChild("LLMConfig"))
 
 export type PersistedProfile = {
 	SchemaVersion: number,
@@ -17,6 +18,7 @@ export type PersistedProfile = {
 	Slop: number,
 	Rebirths: number,
 	OverclockMode: OverclockConfig.OverclockMode,
+	LLMLevel: number,
 	ClaimedMilestones: { [string]: boolean },
 	Inventory: { [string]: number },
 	PartInventory: { [string]: number },
@@ -32,7 +34,7 @@ export type PersistedProfile = {
 }
 
 local DATASTORE_NAME = "PlayerProfile_v1"
-local SCHEMA_VERSION = 8
+local SCHEMA_VERSION = 9
 local SESSION_LOCK_TTL = 120
 local AUTOSAVE_INTERVAL = 60
 local MAX_RETRIES = 3
@@ -65,6 +67,7 @@ local function createDefaultProfile(): PersistedProfile
 		Slop = 0,
 		Rebirths = 0,
 		OverclockMode = "Off",
+		LLMLevel = 1,
 		ClaimedMilestones = {},
 		Inventory = {},
 		PartInventory = {
@@ -286,6 +289,7 @@ local function serializeForStore(runtimeData: any): { [string]: any }
 	local overclockMode: OverclockConfig.OverclockMode = if OverclockConfig.IsValidMode(runtimeData.OverclockMode)
 		then runtimeData.OverclockMode
 		else "Off"
+	local llmLevel = LLMConfig.ClampLevel(runtimeData.LLMLevel)
 
 	return {
 		SchemaVersion = SCHEMA_VERSION,
@@ -293,6 +297,7 @@ local function serializeForStore(runtimeData: any): { [string]: any }
 		Slop = slop,
 		Rebirths = rebirths,
 		OverclockMode = overclockMode,
+		LLMLevel = llmLevel,
 		ClaimedMilestones = cleanMilestones,
 		Inventory = cleanInventory,
 		PartInventory = cleanPartInventory,
@@ -325,6 +330,9 @@ function DataService.SanitizeAndMigrate(raw: any): PersistedProfile
 	end
 	if OverclockConfig.IsValidMode(raw.OverclockMode) then
 		clean.OverclockMode = raw.OverclockMode
+	end
+	if isFiniteNumber(raw.LLMLevel) then
+		clean.LLMLevel = LLMConfig.ClampLevel(raw.LLMLevel)
 	end
 	if typeof(raw.ClaimedMilestones) == "table" then
 		for key, unlocked in raw.ClaimedMilestones do

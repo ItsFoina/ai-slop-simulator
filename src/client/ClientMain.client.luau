@@ -281,6 +281,35 @@ local function onSetOverclockRequested(mode: OverclockConfig.OverclockMode): { [
 	return res
 end
 
+local function onUpgradeLLMRequested(): { [string]: any }
+	if not latestState or latestState.Ready ~= true then
+		return { Success = false, Message = "Profile is still loading" }
+	end
+	if actionInFlight then
+		return { Success = false, Message = "Action in progress" }
+	end
+
+	actionInFlight = true
+	local ok, res = pcall(function()
+		return Remotes.RequestUpgradeLLM:InvokeServer()
+	end)
+	actionInFlight = false
+
+	if not ok or typeof(res) ~= "table" then
+		HUDController.ShowToast("LLM upgrade error, try again", true)
+		return { Success = false, Message = "LLM upgrade error" }
+	end
+
+	if res.Success then
+		if res.State then
+			applySnapshot(res.State)
+		end
+	elseif res.Message then
+		HUDController.ShowToast(tostring(res.Message), true)
+	end
+	return res
+end
+
 local function onRepairSlotRequested(slotIndex: number)
 	if not latestState or latestState.Ready ~= true then
 		return
@@ -737,6 +766,7 @@ WorkstationBuilderController.Init({
 })
 OperatorConsoleController.Init({
 	OnSetOverclock = onSetOverclockRequested,
+	OnUpgradeLLM = onUpgradeLLMRequested,
 })
 WorldSignifierController.Init(
 	onStarterPlaceRequested,
@@ -854,6 +884,29 @@ Remotes.FeedbackEvent.OnClientEvent:Connect(function(payload)
 			HUDController.ShowToast(string.format("REBIRTH #%d! Money x%.1f • Upgrade: %s!", r, m, tostring(payload.BuildingName)), false)
 		else
 			HUDController.ShowToast(string.format("REBIRTH #%d! Money Multiplier: x%.1f!", r, m), false)
+		end
+	elseif payload.Type == "LLMUpgrade" then
+		local lp = game:GetService("Players").LocalPlayer
+		local modelName = tostring(payload.Name or "Upgraded")
+		local msg = "LLM: " .. modelName .. "!"
+		local spawned = false
+		local plots = game:GetService("Workspace"):FindFirstChild("Plots")
+		if plots and lp then
+			for _, plot in ipairs(plots:GetChildren()) do
+				if plot:IsA("Model") and plot:GetAttribute("OwnerUserId") == lp.UserId then
+					local building = plot:FindFirstChild("Building")
+					local desk = if building then building:FindFirstChild("OperatorDesk") else nil
+					local anchor = if desk then desk:FindFirstChild("PromptAnchor") else nil
+					if anchor and anchor:IsA("BasePart") then
+						WorldSignifierController.SpawnFloatingTextAtPart(anchor, msg, "#FF4FD8")
+						spawned = true
+					end
+					break
+				end
+			end
+		end
+		if not spawned then
+			WorldSignifierController.SpawnFloatingText(1, msg, "#FF4FD8")
 		end
 	end
 end)

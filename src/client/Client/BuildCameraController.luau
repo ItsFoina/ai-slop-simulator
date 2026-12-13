@@ -378,6 +378,7 @@ local function updateTileHighlights()
 	local customPCs = getCustomPCs()
 	local overclockMode = if currentState then currentState.OverclockMode else nil
 	local brokenSlots = if currentState then currentState.BrokenSlots else nil
+	local llmLevel = if currentState then currentState.LLMLevel else nil
 	local visualsFolder = if isActive then getVisualsFolder() else nil
 	local assignWorker = if isActive and assigningWorkerId then getWorkerRecord(assigningWorkerId) else nil
 
@@ -391,7 +392,7 @@ local function updateTileHighlights()
 				local placedItemId = getSlotItem(idx)
 				local existingWorkerId = getSlotWorker(idx)
 				if isSlotPC(placedItemId) then
-					local previewRate = GridConfig.PreviewWorkerAutoRate(gridMap, idx, assignWorker.RoleId, assignWorker.Level, customPCs, overclockMode)
+					local previewRate = GridConfig.PreviewWorkerAutoRate(gridMap, idx, assignWorker.RoleId, assignWorker.Level, customPCs, overclockMode, brokenSlots, llmLevel)
 					if existingWorkerId == assignWorker.Id then
 						slotPart.Color = Color3.fromHex("#19404F")
 						if outline and outline:IsA("SelectionBox") then

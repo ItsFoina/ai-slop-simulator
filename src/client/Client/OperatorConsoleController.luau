@@ -9,8 +9,11 @@ local GridConfig = require(Shared:WaitForChild("GridConfig"))
 local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
 local OverclockConfig = require(Shared:WaitForChild("OverclockConfig"))
 
+local OperatorLLMTab = require(script.Parent:WaitForChild("OperatorLLMTab"))
+
 export type OperatorCallbacks = {
 	OnSetOverclock: (mode: OverclockConfig.OverclockMode) -> { [string]: any },
+	OnUpgradeLLM: (() -> { [string]: any })?,
 }
 
 type TierCardRefs = {
@@ -157,6 +160,7 @@ local function refreshUI()
 			refs.ActionStroke.Color = Color3.fromHex("#FFFFFF")
 		end
 	end
+	OperatorLLMTab.Update(currentState)
 end
 
 local function updateResponsiveSize()
@@ -334,7 +338,7 @@ function OperatorConsoleController.Init(cbs: OperatorCallbacks)
 	tabLLMButton.Size = UDim2.new(0.5, -4, 1, 0)
 	tabLLMButton.BackgroundColor3 = Color3.fromHex("#1E2636")
 	tabLLMButton.Font = Enum.Font.GothamBold
-	tabLLMButton.Text = "LLM MODEL (SOON)"
+	tabLLMButton.Text = "LLM MODEL"
 	tabLLMButton.TextColor3 = Color3.fromHex("#94A3B8")
 	tabLLMButton.TextScaled = true
 	addCorner(tabLLMButton, 8)
@@ -523,29 +527,21 @@ function OperatorConsoleController.Init(cbs: OperatorCallbacks)
 		end)
 	end
 
-	-- LLM Placeholder Page (Slice G4 preview)
+	-- LLM Upgrades Page
 	llmPage = Instance.new("Frame")
 	llmPage.Name = "LLMPage"
 	llmPage.Position = UDim2.fromOffset(0, 88)
 	llmPage.Size = UDim2.new(1, 0, 1, -88)
-	llmPage.BackgroundColor3 = Color3.fromHex("#1E2636")
+	llmPage.BackgroundTransparency = 1
 	llmPage.Visible = false
-	addCorner(llmPage, 10)
-	addStroke(llmPage, "#FF4FD8", 1.5)
 	llmPage.Parent = panel
 
-	local llmMsg = Instance.new("TextLabel")
-	llmMsg.AnchorPoint = Vector2.new(0.5, 0.5)
-	llmMsg.Position = UDim2.fromScale(0.5, 0.5)
-	llmMsg.Size = UDim2.new(0.86, 0, 0, 96)
-	llmMsg.BackgroundTransparency = 1
-	llmMsg.Font = Enum.Font.GothamBold
-	llmMsg.TextWrapped = true
-	llmMsg.TextScaled = true
-	llmMsg.Text = "COMPANY LLM UPGRADES\n\nComing in Slice G4 — Upgrade your company's AI model from SlopGPT-0.5 to SlopGPT-Omega!"
-	llmMsg.TextColor3 = Color3.fromHex("#E2E8F0")
-	addTextConstraint(llmMsg, 12, 18)
-	llmMsg.Parent = llmPage
+	OperatorLLMTab.Create(llmPage, function()
+		if not callbacks or not callbacks.OnUpgradeLLM then
+			return { Success = false }
+		end
+		return callbacks.OnUpgradeLLM()
+	end)
 
 	tabOverclockBtn.Activated:Connect(function()
 		activeTab = "Overclock"

@@ -115,7 +115,8 @@ function PCWorkService.RefreshSessionStats(player: Player)
 		session.SlotIndex,
 		profile.CustomPCs,
 		profile.OverclockMode,
-		profile.BrokenSlots
+		profile.BrokenSlots,
+		profile.LLMLevel
 	)
 	Remotes.WorkSessionChanged:FireClient(player, {
 		Active = true,
@@ -210,7 +211,8 @@ function PCWorkService.EnterPC(player: Player, slotIndex: number): (boolean, str
 		slotIndex,
 		profile.CustomPCs,
 		profile.OverclockMode,
-		profile.BrokenSlots
+		profile.BrokenSlots,
+		profile.LLMLevel
 	)
 	Remotes.WorkSessionChanged:FireClient(player, {
 		Active = true,

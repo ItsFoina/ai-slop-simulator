@@ -1,7 +1,7 @@
 # PROGRESS.md — AI Slop Simulator
 
 - **Place:** `slop simulator` (`placeId: 79726775281619`, `universeId: 10785761110`)
-- **Versi Cloud Terakhir:** **v49** (`TeamCreate`)
+- **Versi Cloud Terakhir:** **v52** (`TeamCreate`)
 - **Toolchain Lokal:** Rojo **`v7.7.1`** (via Aftman global) + Studio MCP + GitHub (`https://github.com/ItsFoina/ai-slop-simulator.git`)
 
 ---
@@ -61,21 +61,24 @@
   - Memperluas visual fault pada model `Servers` (`PromptAnchor`, pewarnaan Neon merah `#FF3B30`, `"SERVER DOWN!"`, `"Maintain Server"` `1.8s` di [GridService.luau](file:///d:/roblox/src/server/Services/GridService.luau)), isolasi peran ketat PC Tech vs Server Engineer & rute koridor Server (`standX = ±3.8`, `OnAutoRepairSlot`) di [RoamingStaffService.luau](file:///d:/roblox/src/server/Services/RoamingStaffService.luau), serta `triggerServerFault`, `SERVER_BROKEN`, `HandleRepairSlot`, `handleAutoRepairSlot`, dan roll fault Server di [EconomyService.luau](file:///d:/roblox/src/server/Services/EconomyService.luau).
   - Memperbarui tampilan UI untuk status Server down & `Server Engineer` pada [ShopController.luau](file:///d:/roblox/src/client/Client/ShopController.luau), [WorkerManagerController.luau](file:///d:/roblox/src/client/Client/WorkerManagerController.luau), [WorkerProfilePanel.luau](file:///d:/roblox/src/client/Client/WorkerProfilePanel.luau), [OperatorConsoleController.luau](file:///d:/roblox/src/client/Client/OperatorConsoleController.luau), [WorldSignifierController.luau](file:///d:/roblox/src/client/Client/WorldSignifierController.luau), dan [ClientMain.client.luau](file:///d:/roblox/src/client/ClientMain.client.luau).
   - Lolos **`rojo build`** (`exit 0`), sync **34 script**, tersimpan ke Cloud **v49**, dan lolos Playtest QA + inspeksi screenshot (`Office_Server_Down`, `Workers_ServerEng_Profile`): gangguan `Slot_12` menurunkan produksi (`15592.72 -> 12904.32 Slop/s`) tanpa mengurangi `MaxSlop` (`5100`), `SERVER_BROKEN` & `TOO_FAR` ditolak, `RequestRepairSlot(12)` memulihkan neon & `15592.72/s`, rekrut `Owen` (`w_13`) memisahkan tugas otomatis secara ketat dari `Nia` (`w_12`, `pc_technician`) dan meraih `+8 XP`, `RequestFireWorker("w_13")` bersih, `0` error Luau di console.
+- [x] **Upgrade Model LLM Perusahaan (`Operator Console`) & Perbaikan Sync Replikasi — Slice G4 (`v52`):**
+  - Menambahkan [LLMConfig.luau](file:///d:/roblox/src/shared/LLMConfig.luau) (`6` tier: `SlopGPT-0.5` Lv.1 `x1.00`/`+0%` → `SlopGPT-1.5 Turbo` `1500` `x1.25`/`+10%` → `Brainrot-3 Pro` `6500` `x1.60`/`+25%` → `Hallucina-4 Ultra` `22K` `x2.10`/`+45%` → `SlopVerse-5 Max` `75K` `x2.80`/`+70%` → `SlopGPT-Omega` `250K` `x4.00`/`+100%`) dan remote `RequestUpgradeLLM` ([Remotes.luau](file:///d:/roblox/src/shared/Remotes.luau) → **29 Remote**).
+  - Mengintegrasikan `LLMLevel` ke `SchemaVersion = 9` ([DataService.luau](file:///d:/roblox/src/server/Services/DataService.luau)), produksi `Slop/s` & `Slop/click` ([GridConfig.luau](file:///d:/roblox/src/shared/GridConfig.luau), [GridService.luau](file:///d:/roblox/src/server/Services/GridService.luau), [PCWorkService.luau](file:///d:/roblox/src/server/Services/PCWorkService.luau)), serta `HandleUpgradeLLM` (validasi `TOO_FAR` `<= 18` stud, `MAX_LEVEL`, `INSUFFICIENT_CASH`, Toast & event `LLMUpgrade`) dan stacking multiplier `Cash/Slop` (`TrendMultiplier * RebirthMultiplier * LLMValueMultiplier`) di `HandleUpload` ([EconomyService.luau](file:///d:/roblox/src/server/Services/EconomyService.luau)).
+  - Membuat [OperatorLLMTab.luau](file:///d:/roblox/src/client/Client/OperatorLLMTab.luau), mengaktifkan tab `LLM MODEL` di [OperatorConsoleController.luau](file:///d:/roblox/src/client/Client/OperatorConsoleController.luau), memperbarui preview `UploadPad` ([TownHubController.luau](file:///d:/roblox/src/client/Client/TownHubController.luau)), layar 3D `OperatorDesk` + memperbaiki *replication race* `WorldSignifierController.SyncPlotInteractions` saat join ([WorldSignifierController.luau](file:///d:/roblox/src/client/Client/WorldSignifierController.luau)), parameter `PreviewWorkerAutoRate` ([BuildCameraController.luau](file:///d:/roblox/src/client/Client/BuildCameraController.luau), [WorkerManagerController.luau](file:///d:/roblox/src/client/Client/WorkerManagerController.luau), [WorkerProfilePanel.luau](file:///d:/roblox/src/client/Client/WorkerProfilePanel.luau)), dan popup floating `LLMUpgrade` ([ClientMain.client.luau](file:///d:/roblox/src/client/ClientMain.client.luau)).
+  - Lolos **`rojo build`** (`exit 0`), sync **36 script**, tersimpan ke Cloud **v52**, dan lolos Playtest QA + inspeksi 2 screenshot (`Operator_LLM_Tab`, `Operator_LLM_Upgraded`): fresh-join langsung merender `LLM: SlopGPT-0.5` & tombol `[E]` langsung membuka UI, `TOO_FAR` (`20.63 > 18` stud) ditolak, upgrade Lv.1→Lv.2 (`153K -> 151.5K`, `15592.72 -> 17151.99/s` exact `1.10x`) & UI Lv.2→Lv.3 `Brainrot-3 Pro` (`151.5K -> 145K`, `17151.99 -> 19490.90/s`), payout `UploadPad` `5100 * 9.6x = 48960 Cash`, dan `0` error Luau di console.
 
 ---
 
 ## Sedang Dikerjakan
 
-- **Gimmick Features — Slice G3 Selesai (`v49`):** Siap melanjutkan ke **Slice G4 (Upgrade Model LLM Perusahaan)**.
+- **Seluruh Gimmick Features (`Slices G1–G4`) Selesai (`v52`):** Siap memasuki fase balance, polish UI/visual, & audio/VFX atau fitur baru berikutnya sesuai arahan user.
 
 ---
 
 ## Berikutnya
 
-1. **Slice G4 — Upgrade Model LLM Perusahaan (`Operator Console`):**
-   - Mengaktifkan tab `LLM MODEL` pada `OperatorDesk` / [OperatorConsoleController.luau](file:///d:/roblox/src/client/Client/OperatorConsoleController.luau) agar player dapat meng-upgrade model LLM perusahaan untuk mendongkrak value/kapasitas Slop AI.
-2. **Polish Gameplay, UI & Visual (`roblox-economy-balancing`, `roblox-ui-implementation`, `roblox-animation-audio-feedback`, `roblox-asset-pipeline`):**
-   - Menyeimbangkan kurva harga PC Parts, Server, Worker, Overclock/Repair, dan target Rebirth setelah seluruh fitur inti lengkap, serta peningkatan model 3D & audio/VFX polish.
+1. **Polish Gameplay, UI & Visual (`roblox-economy-balancing`, `roblox-ui-implementation`, `roblox-animation-audio-feedback`, `roblox-asset-pipeline`):**
+   - Menyeimbangkan kurva harga PC Parts, Server, Worker, Overclock/Repair, upgrade Model LLM, dan target Rebirth setelah seluruh fitur inti lengkap, serta peningkatan model 3D & audio/VFX polish.
 
 ---
 

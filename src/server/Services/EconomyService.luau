@@ -10,6 +10,7 @@ local WorkerConfig = require(ReplicatedStorage.Shared.WorkerConfig)
 local RebirthConfig = require(ReplicatedStorage.Shared.RebirthConfig)
 local PCPartCatalog = require(ReplicatedStorage.Shared.PCPartCatalog)
 local OverclockConfig = require(ReplicatedStorage.Shared.OverclockConfig)
+local LLMConfig = require(ReplicatedStorage.Shared.LLMConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local PlotService = require(script.Parent.PlotService)
@@ -29,6 +30,7 @@ export type PlayerProfile = {
 	TrendMultiplier: number,
 	Rebirths: number,
 	OverclockMode: OverclockConfig.OverclockMode,
+	LLMLevel: number,
 	BrokenSlots: { [number]: boolean },
 	ClaimedMilestones: { [string]: boolean },
 	OnboardingStep: number,
@@ -101,6 +103,7 @@ local function buildSnapshot(profile: PlayerProfile): { [string]: any }
 			serializedBroken[tostring(slotIndex)] = true
 		end
 	end
+	local llmTier = LLMConfig.GetTier(profile.LLMLevel)
 	return {
 		Ready = true,
 		Cash = profile.Cash,
@@ -112,6 +115,10 @@ local function buildSnapshot(profile: PlayerProfile): { [string]: any }
 		RebirthMultiplier = RebirthConfig.GetMoneyMultiplier(profile.Rebirths),
 		NextRebirthCost = RebirthConfig.GetRebirthCost(profile.Rebirths),
 		OverclockMode = profile.OverclockMode,
+		LLMLevel = llmTier.Level,
+		LLMName = llmTier.Name,
+		LLMValueMultiplier = llmTier.ValueMultiplier,
+		LLMSlopMultiplier = LLMConfig.GetSlopMultiplier(llmTier.Level),
 		BrokenSlots = serializedBroken,
 		ClaimedMilestones = table.clone(profile.ClaimedMilestones),
 		OnboardingStep = profile.OnboardingStep,
@@ -163,7 +170,8 @@ local function refreshProductionAndSync(player: Player, profile: PlayerProfile, 
 		profile.Workers,
 		profile.CustomPCs,
 		profile.OverclockMode,
-		profile.BrokenSlots
+		profile.BrokenSlots,
+		profile.LLMLevel
 	)
 	profile.SlopPerSecond = slopPerSec
 	profile.MaxSlop = maxSlop
@@ -321,7 +329,8 @@ function EconomyService.ApplyManualClick(player: Player, slotIndex: number): (bo
 		slotIndex,
 		profile.CustomPCs,
 		profile.OverclockMode,
-		profile.BrokenSlots
+		profile.BrokenSlots,
+		profile.LLMLevel
 	)
 	if gain <= 0 then
 		return false, 0, false, "Cannot work on this PC"
@@ -478,7 +487,8 @@ function EconomyService.HandleUpload(player: Player): { [string]: any }
 
 		local activeMultiplier = TrendService.GetMultiplier()
 		local rebirthMult = RebirthConfig.GetMoneyMultiplier(profile.Rebirths)
-		local totalMultiplier = activeMultiplier * rebirthMult
+		local llmValueMult = LLMConfig.GetValueMultiplier(profile.LLMLevel)
+		local totalMultiplier = activeMultiplier * rebirthMult * llmValueMult
 		profile.TrendMultiplier = activeMultiplier
 		local payout = math.floor(profile.Slop * totalMultiplier)
 		profile.Slop = 0
@@ -953,6 +963,60 @@ function EconomyService.HandleSetOverclock(player: Player, mode: any, extraArg: 
 	end)
 end
 
+function EconomyService.HandleUpgradeLLM(player: Player, extraArg: any): { [string]: any }
+	return withPlayerLock(player, function(profile)
+		if extraArg ~= nil then
+			return { Success = false, Code = "INVALID_PAYLOAD", Message = "Invalid LLM upgrade request" }
+		end
+
+		local plot = PlotService.GetPlayerPlot(player)
+		if not plot or plot:GetAttribute("OwnerUserId") ~= player.UserId then
+			return { Success = false, Code = "NO_PLOT", Message = "You do not own this office" }
+		end
+		if not isPlayerNearOperatorDesk(player) then
+			return { Success = false, Code = "TOO_FAR", Message = "Walk to your Operator Desk first!" }
+		end
+
+		local nextTier = LLMConfig.GetNextTier(profile.LLMLevel)
+		if not nextTier then
+			return { Success = false, Code = "MAX_LEVEL", Message = "Company LLM is already at max tier!" }
+		end
+
+		if profile.Cash < nextTier.Cost then
+			local missing = nextTier.Cost - profile.Cash
+			return {
+				Success = false,
+				Code = "INSUFFICIENT_CASH",
+				Missing = missing,
+				Message = "Need " .. ItemCatalog.FormatNumber(missing) .. " more Cash",
+			}
+		end
+
+		profile.Cash -= nextTier.Cost
+		profile.LLMLevel = nextTier.Level
+		refreshProductionAndSync(player, profile, true)
+		PCWorkService.RefreshSessionStats(player)
+
+		Remotes.FeedbackEvent:FireClient(player, {
+			Type = "Toast",
+			Message = string.format("LLM Upgraded to %s! (x%.2f Cash/Slop)", nextTier.Name, nextTier.ValueMultiplier),
+			IsError = false,
+		})
+		Remotes.FeedbackEvent:FireClient(player, {
+			Type = "LLMUpgrade",
+			Level = nextTier.Level,
+			Name = nextTier.Name,
+		})
+
+		return {
+			Success = true,
+			Level = nextTier.Level,
+			Name = nextTier.Name,
+			State = buildSnapshot(profile),
+		}
+	end)
+end
+
 function EconomyService.HandleRepairSlot(player: Player, slotIndex: any, extraArg: any): { [string]: any }
 	return withPlayerLock(player, function(profile)
 		if extraArg ~= nil then
@@ -1310,7 +1374,8 @@ function EconomyService.OnPlayerAdded(player: Player)
 		loadedData.Workers,
 		loadedData.CustomPCs,
 		loadedData.OverclockMode,
-		{}
+		{},
+		loadedData.LLMLevel
 	)
 	local profile: PlayerProfile = {
 		Cash = loadedData.Cash,
@@ -1320,6 +1385,7 @@ function EconomyService.OnPlayerAdded(player: Player)
 		TrendMultiplier = TrendService.GetMultiplier(),
 		Rebirths = loadedData.Rebirths,
 		OverclockMode = loadedData.OverclockMode,
+		LLMLevel = loadedData.LLMLevel,
 		BrokenSlots = {},
 		ClaimedMilestones = loadedData.ClaimedMilestones,
 		OnboardingStep = loadedData.OnboardingStep,
@@ -1523,6 +1589,10 @@ function EconomyService.Init()
 		return EconomyService.HandleRepairSlot(player, slotIndex, extraArg)
 	end
 
+	Remotes.RequestUpgradeLLM.OnServerInvoke = function(player: Player, extraArg: any)
+		return EconomyService.HandleUpgradeLLM(player, extraArg)
+	end
+
 	if RunService:IsStudio() then
 		local existingTest = ServerScriptService:FindFirstChild("TestOverclock")
 		if existingTest then
@@ -1554,6 +1624,7 @@ function EconomyService.Init()
 				end
 				return {
 					OverclockMode = profile.OverclockMode,
+					LLMLevel = profile.LLMLevel,
 					BrokenSlots = brokenList,
 					SlopPerSecond = profile.SlopPerSecond,
 				}
@@ -1605,7 +1676,8 @@ function EconomyService.Start()
 								profile.Workers,
 								profile.CustomPCs,
 								profile.OverclockMode,
-								profile.BrokenSlots
+								profile.BrokenSlots,
+								profile.LLMLevel
 							)
 							profile.SlopPerSecond = newRate
 							profile.MaxSlop = newMax
