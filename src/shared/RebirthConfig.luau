@@ -22,9 +22,9 @@ export type MilestoneInfo = {
 }
 
 RebirthConfig.BaseMultiplier = 1.0
-RebirthConfig.MultiplierPerRebirth = 0.5
-RebirthConfig.BaseCost = 10000
-RebirthConfig.CostGrowth = 1.65
+RebirthConfig.MultiplierPerRebirth = 0.4
+RebirthConfig.BaseCost = 25000
+RebirthConfig.CostGrowth = 1.48
 RebirthConfig.MilestoneInterval = 5
 
 RebirthConfig.BuildingTiers = {

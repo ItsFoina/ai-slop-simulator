@@ -55,9 +55,9 @@ WorkerConfig.Roles = {
 	intern = {
 		Id = "intern",
 		Name = "Intern",
-		HirePrice = 300,
+		HirePrice = 500,
 		BaseMultiplier = 1.0,
-		SkillBonusPerLevel = 0.15,
+		SkillBonusPerLevel = 0.08,
 		JobType = "PC",
 		Order = 1,
 		AccentHex = "#FFD147",
@@ -66,9 +66,9 @@ WorkerConfig.Roles = {
 	prompt_engineer = {
 		Id = "prompt_engineer",
 		Name = "Prompt Engineer",
-		HirePrice = 1100,
-		BaseMultiplier = 2.0,
-		SkillBonusPerLevel = 0.25,
+		HirePrice = 5500,
+		BaseMultiplier = 1.75,
+		SkillBonusPerLevel = 0.12,
 		JobType = "PC",
 		Order = 2,
 		AccentHex = "#38E8FF",
@@ -77,9 +77,9 @@ WorkerConfig.Roles = {
 	ai_architect = {
 		Id = "ai_architect",
 		Name = "AI Architect",
-		HirePrice = 3500,
-		BaseMultiplier = 3.5,
-		SkillBonusPerLevel = 0.40,
+		HirePrice = 28000,
+		BaseMultiplier = 2.80,
+		SkillBonusPerLevel = 0.18,
 		JobType = "PC",
 		Order = 3,
 		AccentHex = "#FF4FD8",
@@ -88,7 +88,7 @@ WorkerConfig.Roles = {
 	pc_technician = {
 		Id = "pc_technician",
 		Name = "PC Technician",
-		HirePrice = 2200,
+		HirePrice = 12000,
 		BaseMultiplier = 1.0,
 		SkillBonusPerLevel = 0.0,
 		JobType = "PCTech",
@@ -103,7 +103,7 @@ WorkerConfig.Roles = {
 	server_engineer = {
 		Id = "server_engineer",
 		Name = "Server Engineer",
-		HirePrice = 3200,
+		HirePrice = 22000,
 		BaseMultiplier = 1.0,
 		SkillBonusPerLevel = 0.0,
 		JobType = "ServerTech",
@@ -187,7 +187,8 @@ function WorkerConfig.GetXpForNextLevel(level: number): number
 	if cleanLevel >= WorkerConfig.MaxLevel then
 		return 0
 	end
-	return 20 + (cleanLevel - 1) * 15
+	local d = cleanLevel - 1
+	return 30 + d * 25 + d * d * 2
 end
 
 function WorkerConfig.AddXp(worker: WorkerRecord, amount: number): boolean

@@ -63,7 +63,11 @@ function OperatorLLMTab.Update(state: { [string]: any }?)
 	activeCardStroke.Color = Color3.fromHex(activeTier.AccentHex)
 
 	activeValueBadge.Text = string.format("Cash/Slop x%.2f", activeTier.ValueMultiplier)
-	activeSpeedBadge.Text = string.format("+%d%% Slop/s", math.floor(activeTier.SlopBonus * 100 + 0.5))
+	activeSpeedBadge.Text = string.format(
+		"+%d%% Slop • x%.2f Cap",
+		math.floor(activeTier.SlopBonus * 100 + 0.5),
+		activeTier.StorageMultiplier
+	)
 
 	if not nextTier then
 		upgradeButton.BackgroundColor3 = Color3.fromHex("#273145")
@@ -189,7 +193,7 @@ function OperatorLLMTab.Create(parent: Frame, onUpgrade: () -> { [string]: any }
 	activeSpeedBadge.Size = UDim2.new(0.48, -3, 1, 0)
 	activeSpeedBadge.BackgroundColor3 = Color3.fromHex("#141923")
 	activeSpeedBadge.Font = Enum.Font.GothamBold
-	activeSpeedBadge.Text = "+0% Slop/s"
+	activeSpeedBadge.Text = "+0% Slop • x1.00 Cap"
 	activeSpeedBadge.TextColor3 = Color3.fromHex("#39FF88")
 	activeSpeedBadge.TextScaled = true
 	addCorner(activeSpeedBadge, 6)
@@ -302,9 +306,10 @@ function OperatorLLMTab.Create(parent: Frame, onUpgrade: () -> { [string]: any }
 		statsLbl.BackgroundTransparency = 1
 		statsLbl.Font = Enum.Font.GothamBold
 		statsLbl.Text = string.format(
-			"Cash/Slop x%.2f  •  +%d%% Slop/s",
+			"Cash x%.2f  •  +%d%% Slop  •  Cap x%.2f",
 			tier.ValueMultiplier,
-			math.floor(tier.SlopBonus * 100 + 0.5)
+			math.floor(tier.SlopBonus * 100 + 0.5),
+			tier.StorageMultiplier
 		)
 		statsLbl.TextColor3 = Color3.fromHex(tier.AccentHex)
 		statsLbl.TextXAlignment = Enum.TextXAlignment.Left

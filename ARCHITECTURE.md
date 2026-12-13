@@ -1,6 +1,6 @@
 # ARCHITECTURE.md — AI Slop Simulator
 
-> **Status Sinkronisasi:** Seluruh **39 script `.luau`** telah disinkronkan antara workspace lokal `src/` (via Rojo `v7.7.1`, [default.project.json](file:///d:/roblox/default.project.json) dengan `$ignoreUnknownInstances: true`) dan Roblox Studio Cloud (**v56**). File lokal di `src/` merupakan **Source of Truth** kode.
+> **Status Sinkronisasi:** Seluruh **39 script `.luau`** telah disinkronkan antara workspace lokal `src/` (via Rojo `v7.7.1`, [default.project.json](file:///d:/roblox/default.project.json) dengan `$ignoreUnknownInstances: true`) dan Roblox Studio Cloud (**v57**). File lokal di `src/` merupakan **Source of Truth** kode.
 
 ---
 
@@ -18,16 +18,16 @@ d:\roblox\
 ├── roadmap/                    # PRD.md & spesifikasi slice 01..07
 └── src/                        # Kode .luau lokal (Source of Truth — 39 file)
     ├── shared/                 -> ReplicatedStorage.Shared
-    │   ├── ItemCatalog.luau    # Katalog Servers buff global/storage (mini/cloud/quantum) + tabel rename & refund migrasi PC/Parts lama
-    │   ├── PCPartCatalog.luau  # Katalog 18 PC Parts (Case/Motherboard/CPU/VGA/RAM/PSU × 3 tier), Watt, stat rakitan & helper CustomPC
+    │   ├── ItemCatalog.luau    # Katalog Servers buff global/storage (BaseMaxSlop 150; mini/cloud/quantum: +400/+2.2K/+12K Slop, +20%/+45%/+85%) + migrasi lama
+    │   ├── PCPartCatalog.luau  # Katalog 18 PC Parts (T1 550 / T2 5.6K / T3 45K), Watt, stat rakitan & helper CustomPC
     │   ├── PCVisualBuilder.luau# Pembangun model 3D Case mid-tower (openSide true di meja Workstation, false berkaca di meja kantor)
-    │   ├── WorkerConfig.luau   # 5 role Worker (Intern/Prompt Engineer/AI Architect + PC Technician & Server Engineer keliling), roster max 15, XP & Lv.1..20
-    │   ├── GridConfig.luau     # Grid 15 slot (1..5 PC kiri, 6..10 PC kanan, 11..15 Server tengah), validasi tipe, stat CustomPC, Overclock, BrokenSlots, & LLM
-    │   ├── OverclockConfig.luau# 3 mode Overclock (Off +0%, Turbo +50%, Extreme +100%), peluang rusak PC/Server, & durasi/jarak Operator Desk & Repair
-    │   ├── LLMConfig.luau      # 6 tier Model LLM Perusahaan (SlopGPT-0.5 Lv.1..SlopGPT-Omega Lv.6): ValueMultiplier (x1.00..x4.00) & SlopBonus (+0%..+100%)
-    │   ├── SkillTreeConfig.luau# Graf Skill Tree permanen berbasis Cash (7 node: core_startup, money_mult, money_surge, player_speed, pc_slots 2..10, worker_slots 2..15, placeholder future_branch)
+    │   ├── WorkerConfig.luau   # 5 role Worker (Intern 500 / Prompt Eng 5.5K / AI Architect 28K + PC Tech 12K & Server Eng 22K), roster max 15, XP kuadratik Lv.1..20
+    │   ├── GridConfig.luau     # Grid 15 slot (1..5 PC kiri, 6..10 PC kanan, 11..15 Server tengah), validasi tipe, stat CustomPC, Overclock, BrokenSlots, & LLM StorageMultiplier
+    │   ├── OverclockConfig.luau# 3 mode Overclock (Off +0%, Turbo +40%, Extreme +85%), peluang rusak PC/Server (0.007 base), & durasi/jarak Operator Desk & Repair
+    │   ├── LLMConfig.luau      # 6 tier Model LLM (SlopGPT-0.5..Omega, biaya 3.5K..1.8M): ValueMultiplier (x1.00..x3.50), SlopBonus (+0%..+85%), & StorageMultiplier (x1.00..x4.50 / GetStorageMultiplier)
+    │   ├── SkillTreeConfig.luau# Graf Skill Tree permanen berbasis Cash (7 node: money_mult +12%/lv, money_surge +20%/lv, player_speed +12%/lv, pc_slots 2..10, worker_slots 2..15, future_branch)
     │   ├── TrendConfig.luau    # 5 Global Trends (x1.0..x3.0), RotationSeconds = 120, formatter
-    │   ├── RebirthConfig.luau  # Kurva biaya Rebirth (10K * 1.65^R), Money Multiplier (+0.5/R), & tier Building kelipatan 5/10
+    │   ├── RebirthConfig.luau  # Kurva biaya Rebirth (25K * 1.48^R), Money Multiplier (+0.4/R), & tier Building kelipatan 5/10
     │   └── Remotes.luau        # Resolver aman 30 RemoteEvent & RemoteFunction dari ReplicatedStorage.Remotes
     ├── server/                 -> ServerScriptService
     │   ├── ServerMain.server.luau # Lifecycle player join/respawn (termasuk ApplyPlayerSkillSpeed)
@@ -90,7 +90,7 @@ d:\roblox\
 | `RequestTrend` | `RemoteFunction` | C → S | Ambil Global Trend aktif & `EndsAt` (`workspace:GetServerTimeNow()`) saat join |
 | `RequestStarterPlace` | `RemoteFunction` | C → S | *Deprecated* (`DEPRECATED_STARTER`, diarahkan ke Workstation); dipertahankan demi kompatibilitas signature |
 | `RequestUpload` | `RemoteFunction` | C → S | Konversi `Slop` menjadi `math.floor(Slop * TrendMultiplier * RebirthMultiplier * LLMValueMultiplier * SkillMoneyMultiplier) Cash`; wajib berdiri di `UploadPad` (`NOT_ON_PAD`) & cooldown server **2.0 detik** (`COOLDOWN`) |
-| `RequestRebirth` | `RemoteFunction` | C → S | Eksekusi Rebirth bila `Cash >= NextRebirthCost`: reset hanya `Cash` & `Slop` ke `0` (PC/Server/Inventory/Worker tetap utuh), tambah `Rebirths`, naikkan `RebirthMultiplier` (`+0.5x`/Rebirth), catat milestone `5/10`, & terapkan tier bangunan `PlotService.ApplyBuildingTier` |
+| `RequestRebirth` | `RemoteFunction` | C → S | Eksekusi Rebirth bila `Cash >= NextRebirthCost`: reset hanya `Cash` & `Slop` ke `0` (PC/Server/Inventory/Worker tetap utuh), tambah `Rebirths`, naikkan `RebirthMultiplier` (`+0.4x`/Rebirth), catat milestone `5/10`, & terapkan tier bangunan `PlotService.ApplyBuildingTier` |
 | `RequestBuyItem` | `RemoteFunction` | C → S | Beli `Servers` ke `Inventory`; wajib di dekat `ServerShopCounter` (`TOO_FAR`); pembelian PC beli-jadi lama ditolak (`DEPRECATED_PC`) |
 | `RequestBuyPCPart` | `RemoteFunction` | C → S | Beli komponen PC (`Case`/`Motherboard`/`CPU`/`VGA`/`RAM`/`PSU`) ke `PartInventory`; wajib di dekat `PCShopCounter` (`TOO_FAR`) & validasi `Cash` |
 | `RequestWorkbenchInstall` | `RemoteFunction` | C → S | Pasang/tukar part dari `PartInventory` ke `WorkbenchPC.Parts`; wajib di dekat Workstation sendiri (`<= 26` stud) & cek urutan (`NEED_CASE`, `NEED_MOTHERBOARD`) |
@@ -139,7 +139,7 @@ d:\roblox\
 | `NextWorkerSeq` | `number` | `1` | Counter unik pembuat ID `w_<seq>` |
 | `GridSlots` | `{ [string]: string }` | `{}` | Peta `"1".."15"` → `pc_<seq>` (`CustomPC` unik di `1..10`) / `Servers` (`11..15`) |
 | `SlotWorkers` | `{ [string]: string }` | `{}` | Peta `"1".."10"` → `workerId` pada `Workers` yang ditugaskan ke `CustomPC` tersebut |
-| `Rebirths` | `number` | `0` | Integer `>= 0`; total Rebirth untuk multiplier `1.0 + Rebirths * 0.5` & tier bangunan |
+| `Rebirths` | `number` | `0` | Integer `>= 0`; total Rebirth untuk multiplier `1.0 + Rebirths * 0.4` & tier bangunan |
 | `ClaimedMilestones` | `{ [string]: boolean }` | `{}` | Peta milestone Rebirth kelipatan 5/10 (`"r_<n>"`) |
 | `OverclockMode` | `OverclockMode` | `"Off"` | Mode Overclock aktif (`"Off"`, `"Turbo"`, `"Extreme"`), divalidasi lewat `OverclockConfig.IsValidMode` |
 | `LLMLevel` | `number` | `1` (clamp `1..6`) | Tier model LLM perusahaan (`SlopGPT-0.5`..`SlopGPT-Omega`), divalidasi lewat `LLMConfig.ClampLevel` |

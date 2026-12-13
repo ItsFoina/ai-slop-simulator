@@ -317,6 +317,7 @@ function GridConfig.ComputeProduction(
 	end
 
 	totalSlopPerSec = round2(totalSlopPerSec)
+	maxSlop = math.floor(maxSlop * LLMConfig.GetStorageMultiplier(llmLevel))
 	return totalSlopPerSec, maxSlop, activeLinks
 end
 

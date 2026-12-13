@@ -9,6 +9,7 @@ export type LLMTierDef = {
 	Cost: number,
 	ValueMultiplier: number,
 	SlopBonus: number,
+	StorageMultiplier: number,
 	AccentHex: string,
 	Description: string,
 }
@@ -22,8 +23,9 @@ LLMConfig.Tiers = {
 		Name = "SlopGPT-0.5",
 		ParamTag = "0.5B",
 		Cost = 0,
-		ValueMultiplier = 1.0,
+		ValueMultiplier = 1.00,
 		SlopBonus = 0.0,
+		StorageMultiplier = 1.00,
 		AccentHex = "#94A3B8",
 		Description = "Starter baseline model. Produces simple AI slop at standard value.",
 	},
@@ -32,55 +34,60 @@ LLMConfig.Tiers = {
 		Id = "slop_1_5",
 		Name = "SlopGPT-1.5 Turbo",
 		ParamTag = "7B",
-		Cost = 1500,
+		Cost = 3500,
 		ValueMultiplier = 1.25,
 		SlopBonus = 0.10,
+		StorageMultiplier = 1.25,
 		AccentHex = "#38E8FF",
-		Description = "Faster weights & sharper memes. +25% Cash value & +10% Slop speed.",
+		Description = "Faster weights & sharper memes. x1.25 Cash value, +10% Slop speed & x1.25 storage.",
 	},
 	[3] = {
 		Level = 3,
 		Id = "brainrot_3",
 		Name = "Brainrot-3 Pro",
 		ParamTag = "32B",
-		Cost = 6500,
-		ValueMultiplier = 1.60,
-		SlopBonus = 0.25,
+		Cost = 18000,
+		ValueMultiplier = 1.55,
+		SlopBonus = 0.22,
+		StorageMultiplier = 1.65,
 		AccentHex = "#39FF88",
-		Description = "Viral attention heads. x1.60 Cash payout & +25% Slop generation.",
+		Description = "Viral attention heads. x1.55 Cash payout, +22% Slop speed & x1.65 storage.",
 	},
 	[4] = {
 		Level = 4,
 		Id = "hallucina_4",
 		Name = "Hallucina-4 Ultra",
 		ParamTag = "70B",
-		Cost = 22000,
-		ValueMultiplier = 2.10,
-		SlopBonus = 0.45,
+		Cost = 85000,
+		ValueMultiplier = 2.00,
+		SlopBonus = 0.38,
+		StorageMultiplier = 2.25,
 		AccentHex = "#FFD147",
-		Description = "Confidently fabricates studio-grade slop at 2.1x upload value.",
+		Description = "Frontier hallucination engine. x2.00 Cash value, +38% Slop speed & x2.25 storage.",
 	},
 	[5] = {
 		Level = 5,
 		Id = "slopverse_5",
 		Name = "SlopVerse-5 Max",
 		ParamTag = "405B",
-		Cost = 75000,
-		ValueMultiplier = 2.80,
-		SlopBonus = 0.70,
+		Cost = 380000,
+		ValueMultiplier = 2.60,
+		SlopBonus = 0.58,
+		StorageMultiplier = 3.20,
 		AccentHex = "#FF9F1C",
-		Description = "Multimodal slop cluster. x2.80 Cash payout & +70% Slop rate.",
+		Description = "Multimodal meme factory. x2.60 Cash payout, +58% Slop speed & x3.20 storage.",
 	},
 	[6] = {
 		Level = 6,
 		Id = "slop_omega",
 		Name = "SlopGPT-Omega",
 		ParamTag = "1T AGI",
-		Cost = 250000,
-		ValueMultiplier = 4.00,
-		SlopBonus = 1.00,
+		Cost = 1800000,
+		ValueMultiplier = 3.50,
+		SlopBonus = 0.85,
+		StorageMultiplier = 4.50,
 		AccentHex = "#FF4FD8",
-		Description = "Apex company AGI. Quadruples Cash/Slop & doubles PC generation!",
+		Description = "Singularity-class content engine. x3.50 Cash value, +85% Slop speed & x4.50 storage.",
 	},
 } :: { [number]: LLMTierDef }
 
@@ -110,6 +117,10 @@ end
 
 function LLMConfig.GetSlopMultiplier(level: any): number
 	return 1.0 + LLMConfig.GetTier(level).SlopBonus
+end
+
+function LLMConfig.GetStorageMultiplier(level: any): number
+	return LLMConfig.GetTier(level).StorageMultiplier
 end
 
 function LLMConfig.GetAllTiers(): { LLMTierDef }

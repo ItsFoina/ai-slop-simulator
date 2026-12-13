@@ -64,13 +64,13 @@ SkillTreeConfig.Nodes = {
 		IconText = "$",
 		AccentHex = "#FFD147",
 		MaxLevel = 5,
-		Costs = { 500, 1500, 4500, 12000, 30000 },
+		Costs = { 800, 3000, 12000, 45000, 160000 },
 		Requires = { core_startup = 1 },
 		PosX = 0.22,
 		PosY = 0.44,
-		Description = "Permanently increases Cash earned from every Slop upload (+15% per level).",
+		Description = "Permanently increases Cash earned from every Slop upload (+12% per level).",
 		FormatEffect = function(lvl: number): string
-			return string.format("+%d%% Cash/Slop", lvl * 15)
+			return string.format("+%d%% Cash/Slop", lvl * 12)
 		end,
 	},
 	money_surge = {
@@ -81,13 +81,13 @@ SkillTreeConfig.Nodes = {
 		IconText = "$$",
 		AccentHex = "#FF9F1C",
 		MaxLevel = 3,
-		Costs = { 25000, 75000, 200000 },
+		Costs = { 120000, 450000, 1500000 },
 		Requires = { money_mult = 3 },
 		PosX = 0.20,
 		PosY = 0.78,
-		Description = "Supercharges viral monetization for massive permanent Cash payouts (+25% per level).",
+		Description = "Supercharges viral monetization for massive permanent Cash payouts (+20% per level).",
 		FormatEffect = function(lvl: number): string
-			return string.format("+%d%% Extra Cash", lvl * 25)
+			return string.format("+%d%% Extra Cash", lvl * 20)
 		end,
 	},
 	player_speed = {
@@ -98,7 +98,7 @@ SkillTreeConfig.Nodes = {
 		IconText = "SPD",
 		AccentHex = "#39FF88",
 		MaxLevel = 5,
-		Costs = { 400, 1200, 3500, 9000, 22000 },
+		Costs = { 600, 2200, 8000, 28000, 95000 },
 		Requires = { core_startup = 1 },
 		PosX = 0.50,
 		PosY = 0.46,
@@ -115,7 +115,7 @@ SkillTreeConfig.Nodes = {
 		IconText = "PC",
 		AccentHex = "#38E8FF",
 		MaxLevel = 4,
-		Costs = { 800, 2500, 8000, 25000 },
+		Costs = { 1500, 7500, 35000, 150000 },
 		Requires = { core_startup = 1 },
 		PosX = 0.78,
 		PosY = 0.42,
@@ -132,7 +132,7 @@ SkillTreeConfig.Nodes = {
 		IconText = "STF",
 		AccentHex = "#A855F7",
 		MaxLevel = 4,
-		Costs = { 1000, 3500, 12000, 35000 },
+		Costs = { 2000, 10000, 48000, 200000 },
 		Requires = { pc_slots = 1 },
 		PosX = 0.80,
 		PosY = 0.76,
@@ -285,7 +285,7 @@ end
 function SkillTreeConfig.GetMoneyMultiplier(levels: { [string]: number }?): number
 	local multLvl = SkillTreeConfig.GetLevel(levels, "money_mult")
 	local surgeLvl = SkillTreeConfig.GetLevel(levels, "money_surge")
-	return 1.0 + multLvl * 0.15 + surgeLvl * 0.25
+	return 1.0 + multLvl * 0.12 + surgeLvl * 0.20
 end
 
 function SkillTreeConfig.GetSpeedMultiplier(levels: { [string]: number }?): number
