@@ -1,7 +1,7 @@
 # PROGRESS.md — AI Slop Simulator
 
 - **Place:** `slop simulator` (`placeId: 79726775281619`, `universeId: 10785761110`)
-- **Versi Cloud Terakhir:** **v42** (`TeamCreate`)
+- **Versi Cloud Terakhir:** **v43** (`TeamCreate`)
 - **Toolchain Lokal:** Rojo **`v7.7.1`** (via Aftman global) + Studio MCP + GitHub (`https://github.com/ItsFoina/ai-slop-simulator.git`)
 
 ---
@@ -42,6 +42,10 @@
   - Menghapus total PC beli-jadi lama (`potato_pc`, `gamer_rig`, `quantum_pc`) dari [ItemCatalog.luau](file:///d:/roblox/src/shared/ItemCatalog.luau) (`Categories = { "Servers" }`), mengubah `DataService` ke **`SCHEMA_VERSION = 7`** (refund penuh `Cash` untuk PC lama di `Inventory`/`GridSlots`, membebaskan Worker ke roster idle, blokir duplikasi `CustomPC` di `GridSlots`, & memberi starter kit 6 Part Tier 1 pada profil baru), serta menghapus billboard `StarterSlotPrompt` lama.
   - Mengintegrasikan `CustomPCs` ke kantor utama (`Slot_1..10`) via [GridConfig.luau](file:///d:/roblox/src/shared/GridConfig.luau), [GridService.luau](file:///d:/roblox/src/server/Services/GridService.luau) (meja kantor modern + `PCVisualBuilder.BuildCaseAssembly(..., scale = 0.65, openSide = false)` + `UsePCPrompt` sesuai nama custom PC), [PCWorkService.luau](file:///d:/roblox/src/server/Services/PCWorkService.luau), [WorkerService.luau](file:///d:/roblox/src/server/Services/WorkerService.luau), [EconomyService.luau](file:///d:/roblox/src/server/Services/EconomyService.luau), [BuildCameraController.luau](file:///d:/roblox/src/client/Client/BuildCameraController.luau), [HUDController.luau](file:///d:/roblox/src/client/Client/HUDController.luau), [WorkerManagerController.luau](file:///d:/roblox/src/client/Client/WorkerManagerController.luau), [WorkerProfilePanel.luau](file:///d:/roblox/src/client/Client/WorkerProfilePanel.luau), [WorldSignifierController.luau](file:///d:/roblox/src/client/Client/WorldSignifierController.luau), dan [ClientMain.client.luau](file:///d:/roblox/src/client/ClientMain.client.luau).
   - Lolos **`rojo build`** (`exit 0`), sync **30 script**, tersimpan ke Cloud **v42**, dan lolos Playtest QA menyeluruh + inspeksi 3 screenshot (`Workstation_NamePC_Modal`, `Build_CustomPC_Strip`, `Office_CustomPC_Placed`): migrasi `v7` sukses, `NEED_NAME` -> `"Slop Beast"`, `ALREADY_PLACED` & `PC_IN_OFFICE`, `Use PC` manual `+135.57 Slop/clk` (`Custom PC #1`), Worker assign `+219.71 Slop/s`, Move `1->2` & Store anti-dupe, `0` error skrip Luau.
+- [x] **Kamera Maju/Mundur & Zoom Terbatas Area Base pada Build Mode (`v43`):**
+  - Menambahkan [BuildCameraRig.luau](file:///d:/roblox/src/client/Client/BuildCameraRig.luau) dengan kontrol kamera maju/mundur lokal relatif terhadap `Slot_13.CFrame` (`PAN_MIN_Z = -18` ke dinding belakang, `PAN_MAX_Z = 20` ke depan/pintu masuk, sehingga berlaku identik untuk seluruh `Plot_1..Plot_6`), mendukung keyboard `W`/`S` atau `Up`/`Down`, drag mouse/touch (`DRAG_THRESHOLD_PX = 10` agar tap slot tidak terganggu), serta zoom scroll (`0.62x..1.15x`).
+  - Mengintegrasikan rig ke [BuildCameraController.luau](file:///d:/roblox/src/client/Client/BuildCameraController.luau) lengkap dengan tracking `SlotActionPill` real-time saat kamera bergerak dan pill petunjuk kontrol `CameraHintPill` adaptif desktop/touch (`PreferredInput`).
+  - Lolos **`rojo build`** (`exit 0`), sync **31 script**, tersimpan ke Cloud **v43**, dan lolos Playtest QA + inspeksi screenshot (`Build_Camera_Forward`, `Build_Camera_Backward`): maju mentok bersih di local Z `-4` (`panZ = -18`), mundur mentok bersih di local Z `+34` (`panZ = 20`), tap slot tetap membuka `SlotActionPill` dan ikut bergeser saat drag + zoom (`Y = 29.2`), `0` error skrip Luau.
 
 ---
 

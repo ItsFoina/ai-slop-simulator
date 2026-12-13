@@ -1,7 +1,6 @@
 --!strict
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
@@ -10,6 +9,8 @@ local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
 local GridConfig = require(Shared:WaitForChild("GridConfig"))
 local WorkerConfig = require(Shared:WaitForChild("WorkerConfig"))
 local PCPartCatalog = require(Shared:WaitForChild("PCPartCatalog"))
+
+local BuildCameraRig = require(script.Parent:WaitForChild("BuildCameraRig"))
 
 local BuildCameraController = {}
 
@@ -33,6 +34,8 @@ local legendLabel: TextLabel
 local doneButton: TextButton
 local doneStroke: UIStroke
 local stripFrame: Frame
+local cameraHintPill: Frame
+local cameraHintLabel: TextLabel
 local invScroll: ScrollingFrame
 local emptyBanner: Frame
 local slotActionPill: Frame
@@ -50,7 +53,6 @@ local assigningWorkerId: string? = nil
 local selectedItemId: string? = nil
 local movingFromSlot: number? = nil
 local inspectedSlot: number? = nil
-local camTween: Tween? = nil
 local savedWalkSpeed = 16
 local savedJumpPower = 50
 local savedUseJumpPower = true
@@ -661,6 +663,45 @@ local function rebuildInventoryStrip()
 	updateTileHighlights()
 end
 
+local function updateActionPillPosition()
+	if not inspectedSlot or not slotActionPill or not slotActionPill.Visible then
+		return
+	end
+	local plot = getOwnedPlot()
+	local cam = Workspace.CurrentCamera
+	if not plot or not cam then
+		return
+	end
+	local gridSlots = plot:FindFirstChild("GridSlots")
+	local slotPart = if gridSlots then gridSlots:FindFirstChild("Slot_" .. tostring(inspectedSlot)) else nil
+	if not slotPart or not slotPart:IsA("BasePart") then
+		return
+	end
+
+	local hasWorker = getSlotWorker(inspectedSlot) ~= nil
+	local halfW = if hasWorker then 145 else 104
+	local screenPos = cam:WorldToScreenPoint(slotPart.Position + Vector3.new(0, 3.5, 0))
+	local vp = cam.ViewportSize
+	local clampedX = math.clamp(screenPos.X, halfW, math.max(halfW, vp.X - halfW))
+	local clampedY = math.clamp(screenPos.Y, 120, math.max(120, vp.Y - 148))
+
+	slotActionPill.Position = UDim2.fromOffset(clampedX, clampedY)
+end
+
+local function refreshCameraHint()
+	if not cameraHintPill or not cameraHintLabel then
+		return
+	end
+	local isDesktop = UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse
+	cameraHintLabel.Text = if isDesktop
+		then "W/S or Drag: Move Camera  •  Scroll: Zoom"
+		else "Drag Up/Down: Move Camera"
+	local stripShown = stripFrame ~= nil and stripFrame.Visible
+	cameraHintPill.Position = if stripShown
+		then UDim2.new(0.5, 0, 1, -126)
+		else UDim2.new(0.5, 0, 1, -16)
+end
+
 local function showActionPillForSlot(slotIndex: number)
 	local plot = getOwnedPlot()
 	local cam = Workspace.CurrentCamera
@@ -687,14 +728,8 @@ local function showActionPillForSlot(slotIndex: number)
 		storeActionBtn.Position = UDim2.fromOffset(96, 5)
 	end
 
-	local halfW = if hasWorker then 145 else 104
-	local screenPos = cam:WorldToScreenPoint(slotPart.Position + Vector3.new(0, 3.5, 0))
-	local vp = cam.ViewportSize
-	local clampedX = math.clamp(screenPos.X, halfW, math.max(halfW, vp.X - halfW))
-	local clampedY = math.clamp(screenPos.Y, 120, math.max(120, vp.Y - 148))
-
-	slotActionPill.Position = UDim2.fromOffset(clampedX, clampedY)
 	slotActionPill.Visible = true
+	updateActionPillPosition()
 end
 
 local function resolveSlotFromTap(screenPos: Vector2): number?
@@ -735,33 +770,8 @@ local function resolveSlotFromTap(screenPos: Vector2): number?
 end
 
 local function openTopDownCamera(plot: Model)
-	local cam = Workspace.CurrentCamera
-	if not cam then
-		return
-	end
-	local gridSlots = plot:FindFirstChild("GridSlots")
-	local centerSlot = if gridSlots then gridSlots:FindFirstChild("Slot_" .. tostring(GridConfig.CenterSlotIndex)) else nil
-	local centerPos = if centerSlot and centerSlot:IsA("BasePart")
-		then centerSlot.Position
-		else Vector3.new(0, 1.125, -20)
-
 	setCharacterGhost(true)
-	if camTween then
-		camTween:Cancel()
-	end
-	cam.CameraType = Enum.CameraType.Scriptable
-	local vp = cam.ViewportSize
-	local aspect = math.max(0.5, vp.X / math.max(1, vp.Y))
-	local camHeight = if aspect < 0.9 then 52 else 40
-	local camBack = 14
-	local camPos = if centerSlot and centerSlot:IsA("BasePart")
-		then centerSlot.CFrame:PointToWorldSpace(Vector3.new(0, camHeight, camBack))
-		else centerPos + Vector3.new(0, camHeight, camBack)
-	local goalCFrame = CFrame.lookAt(camPos, centerPos)
-	camTween = TweenService:Create(cam, TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-		CFrame = goalCFrame,
-	})
-	camTween:Play()
+	BuildCameraRig.Start(plot, updateActionPillPosition)
 end
 
 local function applyDoneButtonStyle(isAssignMode: boolean)
@@ -814,6 +824,7 @@ function BuildCameraController.Enter(preselectItemId: string?)
 			assigningWorkerId = nil
 			stripFrame.Visible = true
 			applyDoneButtonStyle(false)
+			refreshCameraHint()
 		end
 		if preselectItemId then
 			selectedItemId = preselectItemId
@@ -833,6 +844,7 @@ function BuildCameraController.Enter(preselectItemId: string?)
 	hideActionPill()
 	stripFrame.Visible = true
 	applyDoneButtonStyle(false)
+	refreshCameraHint()
 
 	local inv = if currentState and typeof(currentState.Inventory) == "table" then currentState.Inventory else {}
 	local customPCs = getCustomPCs()
@@ -880,6 +892,7 @@ function BuildCameraController.EnterAssignWorker(workerId: string)
 	hideActionPill()
 	stripFrame.Visible = false
 	applyDoneButtonStyle(true)
+	refreshCameraHint()
 
 	openTopDownCamera(plot)
 	overlayGui.Enabled = true
@@ -903,14 +916,7 @@ function BuildCameraController.Exit(skipCancelCallback: boolean?)
 	stripFrame.Visible = true
 	applyDoneButtonStyle(false)
 
-	if camTween then
-		camTween:Cancel()
-		camTween = nil
-	end
-	local cam = Workspace.CurrentCamera
-	if cam then
-		cam.CameraType = Enum.CameraType.Custom
-	end
+	BuildCameraRig.Stop()
 
 	setCharacterGhost(false)
 	updateTileHighlights()
@@ -1015,6 +1021,33 @@ function BuildCameraController.Init(buildCallbacks: BuildCallbacks)
 	doneStroke = addStroke(doneButton, "#FFFFFF", 2)
 	addTextConstraint(doneButton, 15, 22)
 	doneButton.Parent = overlayGui
+
+	-- Bottom Camera Hint Pill
+	cameraHintPill = Instance.new("Frame")
+	cameraHintPill.Name = "CameraHintPill"
+	cameraHintPill.AnchorPoint = Vector2.new(0.5, 1)
+	cameraHintPill.Position = UDim2.new(0.5, 0, 1, -126)
+	cameraHintPill.Size = UDim2.fromOffset(330, 22)
+	cameraHintPill.BackgroundColor3 = Color3.fromHex("#141923")
+	cameraHintPill.BackgroundTransparency = 0.2
+	addCorner(cameraHintPill, 7)
+	addStroke(cameraHintPill, "#2B364C", 1)
+	cameraHintPill.Parent = overlayGui
+
+	cameraHintLabel = Instance.new("TextLabel")
+	cameraHintLabel.Name = "CameraHintLabel"
+	cameraHintLabel.Size = UDim2.new(1, -12, 1, 0)
+	cameraHintLabel.Position = UDim2.fromOffset(6, 0)
+	cameraHintLabel.BackgroundTransparency = 1
+	cameraHintLabel.Font = Enum.Font.GothamMedium
+	cameraHintLabel.TextColor3 = Color3.fromHex("#A9B4C7")
+	cameraHintLabel.TextScaled = true
+	cameraHintLabel.Text = "W/S or Drag: Move Camera  •  Scroll: Zoom"
+	addTextConstraint(cameraHintLabel, 9, 13)
+	cameraHintLabel.Parent = cameraHintPill
+
+	refreshCameraHint()
+	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(refreshCameraHint)
 
 	-- Bottom Horizontal Inventory Strip
 	stripFrame = Instance.new("Frame")
@@ -1158,15 +1191,11 @@ function BuildCameraController.Init(buildCallbacks: BuildCallbacks)
 		busy = false
 	end)
 
-	UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
-		if not isActive or gameProcessed or busy then
+	local function handleTileTap(screenPos: Vector2)
+		if not isActive or busy then
 			return
 		end
-		if input.UserInputType ~= Enum.UserInputType.MouseButton1 and input.UserInputType ~= Enum.UserInputType.Touch then
-			return
-		end
-
-		local slotIndex = resolveSlotFromTap(Vector2.new(input.Position.X, input.Position.Y))
+		local slotIndex = resolveSlotFromTap(screenPos)
 		if assigningWorkerId then
 			hideActionPill()
 			if not slotIndex or not callbacks then
@@ -1221,7 +1250,6 @@ function BuildCameraController.Init(buildCallbacks: BuildCallbacks)
 			return
 		end
 
-
 		if occupied then
 			selectedItemId = nil
 			showActionPillForSlot(slotIndex)
@@ -1236,6 +1264,30 @@ function BuildCameraController.Init(buildCallbacks: BuildCallbacks)
 			busy = false
 		else
 			updateStatusPrompt()
+		end
+	end
+
+	UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
+		if not isActive or busy then
+			return
+		end
+		BuildCameraRig.HandleInputBegan(input, gameProcessed)
+	end)
+
+	UserInputService.InputChanged:Connect(function(input: InputObject, gameProcessed: boolean)
+		if not isActive then
+			return
+		end
+		BuildCameraRig.HandleInputChanged(input, gameProcessed)
+	end)
+
+	UserInputService.InputEnded:Connect(function(input: InputObject)
+		if not isActive or busy then
+			return
+		end
+		local isTap, tapPos = BuildCameraRig.HandleInputEnded(input)
+		if isTap and tapPos then
+			handleTileTap(tapPos)
 		end
 	end)
 end
