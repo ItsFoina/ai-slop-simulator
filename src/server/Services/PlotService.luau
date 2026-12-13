@@ -499,6 +499,56 @@ function PlotService.TeleportToPlotSpawn(player: Player, character: Model)
 	end)
 end
 
+function PlotService.TeleportPlayerToBase(player: Player): (boolean, string?)
+	local plot = plotsByUserId[player.UserId]
+	local spawnPart: BasePart? = if plot then plot:FindFirstChild("PlotSpawn") :: BasePart? else nil
+	if not plot or not (spawnPart and spawnPart:IsA("BasePart")) then
+		return false, "Office not ready"
+	end
+
+	local character = player.Character
+	local hrp = if character then character:FindFirstChild("HumanoidRootPart") else nil
+	if not character or not hrp or not hrp:IsA("BasePart") then
+		return false, "Character unavailable"
+	end
+
+	local targetPos = spawnPart.Position + Vector3.new(0, 3.2, 0)
+	local lookSlot: BasePart? = PlotService.GetSlotPart(plot, 13) or PlotService.GetSlotPart(plot, 1)
+	local lookTarget = if lookSlot
+		then Vector3.new(lookSlot.Position.X, targetPos.Y, lookSlot.Position.Z)
+		else targetPos + spawnPart.CFrame.LookVector * 12
+
+	hrp.AssemblyLinearVelocity = Vector3.zero
+	character:PivotTo(CFrame.lookAt(targetPos, lookTarget))
+	return true, nil
+end
+
+function PlotService.TeleportPlayerToLobby(player: Player): (boolean, string?)
+	local character = player.Character
+	local hrp = if character then character:FindFirstChild("HumanoidRootPart") else nil
+	if not character or not hrp or not hrp:IsA("BasePart") then
+		return false, "Character unavailable"
+	end
+
+	local anchorPos = Vector3.new(0, 0.5, 10)
+	local spawnLoc = Workspace:FindFirstChildOfClass("SpawnLocation")
+	if spawnLoc and spawnLoc:IsA("BasePart") then
+		anchorPos = spawnLoc.Position
+	else
+		local wb = Workspace:FindFirstChild("WorldBlockout")
+		local hub = if wb then wb:FindFirstChild("CentralHub") else nil
+		local centerPad = if hub then hub:FindFirstChild("HubCenterPad") else nil
+		if centerPad and centerPad:IsA("BasePart") then
+			anchorPos = centerPad.Position
+		end
+	end
+
+	local targetPos = anchorPos + Vector3.new(0, 3.5, 0)
+	hrp.AssemblyLinearVelocity = Vector3.zero
+	character:PivotTo(CFrame.lookAt(targetPos, Vector3.new(0, targetPos.Y, -24)))
+	return true, nil
+end
+
 function PlotService.AssignPlot(player: Player): Model?
 	return assignByIdentity(player.UserId, player.Name)
 end

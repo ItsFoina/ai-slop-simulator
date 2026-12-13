@@ -304,6 +304,67 @@ local function onInventoryRequested()
 	InventoryController.Toggle()
 end
 
+local function onTeleportRequested(target: "Base" | "Lobby")
+	if WorkstationCameraController.IsActive() then
+		return
+	end
+	if not latestState or latestState.Ready ~= true then
+		HUDController.ShowToast("Profile is still loading", true)
+		return
+	end
+	if actionInFlight then
+		return
+	end
+
+	if PCWorkController.IsActive() then
+		PCWorkController.RequestExit()
+	end
+	if BuildCameraController.IsActive() then
+		BuildCameraController.Exit(true)
+	end
+	if ShopController.IsOpen() then
+		ShopController.Close()
+	end
+	if PotionShopController.IsOpen() then
+		PotionShopController.Close()
+	end
+	if WorkerManagerController.IsOpen() then
+		WorkerManagerController.Close()
+	end
+	if RebirthController.IsOpen() then
+		RebirthController.Close()
+	end
+	if OperatorConsoleController.IsOpen() then
+		OperatorConsoleController.Close()
+	end
+	if SkillTreeController.IsOpen() then
+		SkillTreeController.Close()
+	end
+	if InventoryController.IsOpen() then
+		InventoryController.Close()
+	end
+
+	actionInFlight = true
+	local ok, res = pcall(function()
+		return Remotes.RequestTeleport:InvokeServer(target)
+	end)
+	actionInFlight = false
+
+	if not ok or typeof(res) ~= "table" then
+		HUDController.ShowToast("Teleport failed, try again", true)
+		return
+	end
+
+	if res.Success then
+		HUDController.ShowToast(
+			if target == "Base" then "Teleported to Base!" else "Teleported to Lobby!",
+			false
+		)
+	elseif res.Message then
+		HUDController.ShowToast(tostring(res.Message), true)
+	end
+end
+
 local function onWorkstationRequested(plot: Model)
 	if not latestState or latestState.Ready ~= true then
 		HUDController.ShowToast("Profile is still loading", true)
@@ -913,7 +974,14 @@ local function invokeWorkbenchRemote(remote: RemoteFunction, ...: any): { [strin
 	return res
 end
 
-HUDController.Init(onBuildRequested, onWorkersRequested, onRebirthRequested, onSkillsRequested, onInventoryRequested)
+HUDController.Init(
+	onBuildRequested,
+	onWorkersRequested,
+	onRebirthRequested,
+	onSkillsRequested,
+	onInventoryRequested,
+	onTeleportRequested
+)
 ShopController.Init({
 	OnBuyItem = onBuyItemRequested,
 	OnBuyPCPart = onBuyPCPartRequested,

@@ -1,6 +1,6 @@
 # ARCHITECTURE.md — AI Slop Simulator
 
-> **Status Sinkronisasi:** Seluruh **45 script `.luau`** telah disinkronkan antara workspace lokal `src/` (via Rojo `v7.7.1`, [default.project.json](file:///d:/roblox/default.project.json) dengan `$ignoreUnknownInstances: true`) dan Roblox Studio Cloud (**v63**). File lokal di `src/` merupakan **Source of Truth** kode.
+> **Status Sinkronisasi:** Seluruh **45 script `.luau`** telah disinkronkan antara workspace lokal `src/` (via Rojo `v7.7.1`, [default.project.json](file:///d:/roblox/default.project.json) dengan `$ignoreUnknownInstances: true`) dan Roblox Studio Cloud (**v65**). File lokal di `src/` merupakan **Source of Truth** kode.
 
 ---
 
@@ -31,12 +31,12 @@ d:\roblox\
     │   ├── PotionConfig.luau   # 12 Potion (3 tier × 4 tipe: Cash 2x/3x/5x, Slop 2x/3x/5x, SpeedMaker 1.5x/2x/3x + WalkSpeed, Luck 1.5x/2x/3x reserved), MaxDuration 3600s, sanitizer & formatter
     │   ├── TrendConfig.luau    # 5 Global Trends (x1.0..x3.0), RotationSeconds = 120, formatter
     │   ├── RebirthConfig.luau  # Kurva biaya Rebirth (25K * 1.48^R), Money Multiplier (+0.4/R), & tier Building kelipatan 5/10
-    │   └── Remotes.luau        # Resolver aman 32 RemoteEvent & RemoteFunction dari ReplicatedStorage.Remotes
+    │   └── Remotes.luau        # Resolver aman 33 RemoteEvent & RemoteFunction dari ReplicatedStorage.Remotes
     ├── server/                 -> ServerScriptService
     │   ├── ServerMain.server.luau # Lifecycle player join/respawn (termasuk ApplyPlayerSkillSpeed)
     │   └── Services/
     │       ├── DataService.luau     # Load/Save Profile (v12), SessionLock, starter PartInventory, PotionInventory, ActivePotions, CustomPCs/WorkbenchPC, OverclockMode, LLMLevel, SkillLevels + migrasi aman slot/worker, RTBF
-    │       ├── PlotService.luau     # Assign/Release Plot_1..6 (+ bersihkan RoamingStaff), Building Upgrade tiers 0..4, Workstation & RooftopSign
+    │       ├── PlotService.luau     # Assign/Release Plot_1..6 (+ bersihkan RoamingStaff), Building Upgrade tiers 0..4, Workstation, TeleportPlayerToBase/Lobby & RooftopSign
     │       ├── GridService.luau     # Meja kantor + PCVisualBuilder CustomPC 3D & ServerVisualBuilder 15 tier Servers (ber-PromptAnchor), ComputeProduction (+skillLevels), FaultFX, WorkSeat
     │       ├── PCBuilderService.luau# Beli PC Parts, Install/Swap/Remove (cascade), FinishBuild (wajib nama saat rakit baru + filter), LoadPCForEdit
     │       ├── PCWorkService.luau   # Otoritas sesi duduk Use PC CustomPC (+click_mastery SkillLevels & PotionCombinedSlopMultiplier), blokir slot rusak, validasi jarak/slot, click cooldown 0.09s, exit
@@ -44,11 +44,11 @@ d:\roblox\
     │       ├── TrendService.luau    # Rotasi Global Trend 120s tanpa pengulangan berurutan
     │       ├── WorkerService.luau   # Hire (batas kapasitas SkillTreeConfig.GetMaxWorkers)/Assign (blokir ROAMING_WORKER)/Unassign/Fire roster Worker & tick XP + level-up
     │       ├── RoamingStaffService.luau # Spawn model 3D PC Technician & Server Engineer, patroli lorong, auto-repair slot (diskon durasi quick_repair) + XP
-    │       └── EconomyService.luau  # Player lock, BuyPCPart, BuyPotion, UsePotion, Workbench, Place/Move/Store, UploadPad (+PotionCash), Rebirth, Overclock, UpgradeLLM, UpgradeSkill, tick timer Potion & WalkSpeed
+    │       └── EconomyService.luau  # Player lock, BuyPCPart, BuyPotion, UsePotion, HandleTeleport, Workbench, Place/Move/Store, UploadPad (+PotionCash), Rebirth, Overclock, UpgradeLLM, UpgradeSkill, tick timer Potion & WalkSpeed
     └── client/                 -> StarterPlayer.StarterPlayerScripts
         ├── ClientMain.client.luau
         └── Client/
-            ├── HUDController.luau                 # Top strip (Cash/Slop/Trend), ActiveBoostsBar (timer pill Cash/Slop/Speed/Luck), tombol BAG [I] (+BagBadge), SKILLS [K] (+badge !), REBIRTH [T] (+badge !), WORKERS [R], BUILD [B] (+badge), objektif, toasts
+            ├── HUDController.luau                 # Top strip (Cash/Slop/Trend), TeleportBar (BASE & LOBBY), ActiveBoostsBar (timer pill Cash/Slop/Speed/Luck), tombol BAG [I] (+BagBadge), SKILLS [K] (+badge !), REBIRTH [T] (+badge !), WORKERS [R], BUILD [B] (+badge), objektif, toasts
             ├── InventoryController.luau           # Modal AISlopInventoryModal (BAG [I]): 4 tab (Potions USE/EXTEND/UPGRADE, Parts + 7 filter kategori, Servers, PCs), status IN OFFICE vs tombol PLACE
             ├── PotionShopController.luau          # Modal AISlopPotionShopModal (POTION LAB): 5 tab filter (All/Cash/Slop/Speed/Luck), 12 kartu potion & stok bag real-time
             ├── SkillTreeController.luau           # Modal AISlopSkillTreeModal: header summary pill (Cash/Slop mult + PC/Staff cap), inspector node kanan, & upgrade berbasis Cash
@@ -84,11 +84,11 @@ d:\roblox\
 - **`ServerStorage.Templates.WorkstationBuilding`** (`ModelStreamingMode = Atomic`): Gedung kecil `WORKSTATION / PC BUILDER LAB` (`18x12x22`) + `WalkwayConnector` flush ke pintu samping kantor utama + `BuildDesk` (`CaseBuildPad` `"PC BUILD ZONE"`, `CaseAnchor`, lampu meja overhead, dan `PromptAnchor.WorkstationPrompt` `[E]`).
 - **`Workspace.WorldBlockout` (`CentralHub` + kota):** `CentralHub` memuat `ShopBuildingShell` (`"TOWN SHOP HUB"`, `ModelStreamingMode = Persistent`) dengan **3 counter toko fisik** (`PCShopCounter` → `"PC PARTS STORE"` / `ShopStation = "PCParts"`, `ServerShopCounter` → `"SERVER STORE"`, `WorkerHireCounter` → `"HIRE STAFF"`), ditambah kios eksterior **`PotionShopCounter`** (`POTION LAB` di `EastKioskPad` `(32, 0.2, 10)` dengan 4 props botol neon & `ShopPrompt` `ShopStation = "Potions"`), `Roads`, `TownBlocks`, dan `Mountains`.
 - **`Workspace.StreetBillboard`:** Billboard Global Trend 2-sisi di sisi Selatan Central Hub `(0, 16.5, 38)`.
-- **`ReplicatedStorage.Remotes` (`32` instance):** Folder instance Remote standar (dikelola di Studio).
+- **`ReplicatedStorage.Remotes` (`33` instance):** Folder instance Remote standar (dikelola di Studio).
 
 ---
 
-## 3. Daftar Remote (`ReplicatedStorage.Remotes` — `32` Remote)
+## 3. Daftar Remote (`ReplicatedStorage.Remotes` — `33` Remote)
 
 | Nama Remote | Tipe | Arah | Fungsi & Validasi |
 | :--- | :--- | :--- | :--- |
@@ -115,6 +115,7 @@ d:\roblox\
 | `RequestSetOverclock` | `RemoteFunction` | C → S | Ubah mode Overclock (`"Off"`/`"Turbo"`/`"Extreme"`): wajib di dekat `OperatorDesk` (`<= 18` stud, `TOO_FAR`), hitung ulang `SlopPerSecond` & sesi kerja aktif |
 | `RequestUpgradeLLM` | `RemoteFunction` | C → S | Upgrade model LLM perusahaan ke tier berikutnya (`Lv.1..15`): wajib di dekat `OperatorDesk` (`<= 18` stud, `TOO_FAR`), validasi `MAX_LEVEL`/`INSUFFICIENT_CASH`, naikkan `LLMValueMultiplier`, `LLMSlopMultiplier` & `MaxSlop` |
 | `RequestUpgradeSkill` | `RemoteFunction` | C → S | Unlock/upgrade node Skill Tree berbasis `Cash` (`12` node aktif: Ekonomi, Produksi, Ekspansi, Mobilitas, Operasi); validasi `COMING_SOON`, `MAX_LEVEL`, `REQUIREMENTS_NOT_MET`, & `INSUFFICIENT_CASH`; permanen lintas Rebirth |
+| `RequestTeleport` | `RemoteFunction` | C → S | Teleport cepat ke `"Base"` (`PlotSpawn`) atau `"Lobby"` (`SpawnLocation` / `HubCenterPad`): paksa keluar sesi `Use PC`, cooldown server `1.5` detik (`COOLDOWN`), & validasi target (`INVALID_TARGET`) |
 | `RequestRepairSlot` | `RemoteFunction` | C → S | Perbaiki VGA PC rusak (`Slot_1..10`) atau maintain Server down (`Slot_11..15`): wajib di dekat slot (`<= 16` stud, `TOO_FAR`), bersihkan `BrokenSlots[slot]` & visual fault, pulihkan produksi |
 | `RequestPCClick` | `RemoteEvent` | C → S | Trigger klik kerja manual saat duduk di PC tanpa Worker & sehat; cooldown server `0.09s` |
 | `RequestExitPC` | `RemoteEvent` | C → S | Keluar dari sesi duduk `Use PC` dan berdiri dari `WorkSeat` |

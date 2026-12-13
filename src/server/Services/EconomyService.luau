@@ -51,12 +51,14 @@ export type PlayerProfile = {
 	NextPCSeq: number,
 	WorkbenchPC: PCPartCatalog.WorkbenchState,
 	LastUploadTime: number,
+	LastTeleportTime: number,
 	LastActionTime: number,
 	ActionLocked: boolean,
 }
 
 local ACTION_COOLDOWN = 0.25
 local UPLOAD_COOLDOWN = 2.0
+local TELEPORT_COOLDOWN = 1.5
 
 local EconomyService = {}
 
@@ -1253,6 +1255,53 @@ function EconomyService.HandleUsePotion(player: Player, potionId: any, extraArg:
 	end)
 end
 
+function EconomyService.HandleTeleport(player: Player, target: any, extraArg: any): { [string]: any }
+	return withPlayerLock(player, function(profile)
+		if extraArg ~= nil then
+			return { Success = false, Code = "INVALID_PAYLOAD", Message = "Invalid teleport request" }
+		end
+		if target ~= "Base" and target ~= "Lobby" then
+			return { Success = false, Code = "INVALID_TARGET", Message = "Invalid teleport destination" }
+		end
+
+		local serverNow = workspace:GetServerTimeNow()
+		if profile.LastTeleportTime > 0 then
+			local remaining = (profile.LastTeleportTime + TELEPORT_COOLDOWN) - serverNow
+			if remaining > 0.01 then
+				return {
+					Success = false,
+					Code = "COOLDOWN",
+					Remaining = remaining,
+					Message = string.format("Teleport cooldown: %.1fs", remaining),
+				}
+			end
+		end
+
+		PCWorkService.ForceExitPlayer(player)
+
+		local ok: boolean, errMsg: string?
+		if target == "Base" then
+			ok, errMsg = PlotService.TeleportPlayerToBase(player)
+		else
+			ok, errMsg = PlotService.TeleportPlayerToLobby(player)
+		end
+
+		if not ok then
+			return {
+				Success = false,
+				Code = "TELEPORT_FAILED",
+				Message = errMsg or "Could not teleport right now",
+			}
+		end
+
+		profile.LastTeleportTime = serverNow
+		return {
+			Success = true,
+			Target = target,
+		}
+	end)
+end
+
 function EconomyService.HandleRepairSlot(player: Player, slotIndex: any, extraArg: any): { [string]: any }
 	return withPlayerLock(player, function(profile)
 		if extraArg ~= nil then
@@ -1641,6 +1690,7 @@ function EconomyService.OnPlayerAdded(player: Player)
 		NextPCSeq = loadedData.NextPCSeq,
 		WorkbenchPC = loadedData.WorkbenchPC,
 		LastUploadTime = 0,
+		LastTeleportTime = 0,
 		LastActionTime = 0,
 		ActionLocked = false,
 	}
@@ -1781,6 +1831,10 @@ function EconomyService.Init()
 
 	Remotes.RequestUsePotion.OnServerInvoke = function(player: Player, potionId: any, extraArg: any)
 		return EconomyService.HandleUsePotion(player, potionId, extraArg)
+	end
+
+	Remotes.RequestTeleport.OnServerInvoke = function(player: Player, target: any, extraArg: any)
+		return EconomyService.HandleTeleport(player, target, extraArg)
 	end
 
 	Remotes.RequestWorkbenchInstall.OnServerInvoke = function(player: Player, partId: any, extraArg: any)

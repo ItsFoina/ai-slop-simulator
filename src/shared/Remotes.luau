@@ -38,6 +38,7 @@ local Remotes = {
 	RequestRepairSlot = getRemote("RequestRepairSlot") :: RemoteFunction,
 	RequestUpgradeLLM = getRemote("RequestUpgradeLLM") :: RemoteFunction,
 	RequestUpgradeSkill = getRemote("RequestUpgradeSkill") :: RemoteFunction,
+	RequestTeleport = getRemote("RequestTeleport") :: RemoteFunction,
 	RequestState = getRemote("RequestState") :: RemoteFunction,
 	RequestTrend = getRemote("RequestTrend") :: RemoteFunction,
 	RequestPCClick = getRemote("RequestPCClick") :: RemoteEvent,

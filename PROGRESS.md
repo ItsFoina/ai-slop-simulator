@@ -1,7 +1,7 @@
 # PROGRESS.md — AI Slop Simulator
 
 - **Place:** `slop simulator` (`placeId: 79726775281619`, `universeId: 10785761110`)
-- **Versi Cloud Terakhir:** **v63** (`TeamCreate`)
+- **Versi Cloud Terakhir:** **v65** (`TeamCreate`)
 - **Toolchain Lokal:** Rojo **`v7.7.1`** (via Aftman global) + Studio MCP + GitHub (`https://github.com/ItsFoina/ai-slop-simulator.git`)
 
 ---
@@ -59,12 +59,16 @@
   - Membangun otoritas & persistensi server di [DataService.luau](file:///d:/roblox/src/server/Services/DataService.luau) (`SCHEMA_VERSION = 12`, `PotionInventory` & `ActivePotions`), [PotionService.luau](file:///d:/roblox/src/server/Services/PotionService.luau), [PCWorkService.luau](file:///d:/roblox/src/server/Services/PCWorkService.luau), dan [EconomyService.luau](file:///d:/roblox/src/server/Services/EconomyService.luau) (`HandleBuyPotion` validasi jarak `PotionShopCounter`, `HandleUsePotion`, stack durasi hingga `3600s`, guard `HIGHER_BOOST_ACTIVE`, multiplier `Cash`/`Slop`/`SpeedMaker`/`WalkSpeed` & loop tick/expired per detik).
   - Membangun UI toko [PotionShopController.luau](file:///d:/roblox/src/client/Client/PotionShopController.luau) (`AISlopPotionShopModal`), mengaktifkan tombol `USE` / `EXTEND` / `UPGRADE` pada tab `POTIONS` di [InventoryController.luau](file:///d:/roblox/src/client/Client/InventoryController.luau), menambahkan strip timer `ActiveBoostsBar` di [HUDController.luau](file:///d:/roblox/src/client/Client/HUDController.luau), preview payout di [TownHubController.luau](file:///d:/roblox/src/client/Client/TownHubController.luau), & pengkabelan penuh di [ClientMain.client.luau](file:///d:/roblox/src/client/ClientMain.client.luau).
   - Lolos **`rojo build`** (`exit 0`), sync **45 script**, tersimpan ke Cloud **v63**, dan lolos Playtest QA Studio (`TOO_FAR` ditolak di luar kiosk, `POTION LAB` `12` kartu + filter `Cash`/`SpeedMaker`, beli `5` potion `BagBadge 6 -> 11`, klik `USE` di `BAG [I]` menyalakan boost & mengubah kartu tier lebih tinggi menjadi `UPGRADE`, `Slop/s 8,532.40 -> 25,597.20` persis `3.0x`, `WalkSpeed 25.60 -> 30.72` persis `1.2x`, upgrade `potion_cash_2` `3x Cash` lalu `potion_cash_1` ditolak `HIGHER_BOOST_ACTIVE`, `ActiveBoostsBar` tampil di `Y=66.0` di bawah `TopStatusStrip` `60.0` dengan 4 pill timer aktif tanpa overlap + expired otomatis, `0` error Luau baru di console, serta inspeksi screenshot `I2_PotionLab_Shop`, `I2_Inventory_Potions`, `I2_HUD_ActiveBoosts`).
+- [x] **Tombol Quick Teleport `BASE` & `LOBBY` — HUD & Server (v65):**
+  - Menambahkan `RequestTeleport` di `ReplicatedStorage.Remotes` (**33 Remote**) & [Remotes.luau](file:///d:/roblox/src/shared/Remotes.luau), fungsi `TeleportPlayerToBase` & `TeleportPlayerToLobby` di [PlotService.luau](file:///d:/roblox/src/server/Services/PlotService.luau) (reset velocity, validasi plot/SpawnLocation/`HubCenterPad`), serta `HandleTeleport` dengan cooldown `1.5s`, validasi target `Base`/`Lobby`, & keluar paksa `PCWorkService` di [EconomyService.luau](file:///d:/roblox/src/server/Services/EconomyService.luau).
+  - Menambahkan strip `TeleportBar` dengan 2 tombol responsif (`BaseButton` `#38E8FF` & `LobbyButton` `#FFD147`) di [HUDController.luau](file:///d:/roblox/src/client/Client/HUDController.luau) serta pengkabelan tutup modal & anti-spam di [ClientMain.client.luau](file:///d:/roblox/src/client/ClientMain.client.luau).
+  - Lolos **`rojo build`** (`exit 0`), sync **45 script**, tersimpan ke Cloud **v65**, dan lolos Playtest QA Studio (`LobbyButton` memindahkan karakter ke `(0, 3.36, 10)` jarak `0.64` stud dari lobi, `COOLDOWN` `1.5s` & `INVALID_TARGET` ditolak server, `BaseButton` mengembalikan ke `PlotSpawn` `(-64, 4, -144)` jarak `0.00` stud, inspeksi screenshot `TP_HUD_Lobby`, `0` error Luau baru di console).
 
 ---
 
 ## Sedang Dikerjakan
 
-- **Slices I1–I2 Selesai (`v63`):** Fitur Inventory terpadu (`BAG [I]`) dan sistem **Potion Boosts** (`Cash`, `Slop`, `Speed Maker`, `Luck`) beserta kios `POTION LAB` & HUD timer aktif & teruji lengkap.
+- **Slices I1–I2 & Quick Teleport Selesai (`v65`):** Fitur Inventory (`BAG [I]`), Potion Boosts (`POTION LAB`), dan tombol Quick Teleport `BASE` / `LOBBY` aktif & teruji lengkap.
 
 ---
 

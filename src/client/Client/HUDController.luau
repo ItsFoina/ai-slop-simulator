@@ -65,6 +65,9 @@ local bagCountBadge: TextLabel
 local buildButton: TextButton
 local buildKeyHint: TextLabel
 local inventoryBadge: TextLabel
+local teleportBar: Frame
+local baseTeleportButton: TextButton
+local lobbyTeleportButton: TextButton
 local toastContainer: Frame
 
 local currentState: { [string]: any }? = nil
@@ -225,6 +228,9 @@ function HUDController.SetWorkMode(active: boolean)
 	if inventoryButton then
 		inventoryButton.Visible = not active
 	end
+	if teleportBar then
+		teleportBar.Visible = not active
+	end
 end
 
 local function formatMultText(mult: number): string
@@ -350,6 +356,12 @@ function HUDController.RecalculateLayoutForViewport(viewportWidth: number, _view
 		if toastContainer then
 			toastContainer.Position = UDim2.new(0.5, 0, 0, 134)
 		end
+		if teleportBar and baseTeleportButton and lobbyTeleportButton then
+			teleportBar.Position = UDim2.new(0, 10, 0, 122)
+			teleportBar.Size = UDim2.fromOffset(164, 32)
+			baseTeleportButton.Size = UDim2.fromOffset(78, 32)
+			lobbyTeleportButton.Size = UDim2.fromOffset(78, 32)
+		end
 	else
 		-- Mobile Landscape / Tablet / Desktop: single horizontal row clear of top-left CoreUI
 		local barH = if viewportWidth < 900 then 44 else 50
@@ -384,6 +396,19 @@ function HUDController.RecalculateLayoutForViewport(viewportWidth: number, _view
 		end
 		if toastContainer then
 			toastContainer.Position = UDim2.new(0.5, 0, 0, barH + 60)
+		end
+		if teleportBar and baseTeleportButton and lobbyTeleportButton then
+			if viewportWidth < 900 then
+				teleportBar.Position = UDim2.new(0, 12, 0, 62)
+				teleportBar.Size = UDim2.fromOffset(180, 34)
+				baseTeleportButton.Size = UDim2.fromOffset(86, 34)
+				lobbyTeleportButton.Size = UDim2.fromOffset(86, 34)
+			else
+				teleportBar.Position = UDim2.new(0, 14, 0, 12)
+				teleportBar.Size = UDim2.fromOffset(192, 38)
+				baseTeleportButton.Size = UDim2.fromOffset(92, 38)
+				lobbyTeleportButton.Size = UDim2.fromOffset(92, 38)
+			end
 		end
 	end
 end
@@ -548,7 +573,8 @@ function HUDController.Init(
 	onWorkersRequested: (() -> ())?,
 	onRebirthRequested: (() -> ())?,
 	onSkillsRequested: (() -> ())?,
-	onInventoryRequested: (() -> ())?
+	onInventoryRequested: (() -> ())?,
+	onTeleportRequested: ((target: "Base" | "Lobby") -> ())?
 )
 	local existing = playerGui:FindFirstChild("AISlopHUD")
 	if existing then
@@ -561,6 +587,63 @@ function HUDController.Init(
 	screenGui.ResetOnSpawn = false
 	screenGui.ZIndexBehavior = Enum.ZIndexBehavior.Sibling
 	screenGui.Parent = playerGui
+
+	-- Top-Left Quick Teleport Strip (BASE & LOBBY)
+	teleportBar = Instance.new("Frame")
+	teleportBar.Name = "TeleportBar"
+	teleportBar.AnchorPoint = Vector2.new(0, 0)
+	teleportBar.Position = UDim2.new(0, 14, 0, 12)
+	teleportBar.Size = UDim2.fromOffset(192, 38)
+	teleportBar.BackgroundTransparency = 1
+	teleportBar.Parent = screenGui
+
+	local tpLayout = Instance.new("UIListLayout")
+	tpLayout.FillDirection = Enum.FillDirection.Horizontal
+	tpLayout.Padding = UDim.new(0, 8)
+	tpLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	tpLayout.Parent = teleportBar
+
+	local function createTeleportButton(name: string, order: number, labelText: string, strokeHex: string, target: "Base" | "Lobby"): TextButton
+		local btn = Instance.new("TextButton")
+		btn.Name = name
+		btn.LayoutOrder = order
+		btn.Size = UDim2.fromOffset(92, 38)
+		btn.BackgroundColor3 = Color3.fromHex("#1E2636")
+		btn.AutoButtonColor = false
+		btn.Font = Enum.Font.GothamBlack
+		btn.Text = labelText
+		btn.TextColor3 = Color3.fromHex("#FFFFFF")
+		btn.TextScaled = true
+		addCorner(btn, 10)
+		addStroke(btn, strokeHex, 2)
+		addTextConstraint(btn, 11, 16)
+		btn.Parent = teleportBar
+
+		local btnScale = Instance.new("UIScale")
+		btnScale.Scale = 1
+		btnScale.Parent = btn
+
+		btn.MouseButton1Down:Connect(function()
+			TweenService:Create(btnScale, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				Scale = 0.94,
+			}):Play()
+		end)
+		btn.MouseButton1Up:Connect(function()
+			TweenService:Create(btnScale, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				Scale = 1,
+			}):Play()
+		end)
+		btn.Activated:Connect(function()
+			if onTeleportRequested then
+				onTeleportRequested(target)
+			end
+		end)
+
+		return btn
+	end
+
+	baseTeleportButton = createTeleportButton("BaseButton", 1, "BASE", "#38E8FF", "Base")
+	lobbyTeleportButton = createTeleportButton("LobbyButton", 2, "LOBBY", "#FFD147", "Lobby")
 
 	-- Top Center-Right Status Strip (leaves top-left clear for CoreUI)
 	topStrip = Instance.new("Frame")
