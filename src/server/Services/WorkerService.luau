@@ -95,7 +95,9 @@ function WorkerService.AssignWorker(
 		return false, "NOT_OWNED", "Worker not found in roster", nil
 	end
 	if WorkerConfig.IsRoamingRole(worker.RoleId) then
-		return false, "ROAMING_WORKER", "PC Technicians automatically patrol your office!", nil
+		local role = WorkerConfig.GetRole(worker.RoleId)
+		local roleName = if role then role.Name else "Specialist"
+		return false, "ROAMING_WORKER", roleName .. "s automatically patrol your office!", nil
 	end
 	if not GridConfig.IsValidSlot(slotIndex) then
 		return false, "INVALID_SLOT", "Invalid slot", nil

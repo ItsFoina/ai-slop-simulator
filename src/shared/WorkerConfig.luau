@@ -1,7 +1,7 @@
 --!strict
 local WorkerConfig = {}
 
-export type WorkerJobType = "PC" | "PCTech"
+export type WorkerJobType = "PC" | "PCTech" | "ServerTech"
 
 export type WorkerRoleDef = {
 	Id: string,
@@ -100,6 +100,21 @@ WorkerConfig.Roles = {
 		AccentHex = "#FF9F1C",
 		IconText = "TEC",
 	},
+	server_engineer = {
+		Id = "server_engineer",
+		Name = "Server Engineer",
+		HirePrice = 3200,
+		BaseMultiplier = 1.0,
+		SkillBonusPerLevel = 0.0,
+		JobType = "ServerTech",
+		WalkSpeed = 11.5,
+		BaseRepairSeconds = 3.2,
+		RepairSpeedPerLevel = 0.11,
+		Description = "Roams office & maintains broken Servers",
+		Order = 5,
+		AccentHex = "#39FF88",
+		IconText = "SRV",
+	},
 } :: { [string]: WorkerRoleDef }
 
 local function round2(value: number): number
@@ -125,6 +140,11 @@ end
 function WorkerConfig.IsPCTechnician(roleId: string?): boolean
 	local role = WorkerConfig.GetRole(roleId)
 	return role ~= nil and role.JobType == "PCTech"
+end
+
+function WorkerConfig.IsServerEngineer(roleId: string?): boolean
+	local role = WorkerConfig.GetRole(roleId)
+	return role ~= nil and role.JobType == "ServerTech"
 end
 
 function WorkerConfig.GetRepairDuration(roleId: string, level: number): number

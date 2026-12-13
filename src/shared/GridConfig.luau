@@ -142,11 +142,22 @@ local function formatSpeedLabel(bonus: number): string
 	return "+" .. tostring(math.floor(bonus * 100 + 0.5)) .. "%"
 end
 
-function GridConfig.GetGlobalSpeedBonus(gridSlots: { [any]: string }?, ignoreSlot: number?): number
+function GridConfig.IsSlotBroken(brokenSlots: { [any]: boolean }?, slotIndex: number): boolean
+	if typeof(brokenSlots) ~= "table" then
+		return false
+	end
+	return brokenSlots[slotIndex] == true or brokenSlots[tostring(slotIndex)] == true
+end
+
+function GridConfig.GetGlobalSpeedBonus(
+	gridSlots: { [any]: string }?,
+	ignoreSlot: number?,
+	brokenSlots: { [any]: boolean }?
+): number
 	local clean = normalizeGrid(gridSlots)
 	local bonus = 0
 	for slotIdx = 1, GridConfig.TotalSlots do
-		if slotIdx ~= ignoreSlot then
+		if slotIdx ~= ignoreSlot and not GridConfig.IsSlotBroken(brokenSlots, slotIdx) then
 			local itemId = clean[slotIdx]
 			local def = if itemId then ItemCatalog.GetItem(itemId) else nil
 			if def and def.GlobalSpeedBonus and def.GlobalSpeedBonus > 0 then
@@ -155,13 +166,6 @@ function GridConfig.GetGlobalSpeedBonus(gridSlots: { [any]: string }?, ignoreSlo
 		end
 	end
 	return bonus
-end
-
-function GridConfig.IsSlotBroken(brokenSlots: { [any]: boolean }?, slotIndex: number): boolean
-	if typeof(brokenSlots) ~= "table" then
-		return false
-	end
-	return brokenSlots[slotIndex] == true or brokenSlots[tostring(slotIndex)] == true
 end
 
 function GridConfig.ComputeSlotManualClick(
@@ -194,7 +198,7 @@ function GridConfig.ComputeSlotManualClick(
 		return 0
 	end
 
-	local speedBonus = GridConfig.GetGlobalSpeedBonus(clean)
+	local speedBonus = GridConfig.GetGlobalSpeedBonus(clean, nil, brokenSlots)
 	local ocMult = OverclockConfig.GetMultiplier(overclockMode)
 	return round2(stats.SlopPerClick * (1 + speedBonus) * ocMult)
 end
@@ -233,7 +237,7 @@ function GridConfig.ComputeSlotAutoRate(
 		return 0
 	end
 
-	local speedBonus = GridConfig.GetGlobalSpeedBonus(clean)
+	local speedBonus = GridConfig.GetGlobalSpeedBonus(clean, nil, brokenSlots)
 	local workerMult = WorkerConfig.GetEffectiveMultiplier(worker.RoleId, worker.Level or 1)
 	local ocMult = OverclockConfig.GetMultiplier(overclockMode)
 	return round2(stats.AutoBaseSlopPerSecond * (1 + speedBonus) * workerMult * ocMult)
@@ -245,7 +249,8 @@ function GridConfig.PreviewWorkerAutoRate(
 	roleId: string,
 	level: number?,
 	customPCs: { [string]: PCPartCatalog.CustomPCRecord }?,
-	overclockMode: OverclockConfig.OverclockMode?
+	overclockMode: OverclockConfig.OverclockMode?,
+	brokenSlots: { [any]: boolean }?
 ): number
 	if not GridConfig.IsValidSlot(slotIndex) then
 		return 0
@@ -264,7 +269,7 @@ function GridConfig.PreviewWorkerAutoRate(
 		return 0
 	end
 
-	local speedBonus = GridConfig.GetGlobalSpeedBonus(clean)
+	local speedBonus = GridConfig.GetGlobalSpeedBonus(clean, nil, brokenSlots)
 	local workerMult = WorkerConfig.GetEffectiveMultiplier(roleId, level or 1)
 	local ocMult = OverclockConfig.GetMultiplier(overclockMode)
 	return round2(stats.AutoBaseSlopPerSecond * (1 + speedBonus) * workerMult * ocMult)
@@ -291,7 +296,7 @@ function GridConfig.ComputeProduction(
 			if def.StorageBonus then
 				maxSlop += def.StorageBonus
 			end
-			if def.GlobalSpeedBonus and def.GlobalSpeedBonus > 0 then
+			if def.GlobalSpeedBonus and def.GlobalSpeedBonus > 0 and not GridConfig.IsSlotBroken(brokenSlots, slotIdx) then
 				table.insert(activeLinks, {
 					FromSlot = slotIdx,
 					ToSlot = slotIdx,

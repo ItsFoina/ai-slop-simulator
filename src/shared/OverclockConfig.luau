@@ -17,8 +17,15 @@ export type OverclockTierDef = {
 
 OverclockConfig.ManualClickBreakMultiplier = 0.35
 OverclockConfig.PlayerRepairHoldSeconds = 1.5
+OverclockConfig.PlayerServerMaintainHoldSeconds = 1.8
 OverclockConfig.MaxOperatorDistance = 18
 OverclockConfig.MaxRepairDistance = 16
+OverclockConfig.ServerBreakChancePerTick = 0.008
+OverclockConfig.ServerOverclockBreakMultiplier = {
+	Off = 1.0,
+	Turbo = 1.4,
+	Extreme = 2.0,
+} :: { [string]: number }
 
 OverclockConfig.Tiers = {
 	Off = {
@@ -73,6 +80,13 @@ function OverclockConfig.GetMultiplier(mode: any): number
 		return 1.0
 	end
 	return 1.0 + tier.SlopBonus
+end
+
+function OverclockConfig.GetServerBreakChance(mode: any): number
+	local mult = if typeof(mode) == "string"
+		then (OverclockConfig.ServerOverclockBreakMultiplier[mode] or 1.0)
+		else 1.0
+	return OverclockConfig.ServerBreakChancePerTick * mult
 end
 
 function OverclockConfig.GetSortedTiers(): { OverclockTierDef }

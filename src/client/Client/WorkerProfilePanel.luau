@@ -166,14 +166,18 @@ function WorkerProfilePanel.Update(worker: WorkerConfig.WorkerRecord?, state: { 
 	end
 
 	if isRoaming then
-		statusLabel.Text = "Patrolling Office • Auto-Repairs Broken PCs"
-		statusLabel.TextColor3 = Color3.fromHex("#FF9F1C")
-		statusStroke.Color = Color3.fromHex("#FF9F1C")
+		local isServerEng = WorkerConfig.IsServerEngineer(worker.RoleId)
+		local roamAccent = if isServerEng then "#39FF88" else "#FF9F1C"
+		statusLabel.Text = if isServerEng
+			then "Patrolling Office • Auto-Maintains Servers"
+			else "Patrolling Office • Auto-Repairs Broken PCs"
+		statusLabel.TextColor3 = Color3.fromHex(roamAccent)
+		statusStroke.Color = Color3.fromHex(roamAccent)
 
 		assignButton.BackgroundColor3 = Color3.fromHex("#273145")
-		assignButton.TextColor3 = Color3.fromHex("#FF9F1C")
+		assignButton.TextColor3 = Color3.fromHex(roamAccent)
 		assignButton.Text = "Auto-Patrol Active"
-		assignStroke.Color = Color3.fromHex("#FF9F1C")
+		assignStroke.Color = Color3.fromHex(roamAccent)
 	elseif assignedSlot then
 		local gridSlots = if state and typeof(state.GridSlots) == "table" then state.GridSlots else nil
 		local customPCs = if state and typeof(state.CustomPCs) == "table" then state.CustomPCs else nil
@@ -181,7 +185,8 @@ function WorkerProfilePanel.Update(worker: WorkerConfig.WorkerRecord?, state: { 
 		local pcRec = if customPCs and pcId then customPCs[pcId] else nil
 		local pcName = if pcRec and typeof(pcRec.Name) == "string" then pcRec.Name else "Custom PC"
 		local overclockMode = if state then state.OverclockMode else nil
-		local rate = GridConfig.PreviewWorkerAutoRate(gridSlots, assignedSlot, worker.RoleId, worker.Level, customPCs, overclockMode)
+		local brokenSlots = if state and typeof(state.BrokenSlots) == "table" then state.BrokenSlots else nil
+		local rate = GridConfig.PreviewWorkerAutoRate(gridSlots, assignedSlot, worker.RoleId, worker.Level, customPCs, overclockMode, brokenSlots)
 		statusLabel.Text = "Slot " .. tostring(assignedSlot) .. " • " .. pcName .. " (+" .. ItemCatalog.FormatNumber(rate) .. "/s)"
 		statusLabel.TextColor3 = Color3.fromHex("#39FF88")
 		statusStroke.Color = Color3.fromHex("#22C55E")

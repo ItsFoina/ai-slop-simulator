@@ -5,6 +5,7 @@ local RunService = game:GetService("RunService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GridConfig = require(Shared:WaitForChild("GridConfig"))
+local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
 local PCPartCatalog = require(Shared:WaitForChild("PCPartCatalog"))
 local WorkerConfig = require(Shared:WaitForChild("WorkerConfig"))
 
@@ -13,7 +14,7 @@ local RoamingStaffService = {}
 export type Deps = {
 	GetProfile: (number) -> any,
 	GetPlotByUserId: (number) -> Model?,
-	OnAutoRepairPC: (number, number, string) -> boolean,
+	OnAutoRepairSlot: (number, number, string) -> boolean,
 }
 
 type AgentState = "Patrolling" | "MovingToFault" | "Repairing"
@@ -95,7 +96,10 @@ end
 
 local function buildTechModel(worker: WorkerConfig.WorkerRecord): TechModelRefs
 	local roleDef = WorkerConfig.GetRole(worker.RoleId)
+	local isServerEng = WorkerConfig.IsServerEngineer(worker.RoleId)
 	local accent = if roleDef then roleDef.AccentHex else "#FF9F1C"
+	local toolColor = if isServerEng then "#39FF88" else "#38E8FF"
+	local toolBodyHex = if isServerEng then "#1E2636" else "#CBD5E1"
 
 	local model = Instance.new("Model")
 	model.Name = "Tech_" .. worker.Id
@@ -106,11 +110,23 @@ local function buildTechModel(worker: WorkerConfig.WorkerRecord): TechModelRefs
 	local belt = makeBodyPart(model, "ToolBelt", Vector3.new(1.32, 0.24, 0.72), "#141923")
 	local leftArm = makeBodyPart(model, "LeftArm", Vector3.new(0.42, 1.25, 0.42), accent)
 	local rightArm = makeBodyPart(model, "RightArm", Vector3.new(0.42, 1.25, 0.42), accent)
-	local wrenchHandle = makeBodyPart(model, "WrenchHandle", Vector3.new(0.14, 0.14, 0.95), "#CBD5E1", Enum.Material.Metal)
-	local wrenchHead = makeBodyPart(model, "WrenchHead", Vector3.new(0.34, 0.14, 0.28), "#38E8FF", Enum.Material.Neon)
+	local wrenchHandle = makeBodyPart(
+		model,
+		"WrenchHandle",
+		if isServerEng then Vector3.new(0.45, 0.08, 0.72) else Vector3.new(0.14, 0.14, 0.95),
+		toolBodyHex,
+		if isServerEng then Enum.Material.SmoothPlastic else Enum.Material.Metal
+	)
+	local wrenchHead = makeBodyPart(
+		model,
+		"WrenchHead",
+		if isServerEng then Vector3.new(0.36, 0.1, 0.52) else Vector3.new(0.34, 0.14, 0.28),
+		toolColor,
+		Enum.Material.Neon
+	)
 	local head = makeBodyPart(model, "Head", Vector3.new(0.95, 0.95, 0.95), "#F1C27D")
 	local hardHat = makeBodyPart(model, "HardHat", Vector3.new(1.08, 0.36, 1.12), accent)
-	local visor = makeBodyPart(model, "Visor", Vector3.new(0.84, 0.24, 0.16), "#38E8FF", Enum.Material.Neon)
+	local visor = makeBodyPart(model, "Visor", Vector3.new(0.84, 0.24, 0.16), toolColor, Enum.Material.Neon)
 
 	-- Billboard overhead with Name + live Patrol/Repair Status
 	local bb = Instance.new("BillboardGui")
@@ -268,21 +284,27 @@ local function positionTechModel(agent: RoamingAgent, floorCF: CFrame, isMoving:
 	refs.Model.WorldPivot = rootWorldCF
 end
 
-local function updateStatusLabel(agent: RoamingAgent)
+local function updateStatusLabel(agent: RoamingAgent, isServerTech: boolean)
 	local lbl = agent.Refs.StatusLabel
 	if agent.State == "Patrolling" then
 		lbl.Text = "PATROLLING"
 		lbl.TextColor3 = Color3.fromHex("#38E8FF")
 		agent.Refs.RepairFX.Enabled = false
 	elseif agent.State == "MovingToFault" then
-		lbl.Text = if agent.TargetSlot
-			then ("PC #" .. tostring(agent.TargetSlot) .. " FAULT")
-			else "MOVING TO PC"
+		if isServerTech then
+			lbl.Text = if agent.TargetSlot
+				then ("SRV #" .. tostring(agent.TargetSlot) .. " DOWN")
+				else "MOVING TO SRV"
+		else
+			lbl.Text = if agent.TargetSlot
+				then ("PC #" .. tostring(agent.TargetSlot) .. " FAULT")
+				else "MOVING TO PC"
+		end
 		lbl.TextColor3 = Color3.fromHex("#FFD147")
 		agent.Refs.RepairFX.Enabled = false
 	else
 		local pct = math.clamp(math.floor((agent.RepairElapsed / math.max(0.1, agent.RepairDuration)) * 100), 0, 99)
-		lbl.Text = "FIXING " .. tostring(pct) .. "%"
+		lbl.Text = (if isServerTech then "MAINTAIN " else "FIXING ") .. tostring(pct) .. "%"
 		lbl.TextColor3 = Color3.fromHex("#39FF88")
 		agent.Refs.RepairFX.Enabled = true
 	end
@@ -302,7 +324,7 @@ local function ensureFolder(plot: Model): Folder
 	return created
 end
 
-local function isBrokenCustomPC(profile: any, slotIdx: number): boolean
+local function isBrokenTargetSlot(profile: any, slotIdx: number, isServerTech: boolean): boolean
 	if typeof(profile) ~= "table" or typeof(profile.BrokenSlots) ~= "table" then
 		return false
 	end
@@ -310,7 +332,11 @@ local function isBrokenCustomPC(profile: any, slotIdx: number): boolean
 		return false
 	end
 	local itemId = if typeof(profile.GridSlots) == "table" then profile.GridSlots[slotIdx] else nil
-	return PCPartCatalog.GetCustomPC(profile.CustomPCs, itemId) ~= nil
+	if isServerTech then
+		return GridConfig.GetSlotType(slotIdx) == "Server" and ItemCatalog.IsServer(itemId)
+	else
+		return GridConfig.GetSlotType(slotIdx) == "PC" and PCPartCatalog.GetCustomPC(profile.CustomPCs, itemId) ~= nil
+	end
 end
 
 local function computeSlotRoute(plot: Model, curLocal: Vector3, slotIdx: number): ({ Vector3 }?, Vector3?)
@@ -322,12 +348,20 @@ local function computeSlotRoute(plot: Model, curLocal: Vector3, slotIdx: number)
 	end
 
 	local slotLocal = floor.CFrame:PointToObjectSpace(slotPart.Position)
-	local standX = if slotLocal.X < 0 then slotLocal.X + 4.4 else slotLocal.X - 4.4
-	local standPos = Vector3.new(standX, FLOOR_TOP_Y, slotLocal.Z)
-	local facePos = Vector3.new(slotLocal.X, FLOOR_TOP_Y, slotLocal.Z)
-
+	local slotType = GridConfig.GetSlotType(slotIdx)
 	local curLaneX = if curLocal.X < 0 then LEFT_LANE_X else RIGHT_LANE_X
-	local dstLaneX = if slotLocal.X < 0 then LEFT_LANE_X else RIGHT_LANE_X
+	local standPos: Vector3
+	local dstLaneX: number
+	if slotType == "Server" then
+		local sideSign = if curLocal.X < 0 then -1 else 1
+		standPos = Vector3.new(slotLocal.X + sideSign * 3.8, FLOOR_TOP_Y, slotLocal.Z)
+		dstLaneX = if sideSign < 0 then LEFT_LANE_X else RIGHT_LANE_X
+	else
+		local standX = if slotLocal.X < 0 then slotLocal.X + 4.4 else slotLocal.X - 4.4
+		standPos = Vector3.new(standX, FLOOR_TOP_Y, slotLocal.Z)
+		dstLaneX = if slotLocal.X < 0 then LEFT_LANE_X else RIGHT_LANE_X
+	end
+	local facePos = Vector3.new(slotLocal.X, FLOOR_TOP_Y, slotLocal.Z)
 
 	local waypoints: { Vector3 } = {}
 	if curLaneX == dstLaneX then
@@ -345,7 +379,7 @@ local function computeSlotRoute(plot: Model, curLocal: Vector3, slotIdx: number)
 	return waypoints, facePos
 end
 
-local function pickFaultTarget(userId: number, profile: any, plot: Model, curLocal: Vector3): number?
+local function pickFaultTarget(userId: number, profile: any, plot: Model, curLocal: Vector3, isServerTech: boolean): number?
 	local floor = plot:FindFirstChild("Floor")
 	if not floor or not floor:IsA("BasePart") then
 		return nil
@@ -366,8 +400,9 @@ local function pickFaultTarget(userId: number, profile: any, plot: Model, curLoc
 	local bestAny: number? = nil
 	local bestAnyDist = math.huge
 
-	for _, slotIdx in GridConfig.GetSlotsByType("PC") do
-		if isBrokenCustomPC(profile, slotIdx) then
+	local targetType: GridConfig.SlotType = if isServerTech then "Server" else "PC"
+	for _, slotIdx in GridConfig.GetSlotsByType(targetType) do
+		if isBrokenTargetSlot(profile, slotIdx, isServerTech) then
 			local gridSlots = plot:FindFirstChild("GridSlots")
 			local slotPart = if gridSlots then gridSlots:FindFirstChild("Slot_" .. tostring(slotIdx)) else nil
 			if slotPart and slotPart:IsA("BasePart") then
@@ -498,7 +533,7 @@ function RoamingStaffService.SyncPlotStaff(userId: number, _player: Player?, plo
 					RepairDuration = WorkerConfig.GetRepairDuration(worker.RoleId, worker.Level),
 					WalkPhase = 0,
 				}
-				updateStatusLabel(agent)
+				updateStatusLabel(agent, WorkerConfig.IsServerEngineer(worker.RoleId))
 				positionTechModel(agent, floor.CFrame, false)
 				refs.Model.Parent = folder
 				userAgents[wId] = agent
@@ -534,12 +569,13 @@ function RoamingStaffService.GetDebugSummary(userId: number): { { [string]: any 
 end
 
 local function stepAgent(agent: RoamingAgent, profile: any, plot: Model, floorCF: CFrame, worker: WorkerConfig.WorkerRecord, dt: number)
+	local isServerTech = WorkerConfig.IsServerEngineer(worker.RoleId)
 	local walkSpeed = WorkerConfig.GetWalkSpeed(worker.RoleId, worker.Level)
 	local isMoving = false
 	local now = os.clock()
 
 	-- Cancel broken target cleanly if manual player already fixed it
-	if agent.TargetSlot ~= nil and not isBrokenCustomPC(profile, agent.TargetSlot) then
+	if agent.TargetSlot ~= nil and not isBrokenTargetSlot(profile, agent.TargetSlot, isServerTech) then
 		agent.TargetSlot = nil
 		agent.State = "Patrolling"
 		agent.RepairElapsed = 0
@@ -548,7 +584,7 @@ local function stepAgent(agent: RoamingAgent, profile: any, plot: Model, floorCF
 	end
 
 	if agent.State == "Patrolling" then
-		local faultSlot = pickFaultTarget(agent.UserId, profile, plot, agent.LocalPos)
+		local faultSlot = pickFaultTarget(agent.UserId, profile, plot, agent.LocalPos, isServerTech)
 		if faultSlot then
 			local waypoints = computeSlotRoute(plot, agent.LocalPos, faultSlot)
 			if waypoints and #waypoints > 0 then
@@ -596,7 +632,7 @@ local function stepAgent(agent: RoamingAgent, profile: any, plot: Model, floorCF
 			table.clear(agent.Waypoints)
 			agent.WaypointIdx = 1
 			if deps then
-				deps.OnAutoRepairPC(agent.UserId, slotToFix, agent.WorkerId)
+				deps.OnAutoRepairSlot(agent.UserId, slotToFix, agent.WorkerId)
 			end
 		end
 	end
@@ -607,7 +643,7 @@ local function stepAgent(agent: RoamingAgent, profile: any, plot: Model, floorCF
 		agent.WalkPhase = 0
 	end
 
-	updateStatusLabel(agent)
+	updateStatusLabel(agent, isServerTech)
 	positionTechModel(agent, floorCF, isMoving)
 end
 
@@ -642,7 +678,7 @@ function RoamingStaffService.Start()
 			end
 			for wId, agent in userAgents do
 				local worker = if typeof(profile.Workers) == "table" then profile.Workers[wId] else nil
-				if worker and WorkerConfig.IsPCTechnician(worker.RoleId) then
+				if worker and (WorkerConfig.IsPCTechnician(worker.RoleId) or WorkerConfig.IsServerEngineer(worker.RoleId)) then
 					stepAgent(agent, profile, plot, floor.CFrame, worker, stepDt)
 				end
 			end

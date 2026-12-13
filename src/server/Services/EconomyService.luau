@@ -252,6 +252,46 @@ local function triggerPCFault(
 	return true
 end
 
+local function triggerServerFault(
+	player: Player?,
+	userId: number,
+	profile: PlayerProfile,
+	plot: Model?,
+	slotIndex: number
+): boolean
+	local itemId = profile.GridSlots[slotIndex]
+	if not ItemCatalog.IsServer(itemId) then
+		return false
+	end
+	if profile.BrokenSlots[slotIndex] == true then
+		return false
+	end
+	profile.BrokenSlots[slotIndex] = true
+	if plot then
+		GridService.SetSlotFaultVisual(
+			plot,
+			slotIndex,
+			true,
+			"Server Fault",
+			"Maintain Server",
+			OverclockConfig.PlayerServerMaintainHoldSeconds,
+			"SERVER DOWN!"
+		)
+	end
+	if player then
+		refreshProductionAndSync(player, profile, false)
+		PCWorkService.RefreshSessionStats(player)
+		Remotes.FeedbackEvent:FireClient(player, {
+			Type = "Toast",
+			Message = "Server fault on Slot " .. tostring(slotIndex) .. "! Hold [E] to maintain!",
+			IsError = true,
+		})
+	else
+		DataService.MarkDirty(userId)
+	end
+	return true
+end
+
 function EconomyService.ApplyManualClick(player: Player, slotIndex: number): (boolean, number, boolean, string?)
 	local profile = profiles[player.UserId]
 	if not profile then
@@ -305,6 +345,19 @@ function EconomyService.ApplyManualClick(player: Player, slotIndex: number): (bo
 		local tier = OverclockConfig.GetTier(profile.OverclockMode)
 		if tier and math.random() < (tier.BreakChancePerTick * OverclockConfig.ManualClickBreakMultiplier) then
 			triggerPCFault(player, player.UserId, profile, PlotService.GetPlayerPlot(player), slotIndex)
+		end
+	end
+
+	local serverBreakChance = OverclockConfig.GetServerBreakChance(profile.OverclockMode) * 0.25
+	if serverBreakChance > 0 then
+		for _, srvIdx in GridConfig.GetSlotsByType("Server") do
+			local srvId = profile.GridSlots[srvIdx]
+			if srvId and ItemCatalog.IsServer(srvId) and not profile.BrokenSlots[srvIdx] then
+				if math.random() < serverBreakChance then
+					triggerServerFault(player, player.UserId, profile, PlotService.GetPlayerPlot(player), srvIdx)
+					break
+				end
+			end
 		end
 	end
 
@@ -837,7 +890,12 @@ function EconomyService.HandleStoreItem(player: Player, slotIndex: any, extraArg
 			return { Success = false, Code = "SLOT_EMPTY", Message = "Tile is already empty" }
 		end
 		if profile.BrokenSlots[slotIndex] == true then
-			return { Success = false, Code = "PC_BROKEN", Message = "Repair this broken PC before storing it!" }
+			local isServer = (GridConfig.GetSlotType(slotIndex) == "Server")
+			return {
+				Success = false,
+				Code = if isServer then "SERVER_BROKEN" else "PC_BROKEN",
+				Message = if isServer then "Maintain this broken Server before storing it!" else "Repair this broken PC before storing it!",
+			}
 		end
 
 		PCWorkService.ForceExitSlot(player.UserId, slotIndex)
@@ -904,30 +962,45 @@ function EconomyService.HandleRepairSlot(player: Player, slotIndex: any, extraAr
 			return { Success = false, Code = "INVALID_SLOT", Message = "Invalid slot" }
 		end
 
+		local slotType = GridConfig.GetSlotType(slotIndex)
+		local isServer = (slotType == "Server")
+
 		local plot = PlotService.GetPlayerPlot(player)
 		if not plot or plot:GetAttribute("OwnerUserId") ~= player.UserId then
 			return { Success = false, Code = "NO_PLOT", Message = "You do not own this office" }
 		end
 		if profile.BrokenSlots[slotIndex] ~= true then
-			return { Success = false, Code = "NOT_BROKEN", Message = "This PC is not broken" }
+			return {
+				Success = false,
+				Code = "NOT_BROKEN",
+				Message = if isServer then "This Server is already healthy" else "This PC is not broken",
+			}
 		end
 		if not isPlayerNearSlot(player, slotIndex) then
-			return { Success = false, Code = "TOO_FAR", Message = "Walk closer to repair this PC!" }
+			return {
+				Success = false,
+				Code = "TOO_FAR",
+				Message = if isServer then "Walk closer to maintain this Server!" else "Walk closer to repair this PC!",
+			}
 		end
 
 		profile.BrokenSlots[slotIndex] = nil
 		GridService.SetSlotFaultVisual(plot, slotIndex, false)
 		PCWorkService.BindSlotPrompt(plot, slotIndex)
 		refreshProductionAndSync(player, profile, false)
+		PCWorkService.RefreshSessionStats(player)
 
 		Remotes.FeedbackEvent:FireClient(player, {
 			Type = "Toast",
-			Message = "VGA Repaired on Slot " .. tostring(slotIndex) .. "!",
+			Message = (if isServer then "Server maintained on Slot " else "VGA Repaired on Slot ")
+				.. tostring(slotIndex)
+				.. "!",
 			IsError = false,
 		})
 		Remotes.FeedbackEvent:FireClient(player, {
 			Type = "Repaired",
 			SlotIndex = slotIndex,
+			SlotType = slotType,
 		})
 
 		return {
@@ -938,7 +1011,7 @@ function EconomyService.HandleRepairSlot(player: Player, slotIndex: any, extraAr
 	end)
 end
 
-local function handleAutoRepairPC(userId: number, slotIndex: number, workerId: string): boolean
+local function handleAutoRepairSlot(userId: number, slotIndex: number, workerId: string): boolean
 	local profile = profiles[userId]
 	local plot = PlotService.GetPlayerPlotByUserId(userId)
 	if not profile or not plot then
@@ -947,8 +1020,20 @@ local function handleAutoRepairPC(userId: number, slotIndex: number, workerId: s
 	if profile.BrokenSlots[slotIndex] ~= true then
 		return false
 	end
+	local slotType = GridConfig.GetSlotType(slotIndex)
 	local worker = profile.Workers[workerId]
-	if not worker or not WorkerConfig.IsPCTechnician(worker.RoleId) then
+	if not worker then
+		return false
+	end
+	if slotType == "Server" then
+		if not WorkerConfig.IsServerEngineer(worker.RoleId) then
+			return false
+		end
+	elseif slotType == "PC" then
+		if not WorkerConfig.IsPCTechnician(worker.RoleId) then
+			return false
+		end
+	else
 		return false
 	end
 
@@ -967,7 +1052,10 @@ local function handleAutoRepairPC(userId: number, slotIndex: number, workerId: s
 		PCWorkService.RefreshSessionStats(player)
 		Remotes.FeedbackEvent:FireClient(player, {
 			Type = "Toast",
-			Message = worker.Name .. " repaired VGA on Slot " .. tostring(slotIndex) .. "!",
+			Message = worker.Name
+				.. (if slotType == "Server" then " maintained Server on Slot " else " repaired VGA on Slot ")
+				.. tostring(slotIndex)
+				.. "!",
 			IsError = false,
 		})
 		if didLevel then
@@ -981,6 +1069,7 @@ local function handleAutoRepairPC(userId: number, slotIndex: number, workerId: s
 		Remotes.FeedbackEvent:FireClient(player, {
 			Type = "Repaired",
 			SlotIndex = slotIndex,
+			SlotType = slotType,
 			ByWorker = worker.Name,
 		})
 	else
@@ -1345,7 +1434,7 @@ function EconomyService.Init()
 			return profiles[userId]
 		end,
 		GetPlotByUserId = PlotService.GetPlayerPlotByUserId,
-		OnAutoRepairPC = handleAutoRepairPC,
+		OnAutoRepairSlot = handleAutoRepairSlot,
 	})
 
 	TrendService.OnTrendChanged(function(snapshot)
@@ -1452,7 +1541,9 @@ function EconomyService.Init()
 			if action == "breakSlot" then
 				local slotIdx = tonumber(arg2) or 1
 				local plot = PlotService.GetPlayerPlot(targetPlayer)
-				local didBreak = triggerPCFault(targetPlayer, targetPlayer.UserId, profile, plot, slotIdx)
+				local didBreak = if GridConfig.GetSlotType(slotIdx) == "Server"
+					then triggerServerFault(targetPlayer, targetPlayer.UserId, profile, plot, slotIdx)
+					else triggerPCFault(targetPlayer, targetPlayer.UserId, profile, plot, slotIdx)
 				return { Success = didBreak, Broken = profile.BrokenSlots[slotIdx] == true }
 			elseif action == "status" then
 				local brokenList = {}
@@ -1561,6 +1652,19 @@ function EconomyService.Start()
 											triggerPCFault(player, userId, profile, plot, idx)
 											break
 										end
+									end
+								end
+							end
+						end
+
+						local serverBreakChance = OverclockConfig.GetServerBreakChance(profile.OverclockMode)
+						if serverBreakChance > 0 then
+							for _, srvIdx in GridConfig.GetSlotsByType("Server") do
+								local srvId = profile.GridSlots[srvIdx]
+								if srvId and ItemCatalog.IsServer(srvId) and not profile.BrokenSlots[srvIdx] then
+									if math.random() < serverBreakChance then
+										triggerServerFault(player, userId, profile, plot, srvIdx)
+										break
 									end
 								end
 							end

@@ -201,6 +201,10 @@ function GridService.BuildItemModel(
 		for row = 1, 4 do
 			makePart(model, "Blade_" .. row, Vector3.new(2.1, 0.24, 0.12), Vector3.new(0, 0.75 + row * 0.62, 1.12), "#38E8FF", Enum.Material.Neon).CanCollide = false
 		end
+		local anchor = makePart(model, "PromptAnchor", Vector3.new(0.5, 0.5, 0.5), Vector3.new(0, 2.4, 1.35), "#FFFFFF")
+		anchor.Transparency = 1
+		anchor.CanCollide = false
+		anchor.CanQuery = false
 	elseif itemId == "cloud_server" then
 		makePart(model, "Base", Vector3.new(3.8, 0.35, 3.0), Vector3.new(0, 0.175, 0), "#273145")
 		makePart(model, "TowerL", Vector3.new(1.4, 4.1, 2.4), Vector3.new(-0.95, 2.4, 0), "#141923")
@@ -210,6 +214,10 @@ function GridService.BuildItemModel(
 			makePart(model, "BayL_" .. row, Vector3.new(1.0, 0.22, 0.1), Vector3.new(-0.95, 0.9 + row * 0.65, 1.22), c, Enum.Material.Neon).CanCollide = false
 			makePart(model, "BayR_" .. row, Vector3.new(1.0, 0.22, 0.1), Vector3.new(0.95, 0.9 + row * 0.65, 1.22), c, Enum.Material.Neon).CanCollide = false
 		end
+		local anchor = makePart(model, "PromptAnchor", Vector3.new(0.5, 0.5, 0.5), Vector3.new(0, 2.7, 1.45), "#FFFFFF")
+		anchor.Transparency = 1
+		anchor.CanCollide = false
+		anchor.CanQuery = false
 	elseif itemId == "quantum_server" then
 		makePart(model, "Base", Vector3.new(4.0, 0.4, 3.4), Vector3.new(0, 0.2, 0), "#141923")
 		makePart(model, "Cabinet", Vector3.new(3.4, 5.1, 2.8), Vector3.new(0, 2.95, 0), "#1E2636")
@@ -218,6 +226,10 @@ function GridService.BuildItemModel(
 			makePart(model, "QBlade_" .. row, Vector3.new(2.8, 0.28, 0.12), Vector3.new(0, 0.95 + row * 0.82, 1.42), c, Enum.Material.Neon).CanCollide = false
 		end
 		makePart(model, "CrownCore", Vector3.new(1.2, 1.2, 1.2), Vector3.new(0, 6.2, 0), "#FFD147", Enum.Material.Neon).CanCollide = false
+		local anchor = makePart(model, "PromptAnchor", Vector3.new(0.5, 0.5, 0.5), Vector3.new(0, 3.2, 1.65), "#FFFFFF")
+		anchor.Transparency = 1
+		anchor.CanCollide = false
+		anchor.CanQuery = false
 	elseif WorkerConfig.IsValidRole(itemId) then
 		model:Destroy()
 		local workerModel = buildWorkerSubModel(itemId, false, workerBadge)
@@ -279,7 +291,8 @@ function GridService.SetSlotFaultVisual(
 	isBroken: boolean,
 	faultLabel: string?,
 	actionText: string?,
-	holdDuration: number?
+	holdDuration: number?,
+	bannerText: string?
 )
 	local placedFolder = plot:FindFirstChild("PlacedModels")
 	local slotModel = if placedFolder then placedFolder:FindFirstChild("SlotModel_" .. tostring(slotIndex)) else nil
@@ -292,6 +305,7 @@ function GridService.SetSlotFaultVisual(
 		existingFX:Destroy()
 	end
 
+	local isServer = (GridConfig.GetSlotType(slotIndex) == "Server")
 	local promptAnchor = slotModel:FindFirstChild("PromptAnchor")
 	local usePrompt = slotModel:FindFirstChild("UsePCPrompt", true)
 	if usePrompt and usePrompt:IsA("ProximityPrompt") then
@@ -305,13 +319,29 @@ function GridService.SetSlotFaultVisual(
 		if existingRepair then
 			existingRepair:Destroy()
 		end
-		setBrokenPartColor(slotModel:FindFirstChild("MonitorScreen"), false)
-		setBrokenPartColor(slotModel:FindFirstChild("DeskAccent"), false)
+		if isServer then
+			for _, desc in slotModel:GetDescendants() do
+				if desc:IsA("BasePart") and desc.Material == Enum.Material.Neon then
+					setBrokenPartColor(desc, false)
+				end
+			end
+		else
+			setBrokenPartColor(slotModel:FindFirstChild("MonitorScreen"), false)
+			setBrokenPartColor(slotModel:FindFirstChild("DeskAccent"), false)
+		end
 		return
 	end
 
-	setBrokenPartColor(slotModel:FindFirstChild("MonitorScreen"), true)
-	setBrokenPartColor(slotModel:FindFirstChild("DeskAccent"), true)
+	if isServer then
+		for _, desc in slotModel:GetDescendants() do
+			if desc:IsA("BasePart") and desc.Material == Enum.Material.Neon then
+				setBrokenPartColor(desc, true)
+			end
+		end
+	else
+		setBrokenPartColor(slotModel:FindFirstChild("MonitorScreen"), true)
+		setBrokenPartColor(slotModel:FindFirstChild("DeskAccent"), true)
+	end
 
 	local fxFolder = Instance.new("Folder")
 	fxFolder.Name = "FaultFX"
@@ -320,14 +350,21 @@ function GridService.SetSlotFaultVisual(
 	local ownerId = tonumber(slotModel:GetAttribute("OwnerUserId")) or 0
 	if promptAnchor and promptAnchor:IsA("BasePart") then
 		local baseCF = promptAnchor.CFrame
-		for i, offset in {
-			Vector3.new(1.4, 0.9, -0.6),
-			Vector3.new(1.75, 1.35, -0.45),
-			Vector3.new(1.2, 1.55, -0.75),
-		} do
+		local sparkOffsets = if isServer
+			then {
+				Vector3.new(-0.9, 0.8, 0.2),
+				Vector3.new(0.85, 1.4, 0.15),
+				Vector3.new(0.1, 2.0, -0.25),
+			}
+			else {
+				Vector3.new(1.4, 0.9, -0.6),
+				Vector3.new(1.75, 1.35, -0.45),
+				Vector3.new(1.2, 1.55, -0.75),
+			}
+		for i, offset in sparkOffsets do
 			local spark = Instance.new("Part")
 			spark.Name = "FaultSpark_" .. tostring(i)
-			spark.Size = Vector3.new(0.26, 0.26, 0.26)
+			spark.Size = Vector3.new(0.28, 0.28, 0.28)
 			spark.CFrame = baseCF * CFrame.new(offset.X, offset.Y, offset.Z) * CFrame.Angles(0.4 * i, 0.6 * i, 0.3)
 			spark.Color = Color3.fromHex(if i % 2 == 0 then "#FF9500" else "#FF3B30")
 			spark.Material = Enum.Material.Neon
@@ -342,8 +379,8 @@ function GridService.SetSlotFaultVisual(
 		bb.Adornee = promptAnchor
 		bb.AlwaysOnTop = false
 		bb.MaxDistance = 36
-		bb.Size = UDim2.fromOffset(140, 32)
-		bb.StudsOffset = Vector3.new(0, 2.2, 0)
+		bb.Size = UDim2.fromOffset(146, 32)
+		bb.StudsOffset = if isServer then Vector3.new(0, 2.6, 0) else Vector3.new(0, 2.2, 0)
 		bb.Parent = fxFolder
 
 		local lbl = Instance.new("TextLabel")
@@ -352,7 +389,7 @@ function GridService.SetSlotFaultVisual(
 		lbl.BackgroundColor3 = Color3.fromHex("#141923")
 		lbl.BackgroundTransparency = 0.05
 		lbl.Font = Enum.Font.GothamBlack
-		lbl.Text = "VGA BROKEN!"
+		lbl.Text = bannerText or (if isServer then "SERVER DOWN!" else "VGA BROKEN!")
 		lbl.TextColor3 = Color3.fromHex("#FF5A5F")
 		lbl.TextScaled = true
 		lbl.Parent = bb
@@ -376,10 +413,10 @@ function GridService.SetSlotFaultVisual(
 			then existingRepair
 			else Instance.new("ProximityPrompt")
 		rp.Name = "RepairPrompt"
-		rp.ActionText = actionText or "Repair GPU"
-		rp.ObjectText = faultLabel or "Broken VGA"
+		rp.ActionText = actionText or (if isServer then "Maintain Server" else "Repair GPU")
+		rp.ObjectText = faultLabel or (if isServer then "Server Fault" else "Broken VGA")
 		rp.KeyboardKeyCode = Enum.KeyCode.E
-		rp.HoldDuration = holdDuration or OverclockConfig.PlayerRepairHoldSeconds
+		rp.HoldDuration = holdDuration or (if isServer then OverclockConfig.PlayerServerMaintainHoldSeconds else OverclockConfig.PlayerRepairHoldSeconds)
 		rp.MaxActivationDistance = 12
 		rp.RequiresLineOfSight = false
 		rp.Enabled = true

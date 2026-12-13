@@ -6,6 +6,7 @@ local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GridConfig = require(Shared:WaitForChild("GridConfig"))
 local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
 local TrendConfig = require(Shared:WaitForChild("TrendConfig"))
 local OverclockConfig = require(Shared:WaitForChild("OverclockConfig"))
@@ -170,18 +171,30 @@ local function refreshOperatorDeskScreen()
 		else "Off"
 	local tier = OverclockConfig.GetTier(mode)
 	local accentHex = if tier then tier.AccentHex else "#38E8FF"
-	local brokenCount = 0
+	local brokenPCs = 0
+	local brokenServers = 0
 	if currentState and typeof(currentState.BrokenSlots) == "table" then
-		for _, isBroken in currentState.BrokenSlots do
+		for k, isBroken in currentState.BrokenSlots do
 			if isBroken == true then
-				brokenCount += 1
+				local idx = tonumber(k)
+				if idx and GridConfig.GetSlotType(idx) == "Server" then
+					brokenServers += 1
+				else
+					brokenPCs += 1
+				end
 			end
 		end
 	end
 
 	local displayText = "OPERATOR CONSOLE\nOVERCLOCK: " .. string.upper(mode)
-	if brokenCount > 0 then
-		displayText ..= "\nVGA BROKEN: " .. tostring(brokenCount)
+	if brokenPCs > 0 and brokenServers > 0 then
+		displayText ..= string.format("\nVGA: %d DOWN • SRV: %d DOWN", brokenPCs, brokenServers)
+		accentHex = "#FF5A5F"
+	elseif brokenPCs > 0 then
+		displayText ..= "\nVGA BROKEN: " .. tostring(brokenPCs)
+		accentHex = "#FF5A5F"
+	elseif brokenServers > 0 then
+		displayText ..= "\nSERVERS DOWN: " .. tostring(brokenServers)
 		accentHex = "#FF5A5F"
 	end
 

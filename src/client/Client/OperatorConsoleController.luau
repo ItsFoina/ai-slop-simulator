@@ -5,6 +5,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
+local GridConfig = require(Shared:WaitForChild("GridConfig"))
 local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
 local OverclockConfig = require(Shared:WaitForChild("OverclockConfig"))
 
@@ -76,17 +77,23 @@ local function stopProximityWatch()
 	end
 end
 
-local function countBrokenPCs(state: { [string]: any }?): number
+local function countBrokenByType(state: { [string]: any }?): (number, number)
 	if not state or typeof(state.BrokenSlots) ~= "table" then
-		return 0
+		return 0, 0
 	end
-	local total = 0
-	for _, isBroken in state.BrokenSlots do
+	local brokenPCs = 0
+	local brokenServers = 0
+	for k, isBroken in state.BrokenSlots do
 		if isBroken == true then
-			total += 1
+			local slotIdx = tonumber(k)
+			if slotIdx and GridConfig.GetSlotType(slotIdx) == "Server" then
+				brokenServers += 1
+			else
+				brokenPCs += 1
+			end
 		end
 	end
-	return total
+	return brokenPCs, brokenServers
 end
 
 local function refreshUI()
@@ -112,17 +119,23 @@ local function refreshUI()
 	local activeTier = OverclockConfig.GetTier(mode)
 	local accentHex = if activeTier then activeTier.AccentHex else "#94A3B8"
 	local rate = if currentState and typeof(currentState.SlopPerSecond) == "number" then currentState.SlopPerSecond else 0
-	local brokenCount = countBrokenPCs(currentState)
+	local brokenPCs, brokenServers = countBrokenByType(currentState)
 
 	statusModeBadge.Text = "MODE: " .. string.upper(if activeTier then activeTier.Name else mode)
 	statusModeBadge.BackgroundColor3 = Color3.fromHex(accentHex)
 	statusRateLabel.Text = ItemCatalog.FormatNumber(rate) .. " Slop/s"
 
-	if brokenCount > 0 then
-		brokenAlertLabel.Text = string.format("VGA Broken (%d) — Walk to glowing PC & hold [E] to Repair!", brokenCount)
+	if brokenPCs > 0 and brokenServers > 0 then
+		brokenAlertLabel.Text = string.format("VGA Broken (%d) • Servers Down (%d) — Hold [E] to Fix!", brokenPCs, brokenServers)
+		brokenAlertLabel.TextColor3 = Color3.fromHex("#FF5A5F")
+	elseif brokenPCs > 0 then
+		brokenAlertLabel.Text = string.format("VGA Broken (%d) — Walk to glowing PC & hold [E] to Repair!", brokenPCs)
+		brokenAlertLabel.TextColor3 = Color3.fromHex("#FF5A5F")
+	elseif brokenServers > 0 then
+		brokenAlertLabel.Text = string.format("Servers Down (%d) — Walk to Server & hold [E] to Maintain!", brokenServers)
 		brokenAlertLabel.TextColor3 = Color3.fromHex("#FF5A5F")
 	else
-		brokenAlertLabel.Text = "All Office PCs Healthy"
+		brokenAlertLabel.Text = "All Office Systems Healthy"
 		brokenAlertLabel.TextColor3 = Color3.fromHex("#39FF88")
 	end
 

@@ -1,7 +1,7 @@
 # PROGRESS.md — AI Slop Simulator
 
 - **Place:** `slop simulator` (`placeId: 79726775281619`, `universeId: 10785761110`)
-- **Versi Cloud Terakhir:** **v47** (`TeamCreate`)
+- **Versi Cloud Terakhir:** **v49** (`TeamCreate`)
 - **Toolchain Lokal:** Rojo **`v7.7.1`** (via Aftman global) + Studio MCP + GitHub (`https://github.com/ItsFoina/ai-slop-simulator.git`)
 
 ---
@@ -56,22 +56,25 @@
   - Membuat [RoamingStaffService.luau](file:///d:/roblox/src/server/Services/RoamingStaffService.luau) yang men-spawn model 3D `Tech_<workerId>` (`11` part ber-wrench & topi proyek + billboard status `PATROLLING`/`PC #N FAULT`/`FIXING XX%` + `RepairFX`), navigasi waypoint lorong kantor (`LEFT_LANE_X = -9.5`, `RIGHT_LANE_X = 9.5`), klaim slot PC rusak tanpa tabrakan, dan pembatalan mulus saat player memperbaiki PC secara manual.
   - Mengintegrasikan guard `ROAMING_WORKER` & lifecycle plot di [WorkerService.luau](file:///d:/roblox/src/server/Services/WorkerService.luau), [DataService.luau](file:///d:/roblox/src/server/Services/DataService.luau), [PlotService.luau](file:///d:/roblox/src/server/Services/PlotService.luau) (`GetPlayerPlotByUserId`), dan [EconomyService.luau](file:///d:/roblox/src/server/Services/EconomyService.luau) (`handleAutoRepairPC`, `SyncPlotStaff`, `ClearUser`, `roamingStatus`), serta memperbarui tampilan UI pada [HUDController.luau](file:///d:/roblox/src/client/Client/HUDController.luau) (`IdleWorkersBadge` melewati role keliling), [ShopController.luau](file:///d:/roblox/src/client/Client/ShopController.luau), [WorkerManagerController.luau](file:///d:/roblox/src/client/Client/WorkerManagerController.luau) (pill `PATROL`), [WorkerProfilePanel.luau](file:///d:/roblox/src/client/Client/WorkerProfilePanel.luau) (`Auto-Patrol Active`), dan [ClientMain.client.luau](file:///d:/roblox/src/client/ClientMain.client.luau).
   - Lolos **`rojo build`** (`exit 0`), sync **34 script**, tersimpan ke Cloud **v47**, dan lolos Playtest QA + inspeksi screenshot (`TownHub_Hire_PCTech`, `Workers_PCTech_Profile`, `Office_PCTech_Repairing`): rekrut `Max` (`w_11`, `Cash 423500 -> 421300`) men-spawn `Tech_w_11` tanpa menambah `IdleWorkersBadge` (`7`), `RequestAssignWorker` ditolak (`ROAMING_WORKER`), perbaikan otomatis `Slot_2` memulihkan `7796.36 Slop/s` + naik level ke `Lv.2` (`Max • Lv.2`), koeksistensi perbaikan manual `Slot_1` membatalkan target dengan bersih, `RequestFireWorker` menghapus `Tech_w_11`, `0` error Luau di console.
+- [x] **Kerusakan Server & Pegawai Maintenance Server (`Server Engineer`) — Slice G3 (`v49`):**
+  - Memperluas [OverclockConfig.luau](file:///d:/roblox/src/shared/OverclockConfig.luau) (`ServerBreakChancePerTick = 0.008`, `ServerOverclockBreakMultiplier`, `PlayerServerMaintainHoldSeconds = 1.8`, `GetServerBreakChance`), [WorkerConfig.luau](file:///d:/roblox/src/shared/WorkerConfig.luau) (role keliling ke-2 `server_engineer` / `"SRV"` `#39FF88`, `HirePrice = 3200`, `WalkSpeed = 11.5`, `BaseRepairSeconds = 3.2`, `RepairSpeedPerLevel = 0.11`, `IsServerEngineer`), dan [GridConfig.luau](file:///d:/roblox/src/shared/GridConfig.luau) (`GetGlobalSpeedBonus` melewati Server rusak sambil mempertahankan `MaxSlop`).
+  - Memperluas visual fault pada model `Servers` (`PromptAnchor`, pewarnaan Neon merah `#FF3B30`, `"SERVER DOWN!"`, `"Maintain Server"` `1.8s` di [GridService.luau](file:///d:/roblox/src/server/Services/GridService.luau)), isolasi peran ketat PC Tech vs Server Engineer & rute koridor Server (`standX = ±3.8`, `OnAutoRepairSlot`) di [RoamingStaffService.luau](file:///d:/roblox/src/server/Services/RoamingStaffService.luau), serta `triggerServerFault`, `SERVER_BROKEN`, `HandleRepairSlot`, `handleAutoRepairSlot`, dan roll fault Server di [EconomyService.luau](file:///d:/roblox/src/server/Services/EconomyService.luau).
+  - Memperbarui tampilan UI untuk status Server down & `Server Engineer` pada [ShopController.luau](file:///d:/roblox/src/client/Client/ShopController.luau), [WorkerManagerController.luau](file:///d:/roblox/src/client/Client/WorkerManagerController.luau), [WorkerProfilePanel.luau](file:///d:/roblox/src/client/Client/WorkerProfilePanel.luau), [OperatorConsoleController.luau](file:///d:/roblox/src/client/Client/OperatorConsoleController.luau), [WorldSignifierController.luau](file:///d:/roblox/src/client/Client/WorldSignifierController.luau), dan [ClientMain.client.luau](file:///d:/roblox/src/client/ClientMain.client.luau).
+  - Lolos **`rojo build`** (`exit 0`), sync **34 script**, tersimpan ke Cloud **v49**, dan lolos Playtest QA + inspeksi screenshot (`Office_Server_Down`, `Workers_ServerEng_Profile`): gangguan `Slot_12` menurunkan produksi (`15592.72 -> 12904.32 Slop/s`) tanpa mengurangi `MaxSlop` (`5100`), `SERVER_BROKEN` & `TOO_FAR` ditolak, `RequestRepairSlot(12)` memulihkan neon & `15592.72/s`, rekrut `Owen` (`w_13`) memisahkan tugas otomatis secara ketat dari `Nia` (`w_12`, `pc_technician`) dan meraih `+8 XP`, `RequestFireWorker("w_13")` bersih, `0` error Luau di console.
 
 ---
 
 ## Sedang Dikerjakan
 
-- **Gimmick Features — Slice G2 Selesai (`v47`):** Siap melanjutkan ke **Slice G3 (Kerusakan Server & Pegawai Maintenance Server)**.
+- **Gimmick Features — Slice G3 Selesai (`v49`):** Siap melanjutkan ke **Slice G4 (Upgrade Model LLM Perusahaan)**.
 
 ---
 
 ## Berikutnya
 
-1. **Slice G3 — Kerusakan Server & Pegawai Maintenance Server:**
-   - Menambahkan mekanik gangguan/kerusakan pada `Servers` (`Slot_11..15`) dan role pegawai baru yang berkeliling menjaga/memperbaiki Server (plus aksi maintenance manual oleh player).
-2. **Slice G4 — Upgrade Model LLM Perusahaan (`Operator Console`):**
+1. **Slice G4 — Upgrade Model LLM Perusahaan (`Operator Console`):**
    - Mengaktifkan tab `LLM MODEL` pada `OperatorDesk` / [OperatorConsoleController.luau](file:///d:/roblox/src/client/Client/OperatorConsoleController.luau) agar player dapat meng-upgrade model LLM perusahaan untuk mendongkrak value/kapasitas Slop AI.
-3. **Polish Gameplay, UI & Visual (`roblox-economy-balancing`, `roblox-ui-implementation`, `roblox-animation-audio-feedback`, `roblox-asset-pipeline`):**
+2. **Polish Gameplay, UI & Visual (`roblox-economy-balancing`, `roblox-ui-implementation`, `roblox-animation-audio-feedback`, `roblox-asset-pipeline`):**
    - Menyeimbangkan kurva harga PC Parts, Server, Worker, Overclock/Repair, dan target Rebirth setelah seluruh fitur inti lengkap, serta peningkatan model 3D & audio/VFX polish.
 
 ---
