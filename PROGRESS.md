@@ -1,7 +1,7 @@
 # PROGRESS.md — AI Slop Simulator
 
 - **Place:** `slop simulator` (`placeId: 79726775281619`, `universeId: 10785761110`)
-- **Versi Cloud Terakhir:** **v61** (`TeamCreate`)
+- **Versi Cloud Terakhir:** **v63** (`TeamCreate`)
 - **Toolchain Lokal:** Rojo **`v7.7.1`** (via Aftman global) + Studio MCP + GitHub (`https://github.com/ItsFoina/ai-slop-simulator.git`)
 
 ---
@@ -54,27 +54,30 @@
   - `InventoryController.luau` (`AISlopInventoryModal`): modal tas terpadu di [InventoryController.luau](file:///d:/roblox/src/client/Client/InventoryController.luau) dengan 4 tab (`Potions`, `Parts`, `Servers`, `PCs`), 7 filter kategori `PartFilterBar` (`All`, `Case`, `Mobo`, `CPU`, `VGA`, `RAM`, `PSU`), grid responsif 2/3 kolom (`UIGridLayout` `SortOrder = LayoutOrder`), reset `CanvasPosition`, pemilihan tab awal otomatis, status `IN OFFICE (Slot #)` vs tombol cepat `PLACE`, serta kesiapan callback `USE` untuk Potion.
   - Integrasi HUD & Client di [HUDController.luau](file:///d:/roblox/src/client/Client/HUDController.luau) dan [ClientMain.client.luau](file:///d:/roblox/src/client/ClientMain.client.luau): tombol kanan `BAG` (`[I]`, `#FF4FD8`, `-230px`) lengkap dengan `BagBadge` penghitung total item tersimpan, shortcut `Enum.KeyCode.I`, serta transisi langsung dari tombol `PLACE` ke mode penempatan `BuildCameraController` (`AISlopBuildOverlay`).
   - Lolos **`rojo build`** (`exit 0`), sync **42 script**, tersimpan ke Cloud **v61**, dan lolos Playtest QA Studio (`BagBadge = 6`, tab `Servers` `3` kartu, `PC PARTS` `2` kartu + filter `Filter_Case` menyisakan `Card_case_t4`, `MY PCs` status `PLACE` vs `IN OFFICE (Slot #1..#3)`, `POTIONS` *empty state* siap untuk Slice I2, hotkey `[I]` + klik `PLACE` membuka `AISlopBuildOverlay`, `0` error Luau baru di console, serta inspeksi screenshot `I1_Inventory_Servers`, `I1_Inventory_PCParts`, `I1_Inventory_CustomPCs`).
+- [x] **Potion Boosts (`Cash`, `Slop`, `Speed Maker`, `Luck`) & `POTION LAB` — Slice I2 (v63):**
+  - Menambahkan [PotionConfig.luau](file:///d:/roblox/src/shared/PotionConfig.luau) (`12` potion: `3` tier × `4` tipe boost `Cash`, `Slop`, `SpeedMaker`, `Luck` untuk fitur RNG mendatang) beserta `RequestBuyPotion` & `RequestUsePotion` di [Remotes.luau](file:///d:/roblox/src/shared/Remotes.luau) (**32 Remote**) serta kios fisik `Workspace.WorldBlockout.CentralHub.PotionShopCounter` (`POTION LAB`, `ShopPrompt` `ShopStation = "Potions"`) di `EastKioskPad`.
+  - Membangun otoritas & persistensi server di [DataService.luau](file:///d:/roblox/src/server/Services/DataService.luau) (`SCHEMA_VERSION = 12`, `PotionInventory` & `ActivePotions`), [PotionService.luau](file:///d:/roblox/src/server/Services/PotionService.luau), [PCWorkService.luau](file:///d:/roblox/src/server/Services/PCWorkService.luau), dan [EconomyService.luau](file:///d:/roblox/src/server/Services/EconomyService.luau) (`HandleBuyPotion` validasi jarak `PotionShopCounter`, `HandleUsePotion`, stack durasi hingga `3600s`, guard `HIGHER_BOOST_ACTIVE`, multiplier `Cash`/`Slop`/`SpeedMaker`/`WalkSpeed` & loop tick/expired per detik).
+  - Membangun UI toko [PotionShopController.luau](file:///d:/roblox/src/client/Client/PotionShopController.luau) (`AISlopPotionShopModal`), mengaktifkan tombol `USE` / `EXTEND` / `UPGRADE` pada tab `POTIONS` di [InventoryController.luau](file:///d:/roblox/src/client/Client/InventoryController.luau), menambahkan strip timer `ActiveBoostsBar` di [HUDController.luau](file:///d:/roblox/src/client/Client/HUDController.luau), preview payout di [TownHubController.luau](file:///d:/roblox/src/client/Client/TownHubController.luau), & pengkabelan penuh di [ClientMain.client.luau](file:///d:/roblox/src/client/ClientMain.client.luau).
+  - Lolos **`rojo build`** (`exit 0`), sync **45 script**, tersimpan ke Cloud **v63**, dan lolos Playtest QA Studio (`TOO_FAR` ditolak di luar kiosk, `POTION LAB` `12` kartu + filter `Cash`/`SpeedMaker`, beli `5` potion `BagBadge 6 -> 11`, klik `USE` di `BAG [I]` menyalakan boost & mengubah kartu tier lebih tinggi menjadi `UPGRADE`, `Slop/s 8,532.40 -> 25,597.20` persis `3.0x`, `WalkSpeed 25.60 -> 30.72` persis `1.2x`, upgrade `potion_cash_2` `3x Cash` lalu `potion_cash_1` ditolak `HIGHER_BOOST_ACTIVE`, `ActiveBoostsBar` tampil di `Y=66.0` di bawah `TopStatusStrip` `60.0` dengan 4 pill timer aktif tanpa overlap + expired otomatis, `0` error Luau baru di console, serta inspeksi screenshot `I2_PotionLab_Shop`, `I2_Inventory_Potions`, `I2_HUD_ActiveBoosts`).
 
 ---
 
 ## Sedang Dikerjakan
 
-- **Slice I1 Selesai (`v61`):** Fitur tas/Inventory terpadu (`BAG [I]`) aktif & teruji lengkap; siap lanjut ke **Slice I2 (Potion Boosts)**.
+- **Slices I1–I2 Selesai (`v63`):** Fitur Inventory terpadu (`BAG [I]`) dan sistem **Potion Boosts** (`Cash`, `Slop`, `Speed Maker`, `Luck`) beserta kios `POTION LAB` & HUD timer aktif & teruji lengkap.
 
 ---
 
 ## Berikutnya
 
-1. **Slice I2 — Potion Boosts (`Cash`, `Slop`, `Speed Maker`, `Luck`):**
-   - Menambahkan konfigurasi `PotionConfig.luau`, kios `POTION LAB` di Town Hub, skema simpan DataStore `SCHEMA_VERSION = 12`, Remote pembelian & penggunaan potion (`RequestBuyPotion`, `RequestUsePotion`), multiplier server aktif + timer sinkron, `ActiveBoostsBar` di HUD, serta mengaktifkan tombol `USE` pada tab `Potions` di `InventoryController`.
-2. **Penyeimbangan Kurva Endgame 15 Tier (`roblox-economy-balancing`):**
+1. **Penyeimbangan Kurva Endgame 15 Tier (`roblox-economy-balancing`):**
    - Menyesuaikan biaya Rebirth / kurva hadiah untuk menopang ekonomi triliunan–kuadriliun dari tier `10..15` PC/Server/LLM/Skill Tree bila diinginkan *playtest tuning*.
-3. **Polish Gameplay, UI & Visual (`roblox-ui-implementation`, `roblox-animation-audio-feedback`, `roblox-asset-pipeline`):**
+2. **Polish Gameplay, UI & Visual (`roblox-ui-implementation`, `roblox-animation-audio-feedback`, `roblox-asset-pipeline`):**
    - Peningkatan kualitas visual UI, model 3D bangunan/PC/worker, dan audio/VFX polish.
-4. **Keamanan & Instrumentasi Ekonomi (`roblox-security-economy`, `roblox-analytics-instrumentation`):**
+3. **Keamanan & Instrumentasi Ekonomi (`roblox-security-economy`, `roblox-analytics-instrumentation`):**
    - Audit anti-dupe/rate-limit lanjutan dan pelacakan metrik funnel menuju soft launch.
-5. **Fitur Tambahan di Cabang `future_branch` Skill Tree (Opsional):**
-   - Menggantikan placeholder `COMING SOON` di baris 6 graf Skill Tree sesuai fitur baru berikutnya.
+4. **Fitur Tambahan di Cabang `future_branch` Skill Tree & Kegunaan `Luck` Potion:**
+   - Memanfaatkan multiplier `PotionLuckMultiplier` untuk fitur RNG drop / gacha / luck-based berikutnya dan menggantikan placeholder `COMING SOON` di baris 6 graf Skill Tree.
 
 ---
 

@@ -1,6 +1,6 @@
 # ARCHITECTURE.md — AI Slop Simulator
 
-> **Status Sinkronisasi:** Seluruh **42 script `.luau`** telah disinkronkan antara workspace lokal `src/` (via Rojo `v7.7.1`, [default.project.json](file:///d:/roblox/default.project.json) dengan `$ignoreUnknownInstances: true`) dan Roblox Studio Cloud (**v61**). File lokal di `src/` merupakan **Source of Truth** kode.
+> **Status Sinkronisasi:** Seluruh **45 script `.luau`** telah disinkronkan antara workspace lokal `src/` (via Rojo `v7.7.1`, [default.project.json](file:///d:/roblox/default.project.json) dengan `$ignoreUnknownInstances: true`) dan Roblox Studio Cloud (**v63**). File lokal di `src/` merupakan **Source of Truth** kode.
 
 ---
 
@@ -16,7 +16,7 @@ d:\roblox\
 ├── ROADMAP.md                  # Indeks Vertical Slices MVP
 ├── design/                     # DESIGN.md & UI brief mvp-core-ui
 ├── roadmap/                    # PRD.md & spesifikasi slice 01..07
-└── src/                        # Kode .luau lokal (Source of Truth — 42 file)
+└── src/                        # Kode .luau lokal (Source of Truth — 45 file)
     ├── shared/                 -> ReplicatedStorage.Shared
     │   ├── ItemCatalog.luau    # Katalog 15 tier Servers (BaseMaxSlop 150; T1..T15 mini_server..omega_server: +400..+2.5B Slop, +20%..+420%, suffix Q)
     │   ├── PCPartData.luau     # Data tabel ringkas 90 PC Parts (6 kategori × 15 tier) & 15 palet warna visual TierPalette
@@ -28,33 +28,36 @@ d:\roblox\
     │   ├── OverclockConfig.luau# 3 mode Overclock (Off +0%, Turbo +40%, Extreme +85%), peluang rusak PC/Server (0.007 base), & durasi/jarak Operator Desk & Repair
     │   ├── LLMConfig.luau      # 15 tier Model LLM (SlopGPT-0.5 Lv.1..SlopGPT-Infinity Lv.15): ValueMultiplier (x1.00..x18.00), SlopBonus (+0%..+400%), StorageMultiplier (x1.00..x40.00)
     │   ├── SkillTreeConfig.luau# Graf Skill Tree permanen 14 node (57 level aktif): Cash (mult/surge/apex), Slop, Click, MaxSlop, Staff Output, Break Shield, Fast Repair, Speed, PC/Worker Slots, future_branch
+    │   ├── PotionConfig.luau   # 12 Potion (3 tier × 4 tipe: Cash 2x/3x/5x, Slop 2x/3x/5x, SpeedMaker 1.5x/2x/3x + WalkSpeed, Luck 1.5x/2x/3x reserved), MaxDuration 3600s, sanitizer & formatter
     │   ├── TrendConfig.luau    # 5 Global Trends (x1.0..x3.0), RotationSeconds = 120, formatter
     │   ├── RebirthConfig.luau  # Kurva biaya Rebirth (25K * 1.48^R), Money Multiplier (+0.4/R), & tier Building kelipatan 5/10
-    │   └── Remotes.luau        # Resolver aman 30 RemoteEvent & RemoteFunction dari ReplicatedStorage.Remotes
+    │   └── Remotes.luau        # Resolver aman 32 RemoteEvent & RemoteFunction dari ReplicatedStorage.Remotes
     ├── server/                 -> ServerScriptService
     │   ├── ServerMain.server.luau # Lifecycle player join/respawn (termasuk ApplyPlayerSkillSpeed)
     │   └── Services/
-    │       ├── DataService.luau     # Load/Save Profile (v11), SessionLock, starter PartInventory, CustomPCs/WorkbenchPC, OverclockMode, LLMLevel, SkillLevels + migrasi aman slot/worker, RTBF
+    │       ├── DataService.luau     # Load/Save Profile (v12), SessionLock, starter PartInventory, PotionInventory, ActivePotions, CustomPCs/WorkbenchPC, OverclockMode, LLMLevel, SkillLevels + migrasi aman slot/worker, RTBF
     │       ├── PlotService.luau     # Assign/Release Plot_1..6 (+ bersihkan RoamingStaff), Building Upgrade tiers 0..4, Workstation & RooftopSign
     │       ├── GridService.luau     # Meja kantor + PCVisualBuilder CustomPC 3D & ServerVisualBuilder 15 tier Servers (ber-PromptAnchor), ComputeProduction (+skillLevels), FaultFX, WorkSeat
     │       ├── PCBuilderService.luau# Beli PC Parts, Install/Swap/Remove (cascade), FinishBuild (wajib nama saat rakit baru + filter), LoadPCForEdit
-    │       ├── PCWorkService.luau   # Otoritas sesi duduk Use PC CustomPC (+click_mastery SkillLevels), blokir slot rusak, validasi jarak/slot, click cooldown 0.09s, exit
+    │       ├── PCWorkService.luau   # Otoritas sesi duduk Use PC CustomPC (+click_mastery SkillLevels & PotionCombinedSlopMultiplier), blokir slot rusak, validasi jarak/slot, click cooldown 0.09s, exit
+    │       ├── PotionService.luau   # Beli Potion, aktivasi/stacking durasi & guard higher-tier boost, tick timer per detik & serialisasi EndsAt untuk client
     │       ├── TrendService.luau    # Rotasi Global Trend 120s tanpa pengulangan berurutan
     │       ├── WorkerService.luau   # Hire (batas kapasitas SkillTreeConfig.GetMaxWorkers)/Assign (blokir ROAMING_WORKER)/Unassign/Fire roster Worker & tick XP + level-up
     │       ├── RoamingStaffService.luau # Spawn model 3D PC Technician & Server Engineer, patroli lorong, auto-repair slot (diskon durasi quick_repair) + XP
-    │       └── EconomyService.luau  # Player lock, BuyPCPart, Workbench, Place/Move/Store, UploadPad, Rebirth, Overclock, UpgradeLLM, UpgradeSkill (live production/speed/storage refresh), Break/Repair Shield
+    │       └── EconomyService.luau  # Player lock, BuyPCPart, BuyPotion, UsePotion, Workbench, Place/Move/Store, UploadPad (+PotionCash), Rebirth, Overclock, UpgradeLLM, UpgradeSkill, tick timer Potion & WalkSpeed
     └── client/                 -> StarterPlayer.StarterPlayerScripts
         ├── ClientMain.client.luau
         └── Client/
-            ├── HUDController.luau                 # Top strip (Cash/Slop/Trend), tombol BAG [I] (+BagBadge), SKILLS [K] (+badge !), REBIRTH [T] (+badge !), WORKERS [R], BUILD [B] (+badge), objektif, toasts
-            ├── InventoryController.luau           # Modal AISlopInventoryModal (BAG [I]): 4 tab (Potions, Parts + 7 filter kategori, Servers, PCs), status IN OFFICE vs tombol PLACE / USE
+            ├── HUDController.luau                 # Top strip (Cash/Slop/Trend), ActiveBoostsBar (timer pill Cash/Slop/Speed/Luck), tombol BAG [I] (+BagBadge), SKILLS [K] (+badge !), REBIRTH [T] (+badge !), WORKERS [R], BUILD [B] (+badge), objektif, toasts
+            ├── InventoryController.luau           # Modal AISlopInventoryModal (BAG [I]): 4 tab (Potions USE/EXTEND/UPGRADE, Parts + 7 filter kategori, Servers, PCs), status IN OFFICE vs tombol PLACE
+            ├── PotionShopController.luau          # Modal AISlopPotionShopModal (POTION LAB): 5 tab filter (All/Cash/Slop/Speed/Luck), 12 kartu potion & stok bag real-time
             ├── SkillTreeController.luau           # Modal AISlopSkillTreeModal: header summary pill (Cash/Slop mult + PC/Staff cap), inspector node kanan, & upgrade berbasis Cash
             ├── SkillTreeGraphView.luau            # Canvas graf interaktif scrollable vertikal 620px (14 node & garis penghubung 6 baris × 3 kolom) pada sisi kiri modal
             ├── RebirthController.luau             # Modal AISlopRebirthModal: multiplier saat ini->berikutnya, progres milestone 5/10, CTA Rebirth
             ├── ShopController.luau                # Modal stasiun Town Hub ("PC PARTS STORE" / "SERVER STORE" 15 tier terurut LayoutOrder / "HIRE STAFF" incl. batas Worker)
             ├── WorkerManagerController.luau       # Modal AISlopWorkerModal: My Team (roster/MaxWorkers Skill Tree, baris selektif, badge PATROL & split layout)
             ├── WorkerProfilePanel.luau            # Panel profil pekerja kiri (portrait, Lv/XP, Assign PC/Auto-Patrol Active & Fire 2-tap)
-            ├── TownHubController.luau             # Integrasi ProximityPrompt Town Shop Hub ("PCParts"/"Servers"/"Workers"), auto-close, & UploadPad
+            ├── TownHubController.luau             # Integrasi ProximityPrompt Town Shop Hub ("PCParts"/"Servers"/"Workers"/"Potions"), auto-close, & UploadPad (+PotionCashMultiplier)
             ├── OperatorConsoleController.luau     # Modal AISlopOperatorUI (tab OVERCLOCK & LLM MODEL), status PC/Server rusak, & auto-close jarak
             ├── OperatorLLMTab.luau              # Konten tab LLM MODEL di Operator Console (kartu model aktif + CTA upgrade & daftar 6 tier model LLM)
             ├── BuildCameraRig.luau              # Rig kamera Build Mode (maju/mundur W/S atau drag ter-clamp dalam batas plot & scroll zoom)
@@ -71,31 +74,33 @@ d:\roblox\
 ## 2. Pembagian Domain (Server / Client / Shared) & Aset Studio
 
 ### A. Pembagian Tanggung Jawab Kode
-- **Shared (`ReplicatedStorage.Shared`):** Tabel statis, data katalog 15 tier (`PCPartData`, `ItemCatalog`, `LLMConfig`), builder 3D (`PCVisualBuilder`, `ServerVisualBuilder`) & fungsi murni deterministik (`PCPartCatalog`, `WorkerConfig`, `GridConfig.ComputeProduction`, `OverclockConfig`, `SkillTreeConfig`, `TrendConfig`, `RebirthConfig`) agar kalkulasi server dan preview UI/3D klien selalu identik tanpa duplikasi rumus.
-- **Server (`ServerScriptService`):** Satu-satunya otoritas ekonomi, penempatan grid, pembelian & perakitan PC (`PCBuilderService`), roster/XP Worker (`WorkerService`), pegawai keliling & auto-repair PC/Server (`RoamingStaffService`), progresi Rebirth & multiplier (`EconomyService`), Skill Tree permanen & `WalkSpeed` karakter (`SkillTreeConfig`), mode Overclock, upgrade model LLM perusahaan, & kerusakan/perbaikan PC/Server (`OverclockConfig`, `LLMConfig`, `GridService`), status onboarding, kepemilikan plot (`ownerUserId ~= 0`), upgrade tier visual bangunan (`PlotService`), dan jadwal Trend Global. Mengirim snapshot state ke klien melalui `StateSync` dan hasil `RemoteFunction`.
-- **Client (`StarterPlayerScripts`):** Murni input, transisi kamera Build Mode & Workstation Builder (`WorkstationCameraController`, `WorkstationBuilderController`), modal Shop (`PC PARTS STORE` / `SERVER STORE` / `HIRE STAFF`), Worker Manager, Operator Console (`OperatorConsoleController` & `OperatorLLMTab`), Skill Tree (`SkillTreeController` & `SkillTreeGraphView`), & Rebirth (`RebirthController`), animasi HUD/popup pool, pembaruan teks `StreetBillboard` & layar `OperatorDesk`, serta pengiriman request aksi ke server. Dilarang menghitung atau menyimpan saldo/inventory secara lokal sebagai sumber kebenaran.
+- **Shared (`ReplicatedStorage.Shared`):** Tabel statis, data katalog 15 tier (`PCPartData`, `ItemCatalog`, `LLMConfig`), builder 3D (`PCVisualBuilder`, `ServerVisualBuilder`) & fungsi murni deterministik (`PCPartCatalog`, `WorkerConfig`, `GridConfig.ComputeProduction`, `OverclockConfig`, `SkillTreeConfig`, `PotionConfig`, `TrendConfig`, `RebirthConfig`) agar kalkulasi server dan preview UI/3D klien selalu identik tanpa duplikasi rumus.
+- **Server (`ServerScriptService`):** Satu-satunya otoritas ekonomi, penempatan grid, pembelian & perakitan PC (`PCBuilderService`), roster/XP Worker (`WorkerService`), pegawai keliling & auto-repair PC/Server (`RoamingStaffService`), sistem Potion & timer aktif (`PotionService`), progresi Rebirth & multiplier (`EconomyService`), Skill Tree permanen & `WalkSpeed` karakter (`SkillTreeConfig` + `SpeedMaker` potion), mode Overclock, upgrade model LLM perusahaan, & kerusakan/perbaikan PC/Server (`OverclockConfig`, `LLMConfig`, `GridService`), status onboarding, kepemilikan plot (`ownerUserId ~= 0`), upgrade tier visual bangunan (`PlotService`), dan jadwal Trend Global. Mengirim snapshot state ke klien melalui `StateSync` dan hasil `RemoteFunction`.
+- **Client (`StarterPlayerScripts`):** Murni input, transisi kamera Build Mode & Workstation Builder (`WorkstationCameraController`, `WorkstationBuilderController`), modal Shop (`PC PARTS STORE` / `SERVER STORE` / `HIRE STAFF`) & `POTION LAB` (`PotionShopController`), Inventory terpadu (`InventoryController`), Worker Manager, Operator Console (`OperatorConsoleController` & `OperatorLLMTab`), Skill Tree (`SkillTreeController` & `SkillTreeGraphView`), & Rebirth (`RebirthController`), animasi HUD/popup pool + strip timer `ActiveBoostsBar`, pembaruan teks `StreetBillboard` & layar `OperatorDesk`, serta pengiriman request aksi ke server. Dilarang menghitung atau menyimpan saldo/inventory secara lokal sebagai sumber kebenaran.
 
 ### B. Objek & Aset Non-Rojo di Studio (Dikelola via MCP)
 - **`Workspace.Plots.Plot_1..Plot_6`** (`ModelStreamingMode = Persistent`): 6 plot berjarak luas mengelilingi kota (Utara, Selatan, Barat, Timur) mengarah ke Hub. Masing-masing memiliki **15 slot terkategori** di `GridSlots`: `Slot_1..5` (`PC` di sisi tembok kiri menghadap ke dalam), `Slot_6..10` (`PC` di sisi tembok kanan menghadap ke dalam), dan `Slot_11..15` (`Server` berjejer di tengah, label `SlotTag` `SERVER`). Saat kosong tampil sebagai **baseplate hitam (`#111418`)**; saat ditempati memunculkan model **`Building`**, folder dinamis **`RoamingStaff`** (untuk teknisi keliling), dekorasi `Building.UpgradeDecor` Tier `0..4` (`Starter Office` R0, `Neon Studio HQ` R5, `Executive Gold Tower` R10, `Cyber Megacorp` R15, `Quantum Empire HQ` R20+), papan `"@Name • R#"`, dan gedung **`Workstation`** di sebelah kanan (`floor.CFrame * CFrame.new(33, 0, 4)`).
 - **`ServerStorage.Templates.OfficeBuilding`** (`ModelStreamingMode = Atomic`): Template kantor + `UploadPad` (`CFrame` `(-8.5, 0.675, 17.5)` + `UploadStatusGui`/`PadOutline`) + `OperatorDesk` (`CFrame` `(8.5, 0.5, 17.5)`, `CenterMonitor` `StatusScreenFront`/`StatusScreenBack`, `OverheadSign`, `PromptAnchor.OperatorPrompt` `[E]`) + `RooftopSign` + `HeaderSign` (`PivotAnchor`), dilengkapi celah pintu samping `7` stud antara `RightGlassWall` dan `RightGlassWallFront` menuju `Workstation`.
 - **`ServerStorage.Templates.WorkstationBuilding`** (`ModelStreamingMode = Atomic`): Gedung kecil `WORKSTATION / PC BUILDER LAB` (`18x12x22`) + `WalkwayConnector` flush ke pintu samping kantor utama + `BuildDesk` (`CaseBuildPad` `"PC BUILD ZONE"`, `CaseAnchor`, lampu meja overhead, dan `PromptAnchor.WorkstationPrompt` `[E]`).
-- **`Workspace.WorldBlockout` (`CentralHub` + kota):** `CentralHub` memuat `ShopBuildingShell` (`"TOWN SHOP HUB"`, `ModelStreamingMode = Persistent`) dengan **3 counter toko fisik** (`PCShopCounter` → `"PC PARTS STORE"` / `ShopStation = "PCParts"`, `ServerShopCounter` → `"SERVER STORE"`, `WorkerHireCounter` → `"HIRE STAFF"`), ditambah `Roads`, `TownBlocks`, dan `Mountains`.
+- **`Workspace.WorldBlockout` (`CentralHub` + kota):** `CentralHub` memuat `ShopBuildingShell` (`"TOWN SHOP HUB"`, `ModelStreamingMode = Persistent`) dengan **3 counter toko fisik** (`PCShopCounter` → `"PC PARTS STORE"` / `ShopStation = "PCParts"`, `ServerShopCounter` → `"SERVER STORE"`, `WorkerHireCounter` → `"HIRE STAFF"`), ditambah kios eksterior **`PotionShopCounter`** (`POTION LAB` di `EastKioskPad` `(32, 0.2, 10)` dengan 4 props botol neon & `ShopPrompt` `ShopStation = "Potions"`), `Roads`, `TownBlocks`, dan `Mountains`.
 - **`Workspace.StreetBillboard`:** Billboard Global Trend 2-sisi di sisi Selatan Central Hub `(0, 16.5, 38)`.
-- **`ReplicatedStorage.Remotes` (`30` instance):** Folder instance Remote standar (dikelola di Studio).
+- **`ReplicatedStorage.Remotes` (`32` instance):** Folder instance Remote standar (dikelola di Studio).
 
 ---
 
-## 3. Daftar Remote (`ReplicatedStorage.Remotes` — `30` Remote)
+## 3. Daftar Remote (`ReplicatedStorage.Remotes` — `32` Remote)
 
 | Nama Remote | Tipe | Arah | Fungsi & Validasi |
 | :--- | :--- | :--- | :--- |
 | `RequestState` | `RemoteFunction` | C → S | Ambil snapshot awal profil + grid + `Workers` + `SlotWorkers` + `PartInventory` + `CustomPCs` + `WorkbenchPC` + `Rebirths` + `OverclockMode` + `LLMLevel` + `SkillLevels` (`SkillMoneyMultiplier`/`SkillSpeedMultiplier`/`MaxPCSlots`/`MaxWorkers`) + `BrokenSlots` + `UploadCooldownEndsAt` |
 | `RequestTrend` | `RemoteFunction` | C → S | Ambil Global Trend aktif & `EndsAt` (`workspace:GetServerTimeNow()`) saat join |
 | `RequestStarterPlace` | `RemoteFunction` | C → S | *Deprecated* (`DEPRECATED_STARTER`, diarahkan ke Workstation); dipertahankan demi kompatibilitas signature |
-| `RequestUpload` | `RemoteFunction` | C → S | Konversi `Slop` menjadi `math.floor(Slop * TrendMultiplier * RebirthMultiplier * LLMValueMultiplier * SkillMoneyMultiplier) Cash`; wajib berdiri di `UploadPad` (`NOT_ON_PAD`) & cooldown server **2.0 detik** (`COOLDOWN`) |
+| `RequestUpload` | `RemoteFunction` | C → S | Konversi `Slop` menjadi `math.floor(Slop * TrendMultiplier * RebirthMultiplier * LLMValueMultiplier * SkillMoneyMultiplier * PotionCashMultiplier) Cash`; wajib berdiri di `UploadPad` (`NOT_ON_PAD`) & cooldown server **2.0 detik** (`COOLDOWN`) |
 | `RequestRebirth` | `RemoteFunction` | C → S | Eksekusi Rebirth bila `Cash >= NextRebirthCost`: reset hanya `Cash` & `Slop` ke `0` (PC/Server/Inventory/Worker tetap utuh), tambah `Rebirths`, naikkan `RebirthMultiplier` (`+0.4x`/Rebirth), catat milestone `5/10`, & terapkan tier bangunan `PlotService.ApplyBuildingTier` |
 | `RequestBuyItem` | `RemoteFunction` | C → S | Beli `Servers` ke `Inventory`; wajib di dekat `ServerShopCounter` (`TOO_FAR`); pembelian PC beli-jadi lama ditolak (`DEPRECATED_PC`) |
 | `RequestBuyPCPart` | `RemoteFunction` | C → S | Beli komponen PC (`Case`/`Motherboard`/`CPU`/`VGA`/`RAM`/`PSU`) ke `PartInventory`; wajib di dekat `PCShopCounter` (`TOO_FAR`) & validasi `Cash` |
+| `RequestBuyPotion` | `RemoteFunction` | C → S | Beli Potion (`Cash`, `Slop`, `SpeedMaker`, `Luck`) ke `PotionInventory`; wajib di dekat `PotionShopCounter` (`TOO_FAR`) & validasi `Cash` |
+| `RequestUsePotion` | `RemoteFunction` | C → S | Konsumsi 1 potion dari `PotionInventory` untuk mengaktifkan/memperpanjang boost hingga `3600s` (blokir downgrade `HIGHER_BOOST_ACTIVE`); refresh `SlopPerSecond`, `WalkSpeed`, & `StateSync` |
 | `RequestWorkbenchInstall` | `RemoteFunction` | C → S | Pasang/tukar part dari `PartInventory` ke `WorkbenchPC.Parts`; wajib di dekat Workstation sendiri (`<= 26` stud) & cek urutan (`NEED_CASE`, `NEED_MOTHERBOARD`) |
 | `RequestWorkbenchRemove` | `RemoteFunction` | C → S | Lepas part dari `WorkbenchPC.Parts` kembali ke `PartInventory` (cascade hapus anak part bila Case/Mobo dilepas) |
 | `RequestWorkbenchFinish` | `RemoteFunction` | C → S | Validasi kelengkapan 6 part, PSU Wattage (`INCOMPLETE_PARTS`, `INSUFFICIENT_POWER`), & nama wajib saat rakit baru (`NEED_NAME`, filter `TextService` hingga `24` karakter), lalu simpan ke `CustomPCs[pcId]` |
@@ -114,7 +119,7 @@ d:\roblox\
 | `RequestPCClick` | `RemoteEvent` | C → S | Trigger klik kerja manual saat duduk di PC tanpa Worker & sehat; cooldown server `0.09s` |
 | `RequestExitPC` | `RemoteEvent` | C → S | Keluar dari sesi duduk `Use PC` dan berdiri dari `WorkSeat` |
 | `WorkSessionChanged` | `RemoteEvent` | S → C | Sinkronisasi status sesi `Use PC` aktif/nonaktif beserta `SlopPerClick` terbaru ke klien |
-| `StateSync` | `RemoteEvent` | S → C | Sinkronisasi snapshot profil lengkap ke pemilik (`Ready`, `Cash`, `Slop`, `Workers`, `GridSlots`, `SlotWorkers`, `PartInventory`, `CustomPCs`, `NextPCSeq`, `WorkbenchPC`, `Rebirths`, `RebirthMultiplier`, `NextRebirthCost`, `ClaimedMilestones`, `OverclockMode`, `LLMLevel`, `LLMName`, `LLMValueMultiplier`, `LLMSlopMultiplier`, `SkillLevels`, `SkillMoneyMultiplier`, `SkillSlopMultiplier`, `SkillClickMultiplier`, `SkillStorageMultiplier`, `SkillSpeedMultiplier`, `MaxPCSlots`, `MaxWorkers`, `BrokenSlots`, `UploadCooldownEndsAt`) |
+| `StateSync` | `RemoteEvent` | S → C | Sinkronisasi snapshot profil lengkap ke pemilik (`Ready`, `Cash`, `Slop`, `Workers`, `GridSlots`, `SlotWorkers`, `PartInventory`, `PotionInventory`, `ActivePotions`, `PotionCashMultiplier`/`PotionSlopMultiplier`/`PotionSpeedMultiplier`/`PotionLuckMultiplier`, `CustomPCs`, `NextPCSeq`, `WorkbenchPC`, `Rebirths`, `RebirthMultiplier`, `NextRebirthCost`, `ClaimedMilestones`, `OverclockMode`, `LLMLevel`, `LLMName`, `LLMValueMultiplier`, `LLMSlopMultiplier`, `SkillLevels`, `SkillMoneyMultiplier`, `SkillSlopMultiplier`, `SkillClickMultiplier`, `SkillStorageMultiplier`, `SkillSpeedMultiplier`, `MaxPCSlots`, `MaxWorkers`, `BrokenSlots`, `UploadCooldownEndsAt`) |
 | `FeedbackEvent` | `RemoteEvent` | S → C | Kirim event efek visual (`Toast` incl. Worker level-up & alert PC/Server rusak, `SlopTick`, `ManualWork`, `WorkFull`, `Upload` + `AtUploadPad`, `Rebirth`, `Repaired` incl. `SlotType`/`ByWorker`, `LLMUpgrade`, `SkillUpgrade`) |
 | `TrendUpdated` | `RemoteEvent` | S → All | Broadcast rotasi Global Trend baru setiap `120` detik |
 | `PlotUpdated` | `RemoteEvent` | S → All | Broadcast status klaim/cash/Rebirths/kosong plot agar `SyncPlotInteractions` & `UsePCPrompt` di semua klien segar |
@@ -126,15 +131,17 @@ d:\roblox\
 
 - **DataStore:** `DataStoreService:GetDataStore("PlayerProfile_v1")`
 - **Key Format:** `"User_" .. tostring(userId)` · **RTBF UserIds:** `{ userId }` jika `userId > 0`, selain itu `{}`
-- **Keamanan & Locking:** `UpdateAsync` dengan `SessionLock = { JobId, Timestamp }` (`TTL = 120s`), `3x` retry backoff (`0.5s`, `1.0s`, `2.0s`), autosave tiap `60s` untuk profil `dirty`, `BindToClose`, fallback *read-only* (`CanSave = false`), migrasi **v1–v10 → v11**: refund `Cash` penuh atas legacy pre-built PCs di `Inventory`/`GridSlots`, membebaskan Worker yang terpasang padanya, membekali starter Part Tier 1, menjaga sanitasi `CustomPCs` & `WorkbenchPC`, memvalidasi `OverclockMode` & `LLMLevel`, serta menyinkronkan batas minimum `SkillLevels.pc_slots` dan `SkillLevels.worker_slots` agar PC terpasang & roster eksisting tetap utuh.
+- **Keamanan & Locking:** `UpdateAsync` dengan `SessionLock = { JobId, Timestamp }` (`TTL = 120s`), `3x` retry backoff (`0.5s`, `1.0s`, `2.0s`), autosave tiap `60s` untuk profil `dirty`, `BindToClose`, fallback *read-only* (`CanSave = false`), migrasi **v1–v11 → v12**: refund `Cash` penuh atas legacy pre-built PCs di `Inventory`/`GridSlots`, membebaskan Worker yang terpasang padanya, membekali starter Part Tier 1, menjaga sanitasi `CustomPCs` & `WorkbenchPC`, `PotionInventory` & `ActivePotions` (clamp sisa durasi maks `3600s`), memvalidasi `OverclockMode` & `LLMLevel`, serta menyinkronkan batas minimum `SkillLevels.pc_slots` dan `SkillLevels.worker_slots` agar PC terpasang & roster eksisting tetap utuh.
 
 | Field | Tipe | Default / Aturan | Keterangan |
 | :--- | :--- | :--- | :--- |
-| `SchemaVersion` | `number` | `11` | Versi skema sanitasi/migrasi |
+| `SchemaVersion` | `number` | `12` | Versi skema sanitasi/migrasi |
 | `Cash` | `number` | `100` (`ItemCatalog.StarterCash`) | Integer `>= 0` (di-reset ke `0` saat Rebirth) |
 | `Slop` | `number` | `0` | Angka `>= 0`, di-clamp ke `MaxSlop` saat load (di-reset ke `0` saat Rebirth) |
 | `Inventory` | `{ [string]: number }` | `{}` | Jumlah item `Servers` per `itemId` (`>= 1`) |
 | `PartInventory` | `{ [string]: number }` | `Starter Kit Tier 1` | Jumlah stok komponen PC (`case_office`, `mobo_basic`, `cpu_dual`, `vga_budget`, `ram_8gb`, `psu_350w` x1 pada akun baru) |
+| `PotionInventory` | `{ [string]: number }` | `{}` | Stok potion per `potionId` (`>= 1`) milik player di tab `POTIONS` |
+| `ActivePotions` | `{ [string]: ActivePotionState }` | `{}` | Boost aktif per `BoostType` (`Cash`, `Slop`, `SpeedMaker`, `Luck`) beserta sisa durasi `RemainingSeconds <= 3600` |
 | `CustomPCs` | `{ [string]: CustomPCRecord }` | `{}` | Peta PC rakitan lengkap & valid daya PSU (`Id`, `Name`, `Parts`) |
 | `NextPCSeq` | `number` | `1` | Counter unik pembuat ID `pc_<seq>` |
 | `WorkbenchPC` | `WorkbenchState` | `{ EditingPCId = nil, EditingName = nil, Parts = {} }` | Draft rakitan / PC yang sedang di-edit di meja Workstation |

@@ -12,6 +12,7 @@ local PCPartCatalog = require(ReplicatedStorage.Shared.PCPartCatalog)
 local OverclockConfig = require(ReplicatedStorage.Shared.OverclockConfig)
 local LLMConfig = require(ReplicatedStorage.Shared.LLMConfig)
 local SkillTreeConfig = require(ReplicatedStorage.Shared.SkillTreeConfig)
+local PotionConfig = require(ReplicatedStorage.Shared.PotionConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local PlotService = require(script.Parent.PlotService)
@@ -22,6 +23,7 @@ local PCWorkService = require(script.Parent.PCWorkService)
 local WorkerService = require(script.Parent.WorkerService)
 local PCBuilderService = require(script.Parent.PCBuilderService)
 local RoamingStaffService = require(script.Parent.RoamingStaffService)
+local PotionService = require(script.Parent.PotionService)
 
 export type PlayerProfile = {
 	Cash: number,
@@ -43,6 +45,8 @@ export type PlayerProfile = {
 	NextWorkerSeq: number,
 	Inventory: { [string]: number },
 	PartInventory: { [string]: number },
+	PotionInventory: { [string]: number },
+	ActivePotions: { [string]: PotionConfig.ActivePotionState },
 	CustomPCs: { [string]: PCPartCatalog.CustomPCRecord },
 	NextPCSeq: number,
 	WorkbenchPC: PCPartCatalog.WorkbenchState,
@@ -140,6 +144,12 @@ local function buildSnapshot(profile: PlayerProfile): { [string]: any }
 		NextWorkerSeq = profile.NextWorkerSeq,
 		Inventory = table.clone(profile.Inventory),
 		PartInventory = table.clone(profile.PartInventory),
+		PotionInventory = table.clone(profile.PotionInventory),
+		ActivePotions = PotionService.SerializeActivePotionsForClient(profile, workspace:GetServerTimeNow()),
+		PotionCashMultiplier = PotionConfig.GetCashMultiplier(profile.ActivePotions),
+		PotionSlopMultiplier = PotionConfig.GetSlopMultiplier(profile.ActivePotions),
+		PotionSpeedMultiplier = PotionConfig.GetSpeedMakerProductionMultiplier(profile.ActivePotions),
+		PotionLuckMultiplier = PotionConfig.GetLuckMultiplier(profile.ActivePotions),
 		CustomPCs = cloneCustomPCs(profile.CustomPCs),
 		NextPCSeq = profile.NextPCSeq,
 		WorkbenchPC = {
@@ -195,12 +205,16 @@ function EconomyService.ApplyPlayerSkillSpeed(player: Player, characterOpt: Mode
 	end
 	local char = characterOpt or player.Character
 	if char then
-		applyWalkSpeedToCharacter(char, SkillTreeConfig.GetWalkSpeed(profile.SkillLevels))
+		local walkSpeed = math.min(
+			48,
+			SkillTreeConfig.GetWalkSpeed(profile.SkillLevels) * PotionConfig.GetWalkSpeedMultiplier(profile.ActivePotions)
+		)
+		applyWalkSpeedToCharacter(char, walkSpeed)
 	end
 end
 
 local function refreshProductionAndSync(player: Player, profile: PlayerProfile, updatePlotCash: boolean)
-	local slopPerSec, maxSlop = GridService.ComputeProduction(
+	local baseRate, maxSlop = GridService.ComputeProduction(
 		profile.GridSlots,
 		profile.SlotWorkers,
 		profile.Workers,
@@ -210,6 +224,7 @@ local function refreshProductionAndSync(player: Player, profile: PlayerProfile, 
 		profile.LLMLevel,
 		profile.SkillLevels
 	)
+	local slopPerSec = math.floor(baseRate * PotionConfig.GetCombinedSlopMultiplier(profile.ActivePotions) * 100 + 0.5) / 100
 	profile.SlopPerSecond = slopPerSec
 	profile.MaxSlop = maxSlop
 	profile.Slop = math.min(profile.Slop, maxSlop)
@@ -365,7 +380,7 @@ function EconomyService.ApplyManualClick(player: Player, slotIndex: number): (bo
 		return false, 0, true, "Storage is full! Press UPLOAD"
 	end
 
-	local gain = GridConfig.ComputeSlotManualClick(
+	local baseGain = GridConfig.ComputeSlotManualClick(
 		profile.GridSlots,
 		profile.SlotWorkers,
 		slotIndex,
@@ -375,6 +390,7 @@ function EconomyService.ApplyManualClick(player: Player, slotIndex: number): (bo
 		profile.LLMLevel,
 		profile.SkillLevels
 	)
+	local gain = math.floor(baseGain * PotionConfig.GetCombinedSlopMultiplier(profile.ActivePotions) * 100 + 0.5) / 100
 	if gain <= 0 then
 		return false, 0, false, "Cannot work on this PC"
 	end
@@ -454,11 +470,14 @@ local function isPlayerNearTownStation(player: Player, stationModelName: string)
 	local wb = workspace:FindFirstChild("WorldBlockout")
 	local hub = if wb then wb:FindFirstChild("CentralHub") else nil
 	local shell = if hub then hub:FindFirstChild("ShopBuildingShell") else nil
-	if not shell then
+	if not hub then
 		return false
 	end
 
-	local station = shell:FindFirstChild(stationModelName)
+	local station = if shell then shell:FindFirstChild(stationModelName) else nil
+	if not station then
+		station = hub:FindFirstChild(stationModelName)
+	end
 	local targetPart: BasePart? = nil
 	if station and station:IsA("Model") then
 		local desk = station.PrimaryPart or station:FindFirstChild("Desk")
@@ -470,7 +489,11 @@ local function isPlayerNearTownStation(player: Player, stationModelName: string)
 		return (hrp.Position - targetPart.Position).Magnitude <= 28
 	end
 
-	local shopFloor = shell:FindFirstChild("ShopFloor")
+	if stationModelName == "PotionShopCounter" then
+		return false
+	end
+
+	local shopFloor = if shell then shell:FindFirstChild("ShopFloor") else nil
 	if shopFloor and shopFloor:IsA("BasePart") then
 		return (hrp.Position - shopFloor.Position).Magnitude <= 36
 	end
@@ -533,7 +556,8 @@ function EconomyService.HandleUpload(player: Player): { [string]: any }
 		local rebirthMult = RebirthConfig.GetMoneyMultiplier(profile.Rebirths)
 		local llmValueMult = LLMConfig.GetValueMultiplier(profile.LLMLevel)
 		local skillMoneyMult = SkillTreeConfig.GetMoneyMultiplier(profile.SkillLevels)
-		local totalMultiplier = activeMultiplier * rebirthMult * llmValueMult * skillMoneyMult
+		local potionCashMult = PotionConfig.GetCashMultiplier(profile.ActivePotions)
+		local totalMultiplier = activeMultiplier * rebirthMult * llmValueMult * skillMoneyMult * potionCashMult
 		profile.TrendMultiplier = activeMultiplier
 		local payout = math.floor(profile.Slop * totalMultiplier)
 		profile.Slop = 0
@@ -1156,6 +1180,79 @@ function EconomyService.HandleUpgradeSkill(player: Player, nodeId: any, extraArg
 	end)
 end
 
+function EconomyService.HandleBuyPotion(player: Player, potionId: any, extraArg: any): { [string]: any }
+	return withPlayerLock(player, function(profile)
+		if extraArg ~= nil then
+			return { Success = false, Code = "INVALID_PAYLOAD", Message = "Invalid potion purchase" }
+		end
+		if not isPlayerNearTownStation(player, "PotionShopCounter") then
+			return {
+				Success = false,
+				Code = "TOO_FAR",
+				Message = "Walk to the Potion Lab in Town Hub!",
+			}
+		end
+
+		local ok, errCode, def, errMsg = PotionService.BuyPotion(profile, potionId)
+		if not ok or not def then
+			return {
+				Success = false,
+				Code = errCode,
+				Message = errMsg or "Could not buy potion",
+			}
+		end
+
+		if profile.OnboardingStep == 3 then
+			profile.OnboardingStep = 4
+		end
+
+		DataService.MarkDirty(player.UserId)
+		updateLeaderstats(player, profile)
+		PlotService.UpdatePlotCash(player, profile.Cash)
+		syncPlayer(player, profile)
+
+		return {
+			Success = true,
+			PotionId = def.Id,
+			NewCount = profile.PotionInventory[def.Id] or 0,
+			State = buildSnapshot(profile),
+		}
+	end)
+end
+
+function EconomyService.HandleUsePotion(player: Player, potionId: any, extraArg: any): { [string]: any }
+	return withPlayerLock(player, function(profile)
+		if extraArg ~= nil then
+			return { Success = false, Code = "INVALID_PAYLOAD", Message = "Invalid potion request" }
+		end
+
+		local ok, errCode, def, errMsg = PotionService.UsePotion(profile, potionId)
+		if not ok or not def then
+			return {
+				Success = false,
+				Code = errCode,
+				Message = errMsg or "Could not use potion",
+			}
+		end
+
+		EconomyService.ApplyPlayerSkillSpeed(player)
+		refreshProductionAndSync(player, profile, false)
+		PCWorkService.RefreshSessionStats(player)
+
+		Remotes.FeedbackEvent:FireClient(player, {
+			Type = "Toast",
+			Message = "Activated " .. def.Name .. " (" .. def.StatLabel .. ")!",
+			IsError = false,
+		})
+
+		return {
+			Success = true,
+			PotionId = def.Id,
+			State = buildSnapshot(profile),
+		}
+	end)
+end
+
 function EconomyService.HandleRepairSlot(player: Player, slotIndex: any, extraArg: any): { [string]: any }
 	return withPlayerLock(player, function(profile)
 		if extraArg ~= nil then
@@ -1507,7 +1604,7 @@ function EconomyService.OnPlayerAdded(player: Player)
 		return
 	end
 
-	local slopPerSec, maxSlop = GridService.ComputeProduction(
+	local baseRate, maxSlop = GridService.ComputeProduction(
 		loadedData.GridSlots,
 		loadedData.SlotWorkers,
 		loadedData.Workers,
@@ -1517,6 +1614,7 @@ function EconomyService.OnPlayerAdded(player: Player)
 		loadedData.LLMLevel,
 		loadedData.SkillLevels
 	)
+	local slopPerSec = math.floor(baseRate * PotionConfig.GetCombinedSlopMultiplier(loadedData.ActivePotions) * 100 + 0.5) / 100
 	local profile: PlayerProfile = {
 		Cash = loadedData.Cash,
 		Slop = math.clamp(loadedData.Slop, 0, maxSlop),
@@ -1537,6 +1635,8 @@ function EconomyService.OnPlayerAdded(player: Player)
 		NextWorkerSeq = loadedData.NextWorkerSeq,
 		Inventory = loadedData.Inventory,
 		PartInventory = loadedData.PartInventory,
+		PotionInventory = loadedData.PotionInventory,
+		ActivePotions = loadedData.ActivePotions,
 		CustomPCs = loadedData.CustomPCs,
 		NextPCSeq = loadedData.NextPCSeq,
 		WorkbenchPC = loadedData.WorkbenchPC,
@@ -1675,6 +1775,14 @@ function EconomyService.Init()
 		return EconomyService.HandleBuyPCPart(player, partId, extraArg)
 	end
 
+	Remotes.RequestBuyPotion.OnServerInvoke = function(player: Player, potionId: any, extraArg: any)
+		return EconomyService.HandleBuyPotion(player, potionId, extraArg)
+	end
+
+	Remotes.RequestUsePotion.OnServerInvoke = function(player: Player, potionId: any, extraArg: any)
+		return EconomyService.HandleUsePotion(player, potionId, extraArg)
+	end
+
 	Remotes.RequestWorkbenchInstall.OnServerInvoke = function(player: Player, partId: any, extraArg: any)
 		return EconomyService.HandleWorkbenchInstall(player, partId, extraArg)
 	end
@@ -1806,13 +1914,49 @@ function EconomyService.Start()
 		while true do
 			task.wait(ItemCatalog.TickInterval)
 			for userId, profile in profiles do
+				local player = Players:GetPlayerByUserId(userId)
+				local anyExpired, expiredTypes, anyActive = PotionService.TickActivePotions(profile, ItemCatalog.TickInterval)
+				if anyActive or anyExpired then
+					DataService.MarkDirty(userId)
+				end
+				if anyExpired then
+					local newRate, newMax = GridService.ComputeProduction(
+						profile.GridSlots,
+						profile.SlotWorkers,
+						profile.Workers,
+						profile.CustomPCs,
+						profile.OverclockMode,
+						profile.BrokenSlots,
+						profile.LLMLevel,
+						profile.SkillLevels
+					)
+					profile.SlopPerSecond = math.floor(
+						newRate * PotionConfig.GetCombinedSlopMultiplier(profile.ActivePotions) * 100 + 0.5
+					) / 100
+					profile.MaxSlop = newMax
+					profile.Slop = math.min(profile.Slop, newMax)
+					if player then
+						updateLeaderstats(player, profile)
+						EconomyService.ApplyPlayerSkillSpeed(player)
+						PCWorkService.RefreshSessionStats(player)
+						syncPlayer(player, profile)
+						for _, boostType in expiredTypes do
+							local label = PotionConfig.GetShortBoostLabel(boostType :: PotionConfig.BoostType)
+							Remotes.FeedbackEvent:FireClient(player, {
+								Type = "Toast",
+								Message = label .. " Potion expired!",
+								IsError = false,
+							})
+						end
+					end
+				end
+
 				if profile.SlopPerSecond > 0 and profile.Slop < profile.MaxSlop then
 					local nextSlop = math.min(profile.MaxSlop, profile.Slop + profile.SlopPerSecond)
 					local gained = nextSlop - profile.Slop
 					if gained > 0 then
 						profile.Slop = nextSlop
 						DataService.MarkDirty(userId)
-						local player = Players:GetPlayerByUserId(userId)
 						local plot = if player then PlotService.GetPlayerPlot(player) else nil
 						local leveledUp = WorkerService.TickWorkingXp(profile, plot)
 						if #leveledUp > 0 then
@@ -1826,7 +1970,9 @@ function EconomyService.Start()
 								profile.LLMLevel,
 								profile.SkillLevels
 							)
-							profile.SlopPerSecond = newRate
+							profile.SlopPerSecond = math.floor(
+								newRate * PotionConfig.GetCombinedSlopMultiplier(profile.ActivePotions) * 100 + 0.5
+							) / 100
 							profile.MaxSlop = newMax
 							if player then
 								updateLeaderstats(player, profile)

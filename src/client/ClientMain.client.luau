@@ -8,6 +8,7 @@ local Remotes = require(Shared:WaitForChild("Remotes"))
 local Client = script.Parent:WaitForChild("Client")
 local HUDController = require(Client:WaitForChild("HUDController"))
 local ShopController = require(Client:WaitForChild("ShopController"))
+local PotionShopController = require(Client:WaitForChild("PotionShopController"))
 local BuildCameraController = require(Client:WaitForChild("BuildCameraController"))
 local WorkerManagerController = require(Client:WaitForChild("WorkerManagerController"))
 local RebirthController = require(Client:WaitForChild("RebirthController"))
@@ -24,6 +25,7 @@ local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
 local WorkerConfig = require(Shared:WaitForChild("WorkerConfig"))
 local PCPartCatalog = require(Shared:WaitForChild("PCPartCatalog"))
 local OverclockConfig = require(Shared:WaitForChild("OverclockConfig"))
+local PotionConfig = require(Shared:WaitForChild("PotionConfig"))
 
 local actionInFlight = false
 local latestState: { [string]: any }? = nil
@@ -47,6 +49,7 @@ local function applySnapshot(state: { [string]: any })
 	latestState = state
 	HUDController.ApplyState(state)
 	ShopController.ApplyState(state)
+	PotionShopController.ApplyState(state)
 	BuildCameraController.ApplyState(state)
 	WorkerManagerController.ApplyState(state)
 	RebirthController.ApplyState(state)
@@ -139,6 +142,9 @@ local function onWorkersRequested()
 	if ShopController.IsOpen() then
 		ShopController.Close()
 	end
+	if PotionShopController.IsOpen() then
+		PotionShopController.Close()
+	end
 	if RebirthController.IsOpen() then
 		RebirthController.Close()
 	end
@@ -171,6 +177,9 @@ local function onBuildRequested()
 	end
 	if ShopController.IsOpen() then
 		ShopController.Close()
+	end
+	if PotionShopController.IsOpen() then
+		PotionShopController.Close()
 	end
 	if WorkerManagerController.IsOpen() then
 		WorkerManagerController.Close()
@@ -207,6 +216,9 @@ local function onRebirthRequested()
 	if ShopController.IsOpen() then
 		ShopController.Close()
 	end
+	if PotionShopController.IsOpen() then
+		PotionShopController.Close()
+	end
 	if WorkerManagerController.IsOpen() then
 		WorkerManagerController.Close()
 	end
@@ -238,6 +250,9 @@ local function onSkillsRequested()
 	end
 	if ShopController.IsOpen() then
 		ShopController.Close()
+	end
+	if PotionShopController.IsOpen() then
+		PotionShopController.Close()
 	end
 	if WorkerManagerController.IsOpen() then
 		WorkerManagerController.Close()
@@ -271,6 +286,9 @@ local function onInventoryRequested()
 	if ShopController.IsOpen() then
 		ShopController.Close()
 	end
+	if PotionShopController.IsOpen() then
+		PotionShopController.Close()
+	end
 	if WorkerManagerController.IsOpen() then
 		WorkerManagerController.Close()
 	end
@@ -299,6 +317,9 @@ local function onWorkstationRequested(plot: Model)
 	end
 	if ShopController.IsOpen() then
 		ShopController.Close()
+	end
+	if PotionShopController.IsOpen() then
+		PotionShopController.Close()
 	end
 	if WorkerManagerController.IsOpen() then
 		WorkerManagerController.Close()
@@ -334,6 +355,9 @@ local function onOperatorRequested(plot: Model)
 	end
 	if ShopController.IsOpen() then
 		ShopController.Close()
+	end
+	if PotionShopController.IsOpen() then
+		PotionShopController.Close()
 	end
 	if WorkerManagerController.IsOpen() then
 		WorkerManagerController.Close()
@@ -562,8 +586,74 @@ local function onBuyPCPartRequested(partId: string): { [string]: any }
 	return res
 end
 
+local function onBuyPotionRequested(potionId: string): { [string]: any }
+	if not latestState or latestState.Ready ~= true then
+		HUDController.ShowToast("Profile is still loading", true)
+		return { Success = false, Message = "Profile is still loading" }
+	end
+	if actionInFlight then
+		return { Success = false, Message = "Action in progress" }
+	end
+
+	actionInFlight = true
+	local ok, res = pcall(function()
+		return Remotes.RequestBuyPotion:InvokeServer(potionId)
+	end)
+	actionInFlight = false
+
+	if not ok or typeof(res) ~= "table" then
+		HUDController.ShowToast("Purchase failed, try again", true)
+		return { Success = false, Message = "Purchase failed" }
+	end
+
+	if res.Success then
+		if res.State then
+			applySnapshot(res.State)
+		end
+		local def = PotionConfig.GetPotion(potionId)
+		local potName = if def then def.Name else potionId
+		HUDController.ShowToast("Bought " .. potName .. "!", false)
+	elseif res.Message then
+		HUDController.ShowToast(tostring(res.Message), true)
+	end
+
+	return res
+end
+
+local function onUsePotionRequested(potionId: string): { [string]: any }
+	if not latestState or latestState.Ready ~= true then
+		HUDController.ShowToast("Profile is still loading", true)
+		return { Success = false, Message = "Profile is still loading" }
+	end
+	if actionInFlight then
+		return { Success = false, Message = "Action in progress" }
+	end
+
+	actionInFlight = true
+	local ok, res = pcall(function()
+		return Remotes.RequestUsePotion:InvokeServer(potionId)
+	end)
+	actionInFlight = false
+
+	if not ok or typeof(res) ~= "table" then
+		HUDController.ShowToast("Could not use potion, try again", true)
+		return { Success = false, Message = "Use failed" }
+	end
+
+	if res.Success then
+		if res.State then
+			applySnapshot(res.State)
+		end
+	elseif res.Message then
+		HUDController.ShowToast(tostring(res.Message), true)
+	end
+
+	return res
+end
+
 local function onPlaceNowRequested(itemId: string)
 	ShopController.Close()
+	PotionShopController.Close()
 	InventoryController.Close()
 	if not WorldSignifierController.HasOwnedPlot() then
 		HUDController.ShowToast("Setting up your office...", true)
@@ -830,6 +920,9 @@ ShopController.Init({
 	OnHireWorker = onHireWorkerRequested,
 	OnPlaceNow = onPlaceNowRequested,
 })
+PotionShopController.Init({
+	OnBuyPotion = onBuyPotionRequested,
+})
 WorkerManagerController.Init({
 	OnStartAssignMode = function(workerId: string)
 		if not hasPlacedPC() then
@@ -853,6 +946,7 @@ SkillTreeController.Init({
 })
 InventoryController.Init({
 	OnPlaceItem = onPlaceNowRequested,
+	OnUsePotion = onUsePotionRequested,
 })
 BuildCameraController.Init({
 	OnPlaceItem = onPlaceItemRequested,
@@ -945,16 +1039,27 @@ TownHubController.Init({
 		if InventoryController.IsOpen() then
 			InventoryController.Close()
 		end
-		ShopController.Open(station)
+		if ShopController.IsOpen() then
+			ShopController.Close()
+		end
+		if PotionShopController.IsOpen() then
+			PotionShopController.Close()
+		end
+		if station == "Potions" then
+			PotionShopController.Open()
+		else
+			ShopController.Open(station)
+		end
 		if latestState.OnboardingStep == 3 then
 			Remotes.CompleteShopOnboarding:FireServer()
 		end
 	end,
 	OnCloseStation = function()
 		ShopController.Close()
+		PotionShopController.Close()
 	end,
 	IsStationOpen = function(): boolean
-		return ShopController.IsOpen()
+		return ShopController.IsOpen() or PotionShopController.IsOpen()
 	end,
 	OnUploadPadTriggered = onUploadRequested,
 })

@@ -6,6 +6,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
 local PCPartCatalog = require(Shared:WaitForChild("PCPartCatalog"))
+local PotionConfig = require(Shared:WaitForChild("PotionConfig"))
 
 local InventoryController = {}
 
@@ -337,27 +338,50 @@ local function renderItems(resetScroll: boolean?)
 		local potInv = if currentState and typeof(currentState.PotionInventory) == "table"
 			then currentState.PotionInventory
 			else {}
-		local sortedIds: { string } = {}
-		for potId, qty in potInv do
-			if typeof(potId) == "string" and typeof(qty) == "number" and qty > 0 then
-				table.insert(sortedIds, potId)
+		local activePotions = if currentState and typeof(currentState.ActivePotions) == "table"
+			then currentState.ActivePotions
+			else {}
+		local serverNow = Workspace:GetServerTimeNow()
+		local idx = 0
+		for _, def in PotionConfig.GetAll() do
+			local qty = potInv[def.Id] or 0
+			if typeof(qty) == "number" and qty > 0 then
+				idx += 1
+				renderedCount += 1
+				local statText = def.StatLabel .. " • " .. PotionConfig.FormatDuration(def.DurationSeconds)
+				local card = createCardFrame(
+					"Card_" .. def.Id,
+					idx,
+					def.IconText,
+					def.AccentHex,
+					def.Name,
+					statText,
+					"x" .. tostring(math.floor(qty))
+				)
+				local activeEntry = activePotions[def.BoostType]
+				local isBoostActive = typeof(activeEntry) == "table"
+					and ((typeof(activeEntry.EndsAt) == "number" and activeEntry.EndsAt > serverNow)
+						or (typeof(activeEntry.RemainingSeconds) == "number" and activeEntry.RemainingSeconds > 0))
+				local btnText = "USE"
+				if isBoostActive then
+					local activeMult = activeEntry.Multiplier or 1
+					if def.Multiplier > activeMult then
+						btnText = "UPGRADE"
+					else
+						btnText = "EXTEND"
+					end
+				end
+				addFooterButton(card, btnText, def.AccentHex, "#0F172A", function()
+					if busy or not callbacks or not callbacks.OnUsePotion then
+						return
+					end
+					busy = true
+					callbacks.OnUsePotion(def.Id)
+					busy = false
+				end)
 			end
 		end
-		table.sort(sortedIds)
-		for idx, potId in sortedIds do
-			renderedCount += 1
-			local qty = math.floor(potInv[potId])
-			local card = createCardFrame("Card_" .. potId, idx, "POT", "#FF4FD8", potId, "Potion Boost", "x" .. tostring(qty))
-			addFooterButton(card, "USE", "#FF4FD8", "#0F172A", function()
-				if busy or not callbacks or not callbacks.OnUsePotion then
-					return
-				end
-				busy = true
-				callbacks.OnUsePotion(potId)
-				busy = false
-			end)
-		end
-		emptyLabel.Text = "No potions in bag — Visit Potion Lab in Town Hub (coming next)!"
+		emptyLabel.Text = "No potions in bag — Visit Potion Lab in Town Hub!"
 	elseif activeTab == "Parts" then
 		local partInv = if currentState and typeof(currentState.PartInventory) == "table"
 			then currentState.PartInventory

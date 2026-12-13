@@ -6,6 +6,7 @@ local ServerScriptService = game:GetService("ServerScriptService")
 
 local ItemCatalog = require(ReplicatedStorage.Shared.ItemCatalog)
 local GridConfig = require(ReplicatedStorage.Shared.GridConfig)
+local PotionConfig = require(ReplicatedStorage.Shared.PotionConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local PlotService = require(script.Parent.PlotService)
@@ -109,7 +110,7 @@ function PCWorkService.RefreshSessionStats(player: Player)
 		return
 	end
 
-	local slopPerClick = GridConfig.ComputeSlotManualClick(
+	local rawClick = GridConfig.ComputeSlotManualClick(
 		profile.GridSlots,
 		profile.SlotWorkers,
 		session.SlotIndex,
@@ -119,6 +120,7 @@ function PCWorkService.RefreshSessionStats(player: Player)
 		profile.LLMLevel,
 		profile.SkillLevels
 	)
+	local slopPerClick = math.floor(rawClick * PotionConfig.GetCombinedSlopMultiplier(profile.ActivePotions) * 100 + 0.5) / 100
 	Remotes.WorkSessionChanged:FireClient(player, {
 		Active = true,
 		SlotIndex = session.SlotIndex,
@@ -206,7 +208,7 @@ function PCWorkService.EnterPC(player: Player, slotIndex: number): (boolean, str
 		Conns = conns,
 	}
 
-	local slopPerClick = GridConfig.ComputeSlotManualClick(
+	local rawClick = GridConfig.ComputeSlotManualClick(
 		profile.GridSlots,
 		profile.SlotWorkers,
 		slotIndex,
@@ -216,6 +218,7 @@ function PCWorkService.EnterPC(player: Player, slotIndex: number): (boolean, str
 		profile.LLMLevel,
 		profile.SkillLevels
 	)
+	local slopPerClick = math.floor(rawClick * PotionConfig.GetCombinedSlopMultiplier(profile.ActivePotions) * 100 + 0.5) / 100
 	Remotes.WorkSessionChanged:FireClient(player, {
 		Active = true,
 		SlotIndex = slotIndex,

@@ -10,7 +10,7 @@ local SkillTreeConfig = require(Shared:WaitForChild("SkillTreeConfig"))
 
 local TownHubController = {}
 
-export type StationKind = "PCParts" | "Servers" | "Workers"
+export type StationKind = "PCParts" | "Servers" | "Workers" | "Potions"
 
 export type TownHubCallbacks = {
 	OnOpenStation: (station: StationKind) -> (),
@@ -39,7 +39,7 @@ local started = false
 local function normalizeStation(value: any): StationKind?
 	if value == "PCParts" or value == "PCs" then
 		return "PCParts"
-	elseif value == "Servers" or value == "Workers" then
+	elseif value == "Servers" or value == "Workers" or value == "Potions" then
 		return value
 	end
 	return nil
@@ -113,10 +113,14 @@ local function updateUploadPad(hrp: BasePart?)
 	local rebirths = if currentState and typeof(currentState.Rebirths) == "number" then currentState.Rebirths else 0
 	local llmLevel = if currentState and typeof(currentState.LLMLevel) == "number" then currentState.LLMLevel else 1
 	local skillLevels = if currentState and typeof(currentState.SkillLevels) == "table" then currentState.SkillLevels else nil
+	local potionCashMult = if currentState and typeof(currentState.PotionCashMultiplier) == "number"
+		then currentState.PotionCashMultiplier
+		else 1.0
 	local totalMult = trendMult
 		* RebirthConfig.GetMoneyMultiplier(rebirths)
 		* LLMConfig.GetValueMultiplier(llmLevel)
 		* SkillTreeConfig.GetMoneyMultiplier(skillLevels)
+		* potionCashMult
 
 	local serverNow = Workspace:GetServerTimeNow()
 	local cooldownEnds = math.max(stateCooldownEndsAt, localCooldownEndsAt)

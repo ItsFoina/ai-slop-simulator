@@ -13,14 +13,24 @@ local TrendConfig = require(Shared:WaitForChild("TrendConfig"))
 local WorkerConfig = require(Shared:WaitForChild("WorkerConfig"))
 local SkillTreeConfig = require(Shared:WaitForChild("SkillTreeConfig"))
 local PCPartCatalog = require(Shared:WaitForChild("PCPartCatalog"))
+local PotionConfig = require(Shared:WaitForChild("PotionConfig"))
 
 local HUDController = {}
 
 local localPlayer = Players.LocalPlayer
 local playerGui = localPlayer:WaitForChild("PlayerGui") :: PlayerGui
 
+type BoostPillRef = {
+	Frame: Frame,
+	Stroke: UIStroke,
+	Label: TextLabel,
+}
+
 local screenGui: ScreenGui
 local topStrip: Frame
+local activeBoostsBar: Frame
+local boostPillRefs: { [PotionConfig.BoostType]: BoostPillRef } = {}
+local currentActivePotions: { [string]: { [string]: any } } = {}
 local stripConstraint: UISizeConstraint
 local cashPill: Frame
 local slopPill: Frame
@@ -217,6 +227,50 @@ function HUDController.SetWorkMode(active: boolean)
 	end
 end
 
+local function formatMultText(mult: number): string
+	if math.abs(mult - math.floor(mult + 0.5)) < 0.01 then
+		return tostring(math.floor(mult + 0.5)) .. "x"
+	end
+	return string.format("%.1fx", mult)
+end
+
+local function refreshActiveBoostTimers()
+	if not activeBoostsBar then
+		return
+	end
+	local serverNow = Workspace:GetServerTimeNow()
+	local visibleCount = 0
+	for _, boostType in PotionConfig.BoostOrder do
+		local pill = boostPillRefs[boostType]
+		if pill then
+			local entry = currentActivePotions[boostType]
+			local remaining = 0
+			if typeof(entry) == "table" then
+				if typeof(entry.EndsAt) == "number" then
+					remaining = entry.EndsAt - serverNow
+				elseif typeof(entry.RemainingSeconds) == "number" then
+					remaining = entry.RemainingSeconds
+				end
+			end
+			if remaining > 0.05 then
+				visibleCount += 1
+				local mult = if typeof(entry.Multiplier) == "number" then entry.Multiplier else 1
+				local shortLabel = PotionConfig.GetShortBoostLabel(boostType)
+				local accentHex = if typeof(entry.AccentHex) == "string"
+					then entry.AccentHex
+					else PotionConfig.GetAccentHex(boostType)
+				pill.Stroke.Color = Color3.fromHex(accentHex)
+				pill.Label.TextColor3 = Color3.fromHex(accentHex)
+				pill.Label.Text = string.format("%s %s %s", formatMultText(mult), shortLabel, PotionConfig.FormatDuration(remaining))
+				pill.Frame.Visible = true
+			else
+				pill.Frame.Visible = false
+			end
+		end
+	end
+	activeBoostsBar.Visible = (visibleCount > 0)
+end
+
 local function refreshTrendTimer()
 	if not trendTimerLabel or not currentTrend then
 		return
@@ -284,6 +338,9 @@ function HUDController.RecalculateLayoutForViewport(viewportWidth: number, _view
 		if trendTooltip then
 			trendTooltip.Position = UDim2.new(1, -10, 0, 90)
 		end
+		if activeBoostsBar then
+			activeBoostsBar.Position = UDim2.new(1, -10, 0, 90)
+		end
 		if loadingPill then
 			loadingPill.Position = UDim2.new(0.5, 0, 0, 92)
 		end
@@ -315,6 +372,9 @@ function HUDController.RecalculateLayoutForViewport(viewportWidth: number, _view
 
 		if trendTooltip then
 			trendTooltip.Position = UDim2.new(1, -12, 0, barH + 16)
+		end
+		if activeBoostsBar then
+			activeBoostsBar.Position = UDim2.new(1, -12, 0, 66)
 		end
 		if loadingPill then
 			loadingPill.Position = UDim2.new(0.5, 0, 0, barH + 18)
@@ -471,6 +531,16 @@ function HUDController.ApplyState(state: { [string]: any })
 		local skillLevels = if typeof(state.SkillLevels) == "table" then state.SkillLevels else nil
 		skillsReadyBadge.Visible = SkillTreeConfig.CanAffordAny(skillLevels, state.Cash or 0)
 	end
+
+	table.clear(currentActivePotions)
+	if typeof(state.ActivePotions) == "table" then
+		for key, entry in state.ActivePotions do
+			if typeof(key) == "string" and typeof(entry) == "table" then
+				currentActivePotions[key] = entry
+			end
+		end
+	end
+	refreshActiveBoostTimers()
 end
 
 function HUDController.Init(
@@ -766,6 +836,60 @@ function HUDController.Init(
 	addTextConstraint(objectiveLabel, 12, 20)
 	objectiveLabel.Parent = objectivePill
 
+	-- Active Potion Boosts Timer Strip (below top strip, auto-hidden when empty)
+	activeBoostsBar = Instance.new("Frame")
+	activeBoostsBar.Name = "ActiveBoostsBar"
+	activeBoostsBar.AnchorPoint = Vector2.new(1, 0)
+	activeBoostsBar.Position = UDim2.new(1, -12, 0, 66)
+	activeBoostsBar.Size = UDim2.new(0.9, 0, 0, 24)
+	activeBoostsBar.BackgroundTransparency = 1
+	activeBoostsBar.Visible = false
+	activeBoostsBar.Parent = screenGui
+
+	local boostsConstraint = Instance.new("UISizeConstraint")
+	boostsConstraint.MaxSize = Vector2.new(540, 26)
+	boostsConstraint.Parent = activeBoostsBar
+
+	local boostsLayout = Instance.new("UIListLayout")
+	boostsLayout.FillDirection = Enum.FillDirection.Horizontal
+	boostsLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
+	boostsLayout.Padding = UDim.new(0, 6)
+	boostsLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	boostsLayout.Parent = activeBoostsBar
+
+	table.clear(boostPillRefs)
+	for idx, boostType in PotionConfig.BoostOrder do
+		local pill = Instance.new("Frame")
+		pill.Name = "BoostPill_" .. boostType
+		pill.LayoutOrder = idx
+		pill.Size = UDim2.fromOffset(104, 24)
+		pill.BackgroundColor3 = Color3.fromHex("#141923")
+		pill.BackgroundTransparency = 0.06
+		pill.Visible = false
+		addCorner(pill, 7)
+		local accentHex = PotionConfig.GetAccentHex(boostType)
+		local stroke = addStroke(pill, accentHex, 1.5)
+		pill.Parent = activeBoostsBar
+
+		local lbl = Instance.new("TextLabel")
+		lbl.Name = "Label"
+		lbl.Size = UDim2.new(1, -8, 1, -2)
+		lbl.Position = UDim2.fromOffset(4, 1)
+		lbl.BackgroundTransparency = 1
+		lbl.Font = Enum.Font.GothamBold
+		lbl.Text = ""
+		lbl.TextColor3 = Color3.fromHex(accentHex)
+		lbl.TextScaled = true
+		addTextConstraint(lbl, 9, 13)
+		lbl.Parent = pill
+
+		boostPillRefs[boostType] = {
+			Frame = pill,
+			Stroke = stroke,
+			Label = lbl,
+		}
+	end
+
 	-- Top-Center Non-Blocking Toast Stack
 	toastContainer = Instance.new("Frame")
 	toastContainer.Name = "ToastContainer"
@@ -1047,6 +1171,7 @@ function HUDController.Init(
 		while myScreenGui and myScreenGui.Parent do
 			task.wait(1)
 			refreshTrendTimer()
+			refreshActiveBoostTimers()
 		end
 	end)
 end
