@@ -13,6 +13,8 @@ export type PersistedProfile = {
 	SchemaVersion: number,
 	Cash: number,
 	Slop: number,
+	Rebirths: number,
+	ClaimedMilestones: { [string]: boolean },
 	Inventory: { [string]: number },
 	GridSlots: { [number]: string },
 	SlotWorkers: { [number]: string },
@@ -23,7 +25,7 @@ export type PersistedProfile = {
 }
 
 local DATASTORE_NAME = "PlayerProfile_v1"
-local SCHEMA_VERSION = 4
+local SCHEMA_VERSION = 5
 local SESSION_LOCK_TTL = 120
 local AUTOSAVE_INTERVAL = 60
 local MAX_RETRIES = 3
@@ -54,6 +56,8 @@ local function createDefaultProfile(): PersistedProfile
 		SchemaVersion = SCHEMA_VERSION,
 		Cash = ItemCatalog.StarterCash,
 		Slop = 0,
+		Rebirths = 0,
+		ClaimedMilestones = {},
 		Inventory = {},
 		GridSlots = {},
 		SlotWorkers = {},
@@ -152,11 +156,22 @@ local function serializeForStore(runtimeData: any): { [string]: any }
 		else 1
 	local cash = if isFiniteNumber(runtimeData.Cash) then math.max(0, math.floor(runtimeData.Cash)) else 0
 	local slop = if isFiniteNumber(runtimeData.Slop) then math.max(0, runtimeData.Slop) else 0
+	local rebirths = if isFiniteNumber(runtimeData.Rebirths) then math.max(0, math.floor(runtimeData.Rebirths)) else 0
+	local cleanMilestones: { [string]: boolean } = {}
+	if typeof(runtimeData.ClaimedMilestones) == "table" then
+		for key, unlocked in runtimeData.ClaimedMilestones do
+			if typeof(key) == "string" and #key > 0 and unlocked == true then
+				cleanMilestones[key] = true
+			end
+		end
+	end
 
 	return {
 		SchemaVersion = SCHEMA_VERSION,
 		Cash = cash,
 		Slop = slop,
+		Rebirths = rebirths,
+		ClaimedMilestones = cleanMilestones,
 		Inventory = cleanInventory,
 		GridSlots = cleanGrid,
 		SlotWorkers = cleanSlotWorkers,
@@ -178,6 +193,16 @@ function DataService.SanitizeAndMigrate(raw: any): PersistedProfile
 	end
 	if isFiniteNumber(raw.Slop) then
 		clean.Slop = math.max(0, raw.Slop)
+	end
+	if isFiniteNumber(raw.Rebirths) then
+		clean.Rebirths = math.max(0, math.floor(raw.Rebirths))
+	end
+	if typeof(raw.ClaimedMilestones) == "table" then
+		for key, unlocked in raw.ClaimedMilestones do
+			if typeof(key) == "string" and #key > 0 and unlocked == true then
+				clean.ClaimedMilestones[key] = true
+			end
+		end
 	end
 
 	local nextSeq = if isFiniteNumber(raw.NextWorkerSeq) then math.max(1, math.floor(raw.NextWorkerSeq)) else 1

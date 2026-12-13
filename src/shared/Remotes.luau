@@ -26,6 +26,7 @@ local Remotes = {
 	RequestUnassignWorker = getRemote("RequestUnassignWorker") :: RemoteFunction,
 	RequestHireWorker = getRemote("RequestHireWorker") :: RemoteFunction,
 	RequestFireWorker = getRemote("RequestFireWorker") :: RemoteFunction,
+	RequestRebirth = getRemote("RequestRebirth") :: RemoteFunction,
 	RequestState = getRemote("RequestState") :: RemoteFunction,
 	RequestTrend = getRemote("RequestTrend") :: RemoteFunction,
 	RequestPCClick = getRemote("RequestPCClick") :: RemoteEvent,

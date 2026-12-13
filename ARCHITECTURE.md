@@ -1,6 +1,6 @@
 # ARCHITECTURE.md — AI Slop Simulator
 
-> **Status Sinkronisasi:** Seluruh **22 script `.luau`** telah disinkronkan antara workspace lokal `src/` (via Rojo `v7.7.1`, [default.project.json](file:///d:/roblox/default.project.json) dengan `$ignoreUnknownInstances: true`) dan Roblox Studio Cloud (**v32**). File lokal di `src/` merupakan **Source of Truth** kode.
+> **Status Sinkronisasi:** Seluruh **24 script `.luau`** telah disinkronkan antara workspace lokal `src/` (via Rojo `v7.7.1`, [default.project.json](file:///d:/roblox/default.project.json) dengan `$ignoreUnknownInstances: true`) dan Roblox Studio Cloud (**v34**). File lokal di `src/` merupakan **Source of Truth** kode.
 
 ---
 
@@ -16,31 +16,33 @@ d:\roblox\
 ├── ROADMAP.md                  # Indeks Vertical Slices MVP
 ├── design/                     # DESIGN.md & UI brief mvp-core-ui
 ├── roadmap/                    # PRD.md & spesifikasi slice 01..07
-└── src/                        # Kode .luau lokal (Source of Truth — 22 file)
+└── src/                        # Kode .luau lokal (Source of Truth — 24 file)
     ├── shared/                 -> ReplicatedStorage.Shared
     │   ├── ItemCatalog.luau    # Katalog 6 item (PCs + Servers buff global/storage), tabel rename & refund migrasi Parts lama
     │   ├── WorkerConfig.luau   # 3 role Worker (Intern/Prompt Engineer/AI Architect), roster max 15, kurva XP & level 1..20
     │   ├── GridConfig.luau     # Grid 15 slot (1..5 PC kiri, 6..10 PC kanan, 11..15 Server tengah), validasi tipe, buff & rate Worker
     │   ├── TrendConfig.luau    # 5 Global Trends (x1.0..x3.0), RotationSeconds = 120, formatter
-    │   └── Remotes.luau        # Resolver aman 20 RemoteEvent & RemoteFunction dari ReplicatedStorage.Remotes
+    │   ├── RebirthConfig.luau  # Kurva biaya Rebirth (10K * 1.65^R), Money Multiplier (+0.5/R), & tier Building kelipatan 5/10
+    │   └── Remotes.luau        # Resolver aman 21 RemoteEvent & RemoteFunction dari ReplicatedStorage.Remotes
     ├── server/                 -> ServerScriptService
     │   ├── ServerMain.server.luau
     │   └── Services/
-    │       ├── DataService.luau     # Load/Save Profile (v4), SessionLock, migrasi v1–v3 -> v4 (rename/refund/roster), RTBF
-    │       ├── PlotService.luau     # Assign/Release Plot_1..6, toggle SlotTag, spawn/despawn OfficeBuilding (+ UploadPad), RooftopSign
+    │       ├── DataService.luau     # Load/Save Profile (v5), SessionLock, migrasi v1–v4 -> v5 (Rebirths/Milestones), RTBF
+    │       ├── PlotService.luau     # Assign/Release Plot_1..6, Building Upgrade tiers 0..4 (UpgradeDecor R5/10/15/20+), RooftopSign "@Name • R#"
     │       ├── GridService.luau     # Model prosedural PCs & Servers, WorkSeat + PromptAnchor UsePCPrompt, AssignedWorker + WorkerBadge
     │       ├── PCWorkService.luau   # Otoritas sesi duduk Use PC, validasi jarak/slot, click cooldown 0.09s, exit
     │       ├── TrendService.luau    # Rotasi Global Trend 120s tanpa pengulangan berurutan
     │       ├── WorkerService.luau   # Hire/Assign/Unassign/Fire roster Worker & tick XP per detik produksi aktif + auto level-up
-    │       └── EconomyService.luau  # Player lock, klik manual, validasi jarak Town Hub & UploadPad + cooldown Upload 2s, move/store
+    │       └── EconomyService.luau  # Player lock, klik manual, UploadPad (Trend * RebirthMultiplier, cooldown 2s), HandleRebirth, move/store
     └── client/                 -> StarterPlayer.StarterPlayerScripts
         ├── ClientMain.client.luau
         └── Client/
-            ├── HUDController.luau             # Top strip (Cash/Slop/Trend), tombol WORKERS [R] + BUILD [B], objektif, toasts
+            ├── HUDController.luau             # Top strip (Cash/Slop/Trend), tombol REBIRTH [T] (+badge !), WORKERS [R], BUILD [B], objektif, toasts
+            ├── RebirthController.luau         # Modal AISlopRebirthModal: multiplier saat ini->berikutnya, progres milestone 5/10, CTA Rebirth
             ├── ShopController.luau            # Modal stasiun tunggal Town Hub ("PC STORE" / "SERVER STORE" / "HIRE STAFF")
             ├── WorkerManagerController.luau   # Modal AISlopWorkerModal: My Team (baris selektif + split layout ke kanan)
             ├── WorkerProfilePanel.luau        # Panel profil pekerja kiri (foto dummy portrait, Lv/XP/status, Assign PC/Change & Fire 2-tap)
-            ├── TownHubController.luau         # Integrasi ProximityPrompt Town Shop Hub, auto-close saat menjauh, & trigger UploadPad
+            ├── TownHubController.luau         # Integrasi ProximityPrompt Town Shop Hub, auto-close saat menjauh, & trigger UploadPad + preview multiplier
             ├── BuildCameraController.luau     # Kamera Top-Down 15 slot (Slot_13 center): mode Build PC/Server & Assign Worker ke PC
             ├── PCWorkController.luau          # Overlay Work Mode (WORK / STORAGE FULL — USE UPLOAD PAD / EXIT), desktop click & Esc
             └── WorldSignifierController.luau  # FloatingFeedbackPool (slot & UploadPad), StarterPrompt, UsePCPrompt, Billboard
@@ -51,27 +53,28 @@ d:\roblox\
 ## 2. Pembagian Domain (Server / Client / Shared) & Aset Studio
 
 ### A. Pembagian Tanggung Jawab Kode
-- **Shared (`ReplicatedStorage.Shared`):** Tabel statis & fungsi murni deterministik (`ItemCatalog`, `WorkerConfig`, `GridConfig.ComputeProduction`, `TrendConfig`) agar kalkulasi server dan preview UI klien selalu identik tanpa duplikasi rumus.
-- **Server (`ServerScriptService`):** Satu-satunya otoritas ekonomi, penempatan grid, roster/XP Worker (`WorkerService`), status onboarding, kepemilikan plot (`ownerUserId ~= 0`), dan jadwal Trend Global. Mengirim snapshot state ke klien melalui `StateSync` dan hasil `RemoteFunction`.
-- **Client (`StarterPlayerScripts`):** Murni input, transisi kamera Build Mode, modal Shop & Worker Manager, animasi HUD/popup pool, pembaruan teks `StreetBillboard`, dan pengiriman request aksi ke server. Dilarang menghitung atau menyimpan saldo/inventory secara lokal sebagai sumber kebenaran.
+- **Shared (`ReplicatedStorage.Shared`):** Tabel statis & fungsi murni deterministik (`ItemCatalog`, `WorkerConfig`, `GridConfig.ComputeProduction`, `TrendConfig`, `RebirthConfig`) agar kalkulasi server dan preview UI klien selalu identik tanpa duplikasi rumus.
+- **Server (`ServerScriptService`):** Satu-satunya otoritas ekonomi, penempatan grid, roster/XP Worker (`WorkerService`), progresi Rebirth & multiplier (`EconomyService`), status onboarding, kepemilikan plot (`ownerUserId ~= 0`), upgrade tier visual bangunan (`PlotService`), dan jadwal Trend Global. Mengirim snapshot state ke klien melalui `StateSync` dan hasil `RemoteFunction`.
+- **Client (`StarterPlayerScripts`):** Murni input, transisi kamera Build Mode, modal Shop, Worker Manager, & Rebirth (`RebirthController`), animasi HUD/popup pool, pembaruan teks `StreetBillboard`, dan pengiriman request aksi ke server. Dilarang menghitung atau menyimpan saldo/inventory secara lokal sebagai sumber kebenaran.
 
 ### B. Objek & Aset Non-Rojo di Studio (Dikelola via MCP)
-- **`Workspace.Plots.Plot_1..Plot_6`** (`ModelStreamingMode = Persistent`): 6 plot berjarak luas mengelilingi kota (Utara, Selatan, Barat, Timur) mengarah ke Hub. Masing-masing memiliki **15 slot terkategori** di `GridSlots`: `Slot_1..5` (`PC` di sisi tembok kiri menghadap ke dalam), `Slot_6..10` (`PC` di sisi tembok kanan menghadap ke dalam), dan `Slot_11..15` (`Server` berjejer di tengah, label `SlotTag` `SERVER`). Saat kosong tampil sebagai **baseplate hitam (`#111418`)**; saat ditempati memunculkan model **`Building`**.
+- **`Workspace.Plots.Plot_1..Plot_6`** (`ModelStreamingMode = Persistent`): 6 plot berjarak luas mengelilingi kota (Utara, Selatan, Barat, Timur) mengarah ke Hub. Masing-masing memiliki **15 slot terkategori** di `GridSlots`: `Slot_1..5` (`PC` di sisi tembok kiri menghadap ke dalam), `Slot_6..10` (`PC` di sisi tembok kanan menghadap ke dalam), dan `Slot_11..15` (`Server` berjejer di tengah, label `SlotTag` `SERVER`). Saat kosong tampil sebagai **baseplate hitam (`#111418`)**; saat ditempati memunculkan model **`Building`** plus dekorasi `Building.UpgradeDecor` Tier `0..4` (`Starter Office` R0, `Neon Studio HQ` R5, `Executive Gold Tower` R10, `Cyber Megacorp` R15, `Quantum Empire HQ` R20+) serta papan `"@Name • R#"`.
 - **`ServerStorage.Templates.OfficeBuilding`** (`ModelStreamingMode = Atomic`): Template kantor + `UploadPad` (`CFrame` `(-8.5, 0.675, 17.5)` + `UploadStatusGui`/`PadOutline`) + `RooftopSign` + `HeaderSign` (`PivotAnchor`) yang di-clone oleh `PlotService` saat player masuk.
 - **`Workspace.WorldBlockout` (`CentralHub` + kota):** `CentralHub` memuat `ShopBuildingShell` (`"TOWN SHOP HUB"`, `ModelStreamingMode = Persistent`) dengan **3 counter toko fisik** (`PCShopCounter`, `ServerShopCounter`, `WorkerHireCounter` lengkap dengan `ShopPrompt` `ProximityPrompt` & banner), ditambah `Roads`, `TownBlocks`, dan `Mountains`.
 - **`Workspace.StreetBillboard`:** Billboard Global Trend 2-sisi di sisi Selatan Central Hub `(0, 16.5, 38)`.
-- **`ReplicatedStorage.Remotes` (`20` instance):** Folder instance Remote standar (dikelola di Studio).
+- **`ReplicatedStorage.Remotes` (`21` instance):** Folder instance Remote standar (dikelola di Studio).
 
 ---
 
-## 3. Daftar Remote (`ReplicatedStorage.Remotes` — `20` Remote)
+## 3. Daftar Remote (`ReplicatedStorage.Remotes` — `21` Remote)
 
 | Nama Remote | Tipe | Arah | Fungsi & Validasi |
 | :--- | :--- | :--- | :--- |
-| `RequestState` | `RemoteFunction` | C → S | Ambil snapshot awal profil + grid + `Workers` + `SlotWorkers` + `UploadCooldownEndsAt` player saat join |
+| `RequestState` | `RemoteFunction` | C → S | Ambil snapshot awal profil + grid + `Workers` + `SlotWorkers` + `Rebirths` + `RebirthMultiplier` + `UploadCooldownEndsAt` |
 | `RequestTrend` | `RemoteFunction` | C → S | Ambil Global Trend aktif & `EndsAt` (`workspace:GetServerTimeNow()`) saat join |
 | `RequestStarterPlace` | `RemoteFunction` | C → S | Pasang starter `potato_pc` (`100 Cash`) di `Slot_1`; validasi pemilik & Step 1 |
-| `RequestUpload` | `RemoteFunction` | C → S | Konversi `Slop` menjadi `math.floor(Slop * TrendMultiplier) Cash`; wajib berdiri di `UploadPad` (`NOT_ON_PAD`) & cooldown server **2.0 detik** (`COOLDOWN`) |
+| `RequestUpload` | `RemoteFunction` | C → S | Konversi `Slop` menjadi `math.floor(Slop * TrendMultiplier * RebirthMultiplier) Cash`; wajib berdiri di `UploadPad` (`NOT_ON_PAD`) & cooldown server **2.0 detik** (`COOLDOWN`) |
+| `RequestRebirth` | `RemoteFunction` | C → S | Eksekusi Rebirth bila `Cash >= NextRebirthCost`: reset hanya `Cash` & `Slop` ke `0` (PC/Server/Inventory/Worker tetap utuh), tambah `Rebirths`, naikkan `RebirthMultiplier` (`+0.5x`/Rebirth), catat milestone `5/10`, & terapkan tier bangunan `PlotService.ApplyBuildingTier` |
 | `RequestBuyItem` | `RemoteFunction` | C → S | Beli hardware (`PCs`/`Servers`) ke `Inventory`; wajib berada di dekat counter Town Shop Hub terkait (`TOO_FAR`) & validasi `Cash` |
 | `RequestPlaceItem` | `RemoteFunction` | C → S | Taruh PC/Server dari `Inventory` ke `Slot_1..15`; validasi tipe (`WRONG_SLOT_TYPE`) |
 | `RequestMoveItem` | `RemoteFunction` | C → S | Pindah PC/Server antar slot kosong `Slot_1..15` sesuai tipe (`WRONG_SLOT_TYPE`); ikut memindahkan `workerId` & exit sesi manual |
@@ -83,10 +86,10 @@ d:\roblox\
 | `RequestPCClick` | `RemoteEvent` | C → S | Trigger klik kerja manual saat duduk di PC tanpa Worker; cooldown server `0.09s` |
 | `RequestExitPC` | `RemoteEvent` | C → S | Keluar dari sesi duduk `Use PC` dan berdiri dari `WorkSeat` |
 | `WorkSessionChanged` | `RemoteEvent` | S → C | Sinkronisasi status sesi `Use PC` aktif/nonaktif beserta `SlopPerClick` terbaru ke klien |
-| `StateSync` | `RemoteEvent` | S → C | Sinkronisasi snapshot profil lengkap ke pemilik (`Ready`, `Cash`, `Slop`, `Workers`, `GridSlots`, `SlotWorkers`, `UploadCooldownEndsAt`) |
-| `FeedbackEvent` | `RemoteEvent` | S → C | Kirim event efek visual (`Toast` incl. Worker level-up, `SlopTick`, `ManualWork`, `WorkFull`, `Upload` + `AtUploadPad`) |
+| `StateSync` | `RemoteEvent` | S → C | Sinkronisasi snapshot profil lengkap ke pemilik (`Ready`, `Cash`, `Slop`, `Workers`, `GridSlots`, `SlotWorkers`, `Rebirths`, `RebirthMultiplier`, `NextRebirthCost`, `ClaimedMilestones`, `UploadCooldownEndsAt`) |
+| `FeedbackEvent` | `RemoteEvent` | S → C | Kirim event efek visual (`Toast` incl. Worker level-up, `SlopTick`, `ManualWork`, `WorkFull`, `Upload` + `AtUploadPad`, `Rebirth`) |
 | `TrendUpdated` | `RemoteEvent` | S → All | Broadcast rotasi Global Trend baru setiap `120` detik |
-| `PlotUpdated` | `RemoteEvent` | S → All | Broadcast status klaim/cash/kosong plot agar `SyncPlotInteractions` & `UsePCPrompt` di semua klien segar |
+| `PlotUpdated` | `RemoteEvent` | S → All | Broadcast status klaim/cash/Rebirths/kosong plot agar `SyncPlotInteractions` & `UsePCPrompt` di semua klien segar |
 | `CompleteShopOnboarding` | `RemoteEvent` | C → S | Majukan `OnboardingStep` dari `3 → 4` sekali saat player membuka stasiun di `TOWN SHOP HUB` |
 
 ---
@@ -95,18 +98,20 @@ d:\roblox\
 
 - **DataStore:** `DataStoreService:GetDataStore("PlayerProfile_v1")`
 - **Key Format:** `"User_" .. tostring(userId)` · **RTBF UserIds:** `{ userId }` jika `userId > 0`, selain itu `{}`
-- **Keamanan & Locking:** `UpdateAsync` dengan `SessionLock = { JobId, Timestamp }` (`TTL = 120s`), `3x` retry backoff (`0.5s`, `1.0s`, `2.0s`), autosave tiap `60s` untuk profil `dirty`, `BindToClose`, fallback *read-only* (`CanSave = false`), migrasi **v1–v3 → v4**: merename `ai_server_rack` → `quantum_pc`, me-refund harga penuh `Cash` untuk item Parts lama (`cooling_fan`, `ssd_storage`, `liquid_cooler`) di grid maupun inventory, serta mengonversi Worker lama di `Inventory`/`GridSlots`/`SlotWorkers` menjadi entri `WorkerRecord` di `Workers`.
+- **Keamanan & Locking:** `UpdateAsync` dengan `SessionLock = { JobId, Timestamp }` (`TTL = 120s`), `3x` retry backoff (`0.5s`, `1.0s`, `2.0s`), autosave tiap `60s` untuk profil `dirty`, `BindToClose`, fallback *read-only* (`CanSave = false`), migrasi **v1–v4 → v5**: merename `ai_server_rack` → `quantum_pc`, me-refund harga penuh `Cash` untuk item Parts lama, mengonversi Worker lama ke roster `Workers`, serta inisialisasi `Rebirths = 0` & `ClaimedMilestones = {}`.
 
 | Field | Tipe | Default / Aturan | Keterangan |
 | :--- | :--- | :--- | :--- |
-| `SchemaVersion` | `number` | `4` | Versi skema sanitasi/migrasi |
-| `Cash` | `number` | `100` (`ItemCatalog.StarterCash`) | Integer `>= 0` |
-| `Slop` | `number` | `0` | Angka `>= 0`, di-clamp ke `MaxSlop` saat load |
+| `SchemaVersion` | `number` | `5` | Versi skema sanitasi/migrasi |
+| `Cash` | `number` | `100` (`ItemCatalog.StarterCash`) | Integer `>= 0` (di-reset ke `0` saat Rebirth) |
+| `Slop` | `number` | `0` | Angka `>= 0`, di-clamp ke `MaxSlop` saat load (di-reset ke `0` saat Rebirth) |
 | `Inventory` | `{ [string]: number }` | `{}` | Jumlah item hardware valid per `itemId` (`PCs`/`Servers`, `>= 1`) |
 | `Workers` | `{ [string]: WorkerRecord }` | `{}` | Roster staff (`Id`, `RoleId`, `Name`, `Level` `1..20`, `XP`); maks `15` |
 | `NextWorkerSeq` | `number` | `1` | Counter unik pembuat ID `w_<seq>` |
 | `GridSlots` | `{ [string]: string }` | `{}` | Peta `"1".."15"` → `itemId` PC (`1..10`) / Server (`11..15`) valid |
 | `SlotWorkers` | `{ [string]: string }` | `{}` | Peta `"1".."10"` → `workerId` pada `Workers` yang ditugaskan ke PC tersebut |
+| `Rebirths` | `number` | `0` | Integer `>= 0`; total Rebirth untuk multiplier `1.0 + Rebirths * 0.5` & tier bangunan |
+| `ClaimedMilestones` | `{ [string]: boolean }` | `{}` | Peta milestone Rebirth kelipatan 5/10 (`"r_<n>"`) |
 | `OnboardingStep` | `number` | `1` (clamp `1..4`) | `1`=Slot 1, `2`=Use PC & Upload, `3`=Open Workers/Shop, `4`=Selesai |
 | `OnboardingCompleted` | `boolean` | `false` (`step >= 4`) | Akun lama dengan `true` otomatis bermigrasi ke `Step 4` |
 | `SessionLock` | `table?` | `{ JobId, Timestamp }` | Dilepas (`nil`) saat player keluar / `BindToClose` |

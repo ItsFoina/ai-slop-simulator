@@ -7,6 +7,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
+local RebirthConfig = require(Shared:WaitForChild("RebirthConfig"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 
 local EMPTY_FLOOR_COLOR = Color3.fromHex("#111418")
@@ -86,19 +87,148 @@ local function setPlotOccupiedVisuals(plot: Model, occupied: boolean): Model?
 	end
 end
 
-local function applyPlotSign(plot: Model, ownerUserId: number, ownerName: string, cash: number, isLoading: boolean)
+local function addDecorPart(
+	folder: Folder,
+	floorCF: CFrame,
+	name: string,
+	relPos: Vector3,
+	size: Vector3,
+	colorHex: string,
+	material: Enum.Material
+)
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Size = size
+	p.CFrame = floorCF * CFrame.new(relPos.X, relPos.Y, relPos.Z)
+	p.Anchored = true
+	p.CanCollide = false
+	p.CanQuery = false
+	p.Material = material
+	p.Color = Color3.fromHex(colorHex)
+	p.Parent = folder
+end
+
+local function applyBuildingTierVisuals(plot: Model, rebirths: number)
+	local cleanRebirths = math.max(0, math.floor(rebirths))
+	plot:SetAttribute("OwnerRebirths", cleanRebirths)
+
+	local building = plot:FindFirstChild("Building")
+	if not building or not building:IsA("Model") then
+		return
+	end
+
+	local tier = RebirthConfig.GetBuildingTier(cleanRebirths)
+	local floor = plot:FindFirstChild("Floor")
+	if floor and floor:IsA("BasePart") then
+		floor.Color = Color3.fromHex(tier.FloorHex)
+	end
+
+	local backWall = building:FindFirstChild("BackWall")
+	if backWall and backWall:IsA("BasePart") then
+		backWall.Color = Color3.fromHex(tier.WallHex)
+		local headerSign = backWall:FindFirstChild("HeaderSign")
+		local hFrame = if headerSign then headerSign:FindFirstChild("Frame") else nil
+		if hFrame then
+			local hStroke = hFrame:FindFirstChildOfClass("UIStroke")
+			if hStroke then
+				hStroke.Color = Color3.fromHex(tier.AccentHex)
+			end
+			local hLbl = hFrame:FindFirstChildOfClass("TextLabel")
+			if hLbl then
+				hLbl.Text = tier.HeaderText
+				hLbl.TextColor3 = Color3.fromHex(tier.AccentHex)
+			end
+		end
+	end
+
+	local accentStrip = building:FindFirstChild("NeonAccentStrip")
+	if accentStrip and accentStrip:IsA("BasePart") then
+		accentStrip.Color = Color3.fromHex(tier.AccentHex)
+	end
+	for _, glassName in { "LeftGlassWall", "RightGlassWall" } do
+		local gWall = building:FindFirstChild(glassName)
+		if gWall and gWall:IsA("BasePart") then
+			gWall.Color = Color3.fromHex(tier.GlassHex)
+		end
+	end
+	local rooftopBorder = building:FindFirstChild("RooftopNeonBorder")
+	if rooftopBorder and rooftopBorder:IsA("BasePart") then
+		rooftopBorder.Color = Color3.fromHex(tier.AccentHex)
+	end
+
+	local oldDecor = building:FindFirstChild("UpgradeDecor")
+	if oldDecor then
+		oldDecor:Destroy()
+	end
+	if tier.ExtraDecor <= 0 or not floor or not floor:IsA("BasePart") then
+		return
+	end
+
+	local decorFolder = Instance.new("Folder")
+	decorFolder.Name = "UpgradeDecor"
+	decorFolder.Parent = building
+	local cf = floor.CFrame
+
+	if tier.ExtraDecor >= 1 then
+		for i, cornerPos in {
+			Vector3.new(-21.4, 7.5, -21.4),
+			Vector3.new(21.4, 7.5, -21.4),
+			Vector3.new(-21.4, 7.5, 21.4),
+			Vector3.new(21.4, 7.5, 21.4),
+		} do
+			addDecorPart(decorFolder, cf, "CornerPillar_" .. tostring(i), cornerPos, Vector3.new(1.0, 14.5, 1.0), tier.AccentHex, Enum.Material.Neon)
+		end
+		addDecorPart(decorFolder, cf, "EntranceArchTop", Vector3.new(0, 11.2, 21.6), Vector3.new(14.2, 0.9, 1.0), tier.AccentHex, Enum.Material.Neon)
+		addDecorPart(decorFolder, cf, "EntranceArchLeft", Vector3.new(-6.6, 5.6, 21.6), Vector3.new(0.9, 11.2, 1.0), tier.AccentHex, Enum.Material.Neon)
+		addDecorPart(decorFolder, cf, "EntranceArchRight", Vector3.new(6.6, 5.6, 21.6), Vector3.new(0.9, 11.2, 1.0), tier.AccentHex, Enum.Material.Neon)
+	end
+
+	if tier.ExtraDecor >= 2 then
+		addDecorPart(decorFolder, cf, "LeftWallCrown", Vector3.new(-22, 6.75, 0), Vector3.new(0.95, 0.45, 44.2), tier.AccentHex, Enum.Material.Neon)
+		addDecorPart(decorFolder, cf, "RightWallCrown", Vector3.new(22, 6.75, 0), Vector3.new(0.95, 0.45, 44.2), tier.AccentHex, Enum.Material.Neon)
+		addDecorPart(decorFolder, cf, "RoofPylonLeft", Vector3.new(-17, 20.5, -21.5), Vector3.new(1.4, 5.5, 1.4), tier.AccentHex, Enum.Material.Neon)
+		addDecorPart(decorFolder, cf, "RoofPylonRight", Vector3.new(17, 20.5, -21.5), Vector3.new(1.4, 5.5, 1.4), tier.AccentHex, Enum.Material.Neon)
+	end
+
+	if tier.ExtraDecor >= 3 then
+		addDecorPart(decorFolder, cf, "CyberSpire", Vector3.new(0, 25.0, -21.5), Vector3.new(1.6, 6.5, 1.6), tier.AccentHex, Enum.Material.Neon)
+		addDecorPart(decorFolder, cf, "CyberHaloBar", Vector3.new(0, 22.8, -21.5), Vector3.new(36.5, 0.45, 0.45), tier.AccentHex, Enum.Material.Neon)
+	end
+
+	if tier.ExtraDecor >= 4 then
+		addDecorPart(decorFolder, cf, "QuantumCrestLeft", Vector3.new(-19.5, 18.2, -21.5), Vector3.new(3.6, 3.6, 0.6), "#FFD147", Enum.Material.Neon)
+		addDecorPart(decorFolder, cf, "QuantumCrestRight", Vector3.new(19.5, 18.2, -21.5), Vector3.new(3.6, 3.6, 0.6), "#FFD147", Enum.Material.Neon)
+	end
+end
+
+function PlotService.ApplyBuildingTier(plot: Model, rebirths: number)
+	applyBuildingTierVisuals(plot, rebirths)
+end
+
+local function applyPlotSign(plot: Model, ownerUserId: number, ownerName: string, cash: number, isLoading: boolean, rebirthsOpt: number?)
 	local flooredCash = math.max(0, math.floor(cash))
+	local rebirths = if rebirthsOpt ~= nil
+		then math.max(0, math.floor(rebirthsOpt))
+		else math.max(0, math.floor(tonumber(plot:GetAttribute("OwnerRebirths")) or 0))
+	if ownerUserId == 0 then
+		rebirths = 0
+	end
+
 	plot:SetAttribute("OwnerUserId", ownerUserId)
 	plot:SetAttribute("OwnerName", ownerName)
 	plot:SetAttribute("OwnerCash", flooredCash)
+	plot:SetAttribute("OwnerRebirths", rebirths)
 
 	local isClaimed = ownerUserId ~= 0
-	local accentColor = Color3.fromHex(if isClaimed then "#FFD147" else "#38E8FF")
+	local tier = RebirthConfig.GetBuildingTier(rebirths)
+	local accentColor = Color3.fromHex(if isClaimed then (if rebirths >= 5 then tier.AccentHex else "#FFD147") else "#38E8FF")
 	local building = setPlotOccupiedVisuals(plot, isClaimed)
 
 	if isClaimed and building then
+		applyBuildingTierVisuals(plot, rebirths)
+
 		local neonBorder = building:FindFirstChild("RooftopNeonBorder")
-		if neonBorder and neonBorder:IsA("BasePart") then
+		if neonBorder and neonBorder:IsA("BasePart") and rebirths < 5 then
 			neonBorder.Color = accentColor
 		end
 
@@ -113,7 +243,7 @@ local function applyPlotSign(plot: Model, ownerUserId: number, ownerName: string
 				end
 				local ownerLbl = root:FindFirstChild("OwnerLabel")
 				if ownerLbl and ownerLbl:IsA("TextLabel") then
-					ownerLbl.Text = "@" .. ownerName
+					ownerLbl.Text = if rebirths > 0 then ("@" .. ownerName .. " • R" .. tostring(rebirths)) else ("@" .. ownerName)
 				end
 				local cashLbl = root:FindFirstChild("CashLabel")
 				if cashLbl and cashLbl:IsA("TextLabel") then
@@ -135,6 +265,7 @@ local function applyPlotSign(plot: Model, ownerUserId: number, ownerName: string
 		OwnerUserId = ownerUserId,
 		OwnerName = ownerName,
 		OwnerCash = flooredCash,
+		OwnerRebirths = rebirths,
 		IsLoading = isLoading,
 	})
 end
@@ -313,12 +444,21 @@ function PlotService.AssignPlot(player: Player): Model?
 	return assignByIdentity(player.UserId, player.Name)
 end
 
+function PlotService.UpdatePlotStats(player: Player, cash: number, rebirths: number)
+	local plot = plotsByUserId[player.UserId]
+	if not plot then
+		return
+	end
+	applyPlotSign(plot, player.UserId, player.Name, cash, false, rebirths)
+end
+
 function PlotService.UpdatePlotCash(player: Player, cash: number)
 	local plot = plotsByUserId[player.UserId]
 	if not plot then
 		return
 	end
-	applyPlotSign(plot, player.UserId, player.Name, cash, false)
+	local currentRebirths = tonumber(plot:GetAttribute("OwnerRebirths")) or 0
+	applyPlotSign(plot, player.UserId, player.Name, cash, false, currentRebirths)
 end
 
 function PlotService.ReleasePlot(player: Player)

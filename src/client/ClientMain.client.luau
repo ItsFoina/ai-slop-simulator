@@ -10,6 +10,7 @@ local HUDController = require(Client:WaitForChild("HUDController"))
 local ShopController = require(Client:WaitForChild("ShopController"))
 local BuildCameraController = require(Client:WaitForChild("BuildCameraController"))
 local WorkerManagerController = require(Client:WaitForChild("WorkerManagerController"))
+local RebirthController = require(Client:WaitForChild("RebirthController"))
 local TownHubController = require(Client:WaitForChild("TownHubController"))
 local WorldSignifierController = require(Client:WaitForChild("WorldSignifierController"))
 local PCWorkController = require(Client:WaitForChild("PCWorkController"))
@@ -41,6 +42,7 @@ local function applySnapshot(state: { [string]: any })
 	ShopController.ApplyState(state)
 	BuildCameraController.ApplyState(state)
 	WorkerManagerController.ApplyState(state)
+	RebirthController.ApplyState(state)
 	TownHubController.ApplyState(state)
 	WorldSignifierController.ApplyState(state)
 	PCWorkController.ApplyState(state)
@@ -123,6 +125,9 @@ local function onWorkersRequested()
 	if ShopController.IsOpen() then
 		ShopController.Close()
 	end
+	if RebirthController.IsOpen() then
+		RebirthController.Close()
+	end
 	WorkerManagerController.Toggle()
 end
 
@@ -144,7 +149,59 @@ local function onBuildRequested()
 	if WorkerManagerController.IsOpen() then
 		WorkerManagerController.Close()
 	end
+	if RebirthController.IsOpen() then
+		RebirthController.Close()
+	end
 	BuildCameraController.Toggle()
+end
+
+local function onRebirthRequested()
+	if not latestState or latestState.Ready ~= true then
+		HUDController.ShowToast("Profile is still loading", true)
+		return
+	end
+	if PCWorkController.IsActive() then
+		PCWorkController.RequestExit()
+	end
+	if BuildCameraController.IsActive() then
+		BuildCameraController.Exit(true)
+	end
+	if ShopController.IsOpen() then
+		ShopController.Close()
+	end
+	if WorkerManagerController.IsOpen() then
+		WorkerManagerController.Close()
+	end
+	RebirthController.Toggle()
+end
+
+local function onExecuteRebirthRequested(): { [string]: any }
+	if not latestState or latestState.Ready ~= true then
+		return { Success = false, Message = "Profile is still loading" }
+	end
+	if actionInFlight then
+		return { Success = false, Message = "Action in progress" }
+	end
+
+	actionInFlight = true
+	local ok, res = pcall(function()
+		return Remotes.RequestRebirth:InvokeServer()
+	end)
+	actionInFlight = false
+
+	if not ok or typeof(res) ~= "table" then
+		HUDController.ShowToast("Rebirth failed, try again", true)
+		return { Success = false, Message = "Rebirth failed" }
+	end
+
+	if res.Success then
+		if res.State then
+			applySnapshot(res.State)
+		end
+	elseif res.Message then
+		HUDController.ShowToast(tostring(res.Message), true)
+	end
+	return res
 end
 
 local function onBuyItemRequested(itemId: string): { [string]: any }
@@ -411,7 +468,7 @@ local function hasPlacedPC(): boolean
 	return false
 end
 
-HUDController.Init(onBuildRequested, onWorkersRequested)
+HUDController.Init(onBuildRequested, onWorkersRequested, onRebirthRequested)
 ShopController.Init({
 	OnBuyItem = onBuyItemRequested,
 	OnHireWorker = onHireWorkerRequested,
@@ -431,6 +488,9 @@ WorkerManagerController.Init({
 		BuildCameraController.EnterAssignWorker(workerId)
 	end,
 	OnFireWorker = onFireWorkerRequested,
+})
+RebirthController.Init({
+	OnExecuteRebirth = onExecuteRebirthRequested,
 })
 BuildCameraController.Init({
 	OnPlaceItem = onPlaceItemRequested,
@@ -467,6 +527,9 @@ TownHubController.Init({
 		end
 		if WorkerManagerController.IsOpen() then
 			WorkerManagerController.Close()
+		end
+		if RebirthController.IsOpen() then
+			RebirthController.Close()
 		end
 		ShopController.Open(station)
 		if latestState.OnboardingStep == 3 then
@@ -530,10 +593,18 @@ Remotes.FeedbackEvent.OnClientEvent:Connect(function(payload)
 		else
 			HUDController.ShowToast("Uploaded " .. txt .. "!", false)
 		end
+	elseif payload.Type == "Rebirth" then
+		local r = payload.Rebirths or 1
+		local m = payload.Multiplier or 1
+		if payload.BuildingUpgraded and payload.BuildingName then
+			HUDController.ShowToast(string.format("REBIRTH #%d! Money x%.1f • Upgrade: %s!", r, m, tostring(payload.BuildingName)), false)
+		else
+			HUDController.ShowToast(string.format("REBIRTH #%d! Money Multiplier: x%.1f!", r, m), false)
+		end
 	end
 end)
 
--- Desktop convenience shortcuts: [B] Build, [R] Workers
+-- Desktop convenience shortcuts: [B] Build, [R] Workers, [T] Rebirth
 UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
 	if gameProcessed then
 		return
@@ -545,6 +616,8 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 		onBuildRequested()
 	elseif input.KeyCode == Enum.KeyCode.R then
 		onWorkersRequested()
+	elseif input.KeyCode == Enum.KeyCode.T then
+		onRebirthRequested()
 	end
 end)
 

@@ -4,6 +4,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = game:GetService("ReplicatedStorage"):WaitForChild("Shared")
 local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
+local RebirthConfig = require(Shared:WaitForChild("RebirthConfig"))
 
 local TownHubController = {}
 
@@ -98,10 +99,12 @@ local function updateUploadPad(hrp: BasePart?)
 	end
 
 	local slop = if currentState then (currentState.Slop or 0) else 0
-	local mult = if currentTrend and typeof(currentTrend.Multiplier) == "number"
+	local trendMult = if currentTrend and typeof(currentTrend.Multiplier) == "number"
 		then currentTrend.Multiplier
 		elseif currentState and typeof(currentState.TrendMultiplier) == "number" then currentState.TrendMultiplier
 		else 1.0
+	local rebirths = if currentState and typeof(currentState.Rebirths) == "number" then currentState.Rebirths else 0
+	local totalMult = trendMult * RebirthConfig.GetMoneyMultiplier(rebirths)
 
 	local serverNow = Workspace:GetServerTimeNow()
 	local cooldownEnds = math.max(stateCooldownEndsAt, localCooldownEndsAt)
@@ -125,7 +128,7 @@ local function updateUploadPad(hrp: BasePart?)
 		statusText = string.format("Cooldown: %.1fs", remaining)
 		statusColor = Color3.fromHex("#FFD147")
 	elseif slop >= 1 then
-		local payout = math.floor(slop * mult)
+		local payout = math.floor(slop * totalMult)
 		accentColor = Color3.fromHex("#39FF88")
 		surfaceText = "UPLOAD"
 		statusText = "Step to Upload (+" .. ItemCatalog.FormatNumber(payout) .. " Cash)"

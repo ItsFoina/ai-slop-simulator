@@ -8,6 +8,7 @@ local Workspace = game:GetService("Workspace")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
+local RebirthConfig = require(Shared:WaitForChild("RebirthConfig"))
 local TrendConfig = require(Shared:WaitForChild("TrendConfig"))
 
 local HUDController = {}
@@ -39,6 +40,9 @@ local objectiveLabel: TextLabel
 local workersButton: TextButton
 local workersKeyHint: TextLabel
 local idleWorkersBadge: TextLabel
+local rebirthButton: TextButton
+local rebirthKeyHint: TextLabel
+local rebirthReadyBadge: TextLabel
 local buildButton: TextButton
 local buildKeyHint: TextLabel
 local inventoryBadge: TextLabel
@@ -79,6 +83,9 @@ local function updateKeyHintVisibility()
 	local isKeyboard = (UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse)
 	if workersKeyHint then
 		workersKeyHint.Visible = isKeyboard
+	end
+	if rebirthKeyHint then
+		rebirthKeyHint.Visible = isKeyboard
 	end
 	if buildKeyHint then
 		buildKeyHint.Visible = isKeyboard
@@ -183,6 +190,9 @@ function HUDController.SetWorkMode(active: boolean)
 	end
 	if workersButton then
 		workersButton.Visible = not active
+	end
+	if rebirthButton then
+		rebirthButton.Visible = not active
 	end
 end
 
@@ -384,11 +394,18 @@ function HUDController.ApplyState(state: { [string]: any })
 		idleWorkersBadge.Text = ItemCatalog.FormatNumber(idleCount)
 		idleWorkersBadge.Visible = idleCount > 0
 	end
+
+	if rebirthReadyBadge then
+		local rebirths = state.Rebirths or 0
+		local nextCost = state.NextRebirthCost or RebirthConfig.GetRebirthCost(rebirths)
+		rebirthReadyBadge.Visible = (state.Cash or 0) >= nextCost
+	end
 end
 
 function HUDController.Init(
 	onBuildRequested: (() -> ())?,
-	onWorkersRequested: (() -> ())?
+	onWorkersRequested: (() -> ())?,
+	onRebirthRequested: (() -> ())?
 )
 	local existing = playerGui:FindFirstChild("AISlopHUD")
 	if existing then
@@ -782,6 +799,32 @@ function HUDController.Init(
 		UDim2.new(1, -16, 1, -78),
 		UDim2.fromOffset(152, 52)
 	)
+	rebirthButton, rebirthKeyHint = createThumbButton(
+		screenGui,
+		"RebirthButton",
+		"REBIRTH",
+		"#A855F7",
+		"T",
+		Vector2.new(1, 1),
+		UDim2.new(1, -16, 1, -140),
+		UDim2.fromOffset(152, 52)
+	)
+
+	rebirthReadyBadge = Instance.new("TextLabel")
+	rebirthReadyBadge.Name = "RebirthReadyBadge"
+	rebirthReadyBadge.AnchorPoint = Vector2.new(0.5, 0.5)
+	rebirthReadyBadge.Position = UDim2.new(0, 6, 0, 4)
+	rebirthReadyBadge.Size = UDim2.fromOffset(24, 24)
+	rebirthReadyBadge.BackgroundColor3 = Color3.fromHex("#39FF88")
+	rebirthReadyBadge.Font = Enum.Font.GothamBold
+	rebirthReadyBadge.TextColor3 = Color3.fromHex("#0F172A")
+	rebirthReadyBadge.TextScaled = true
+	rebirthReadyBadge.Text = "!"
+	rebirthReadyBadge.Visible = false
+	addCorner(rebirthReadyBadge, 12)
+	addStroke(rebirthReadyBadge, "#141923", 2)
+	addTextConstraint(rebirthReadyBadge, 11, 16)
+	rebirthReadyBadge.Parent = rebirthButton
 
 	idleWorkersBadge = Instance.new("TextLabel")
 	idleWorkersBadge.Name = "IdleWorkersBadge"
@@ -823,6 +866,11 @@ function HUDController.Init(
 	workersButton.Activated:Connect(function()
 		if onWorkersRequested then
 			onWorkersRequested()
+		end
+	end)
+	rebirthButton.Activated:Connect(function()
+		if onRebirthRequested then
+			onRebirthRequested()
 		end
 	end)
 

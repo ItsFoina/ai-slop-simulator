@@ -5,6 +5,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local ItemCatalog = require(ReplicatedStorage.Shared.ItemCatalog)
 local GridConfig = require(ReplicatedStorage.Shared.GridConfig)
 local WorkerConfig = require(ReplicatedStorage.Shared.WorkerConfig)
+local RebirthConfig = require(ReplicatedStorage.Shared.RebirthConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local PlotService = require(script.Parent.PlotService)
@@ -20,6 +21,8 @@ export type PlayerProfile = {
 	MaxSlop: number,
 	SlopPerSecond: number,
 	TrendMultiplier: number,
+	Rebirths: number,
+	ClaimedMilestones: { [string]: boolean },
 	OnboardingStep: number,
 	PlotName: string,
 	GridSlots: { [number]: string },
@@ -62,6 +65,10 @@ local function buildSnapshot(profile: PlayerProfile): { [string]: any }
 		MaxSlop = profile.MaxSlop,
 		SlopPerSecond = profile.SlopPerSecond,
 		TrendMultiplier = TrendService.GetMultiplier(),
+		Rebirths = profile.Rebirths,
+		RebirthMultiplier = RebirthConfig.GetMoneyMultiplier(profile.Rebirths),
+		NextRebirthCost = RebirthConfig.GetRebirthCost(profile.Rebirths),
+		ClaimedMilestones = table.clone(profile.ClaimedMilestones),
 		OnboardingStep = profile.OnboardingStep,
 		PlotName = profile.PlotName,
 		GridSlots = serializedGrid,
@@ -85,6 +92,10 @@ local function updateLeaderstats(player: Player, profile: PlayerProfile)
 	local slopRateVal = leaderstats:FindFirstChild("Slop/s")
 	if slopRateVal and slopRateVal:IsA("NumberValue") then
 		slopRateVal.Value = profile.SlopPerSecond
+	end
+	local rebirthVal = leaderstats:FindFirstChild("Rebirths")
+	if rebirthVal and rebirthVal:IsA("IntValue") then
+		rebirthVal.Value = math.floor(profile.Rebirths)
 	end
 end
 
@@ -287,8 +298,10 @@ function EconomyService.HandleUpload(player: Player): { [string]: any }
 		end
 
 		local activeMultiplier = TrendService.GetMultiplier()
+		local rebirthMult = RebirthConfig.GetMoneyMultiplier(profile.Rebirths)
+		local totalMultiplier = activeMultiplier * rebirthMult
 		profile.TrendMultiplier = activeMultiplier
-		local payout = math.floor(profile.Slop * activeMultiplier)
+		local payout = math.floor(profile.Slop * totalMultiplier)
 		profile.Slop = 0
 		profile.Cash += payout
 		profile.LastUploadTime = serverNow
@@ -303,7 +316,7 @@ function EconomyService.HandleUpload(player: Player): { [string]: any }
 		Remotes.FeedbackEvent:FireClient(player, {
 			Type = "Upload",
 			Amount = payout,
-			Multiplier = activeMultiplier,
+			Multiplier = totalMultiplier,
 			AtUploadPad = true,
 			SlotIndex = 1,
 		})
@@ -311,7 +324,7 @@ function EconomyService.HandleUpload(player: Player): { [string]: any }
 		return {
 			Success = true,
 			Payout = payout,
-			Multiplier = activeMultiplier,
+			Multiplier = totalMultiplier,
 			CooldownEndsAt = serverNow + UPLOAD_COOLDOWN,
 			State = buildSnapshot(profile),
 		}
@@ -648,6 +661,66 @@ function EconomyService.HandleFireWorker(player: Player, workerId: any, extraArg
 	end)
 end
 
+function EconomyService.HandleRebirth(player: Player, extraArg: any): { [string]: any }
+	return withPlayerLock(player, function(profile)
+		if extraArg ~= nil then
+			return { Success = false, Code = "INVALID_PAYLOAD", Message = "Invalid rebirth request" }
+		end
+
+		local plot = PlotService.GetPlayerPlot(player)
+		if not plot or plot:GetAttribute("OwnerUserId") ~= player.UserId then
+			return { Success = false, Code = "NO_PLOT", Message = "You do not own this office" }
+		end
+
+		local cost = RebirthConfig.GetRebirthCost(profile.Rebirths)
+		if profile.Cash < cost then
+			local missing = cost - profile.Cash
+			return {
+				Success = false,
+				Code = "INSUFFICIENT_CASH",
+				Missing = missing,
+				Message = "Need " .. ItemCatalog.FormatNumber(missing) .. " more Cash",
+			}
+		end
+
+		local oldTier = RebirthConfig.GetBuildingTier(profile.Rebirths).Tier
+		profile.Cash = 0
+		profile.Slop = 0
+		profile.Rebirths += 1
+
+		local newTierDef = RebirthConfig.GetBuildingTier(profile.Rebirths)
+		local unlockedUpgrade = newTierDef.Tier > oldTier
+		local isMilestone = RebirthConfig.IsMilestone(profile.Rebirths)
+		if isMilestone then
+			profile.ClaimedMilestones["r_" .. tostring(profile.Rebirths)] = true
+		end
+
+		local newMult = RebirthConfig.GetMoneyMultiplier(profile.Rebirths)
+		DataService.MarkDirty(player.UserId)
+		updateLeaderstats(player, profile)
+		PlotService.UpdatePlotStats(player, profile.Cash, profile.Rebirths)
+		syncPlayer(player, profile)
+
+		Remotes.FeedbackEvent:FireClient(player, {
+			Type = "Rebirth",
+			Rebirths = profile.Rebirths,
+			Multiplier = newMult,
+			BuildingUpgraded = unlockedUpgrade,
+			BuildingName = newTierDef.Name,
+			IsMilestone = isMilestone,
+		})
+
+		return {
+			Success = true,
+			Rebirths = profile.Rebirths,
+			Multiplier = newMult,
+			BuildingUpgraded = unlockedUpgrade,
+			IsMilestone = isMilestone,
+			State = buildSnapshot(profile),
+		}
+	end)
+end
+
 function EconomyService.OnPlayerAdded(player: Player)
 	local userId = player.UserId
 	if profiles[userId] or loadingUsers[userId] then
@@ -675,6 +748,8 @@ function EconomyService.OnPlayerAdded(player: Player)
 		MaxSlop = maxSlop,
 		SlopPerSecond = slopPerSec,
 		TrendMultiplier = TrendService.GetMultiplier(),
+		Rebirths = loadedData.Rebirths,
+		ClaimedMilestones = loadedData.ClaimedMilestones,
 		OnboardingStep = loadedData.OnboardingStep,
 		PlotName = if plot then plot.Name else "",
 		GridSlots = loadedData.GridSlots,
@@ -718,8 +793,13 @@ function EconomyService.OnPlayerAdded(player: Player)
 	rateStat.Value = profile.SlopPerSecond
 	rateStat.Parent = leaderstats
 
+	local rebirthStat = Instance.new("IntValue")
+	rebirthStat.Name = "Rebirths"
+	rebirthStat.Value = math.floor(profile.Rebirths)
+	rebirthStat.Parent = leaderstats
+
 	updateLeaderstats(player, profile)
-	PlotService.UpdatePlotCash(player, profile.Cash)
+	PlotService.UpdatePlotStats(player, profile.Cash, profile.Rebirths)
 	syncPlayer(player, profile)
 
 	if warningMsg then
@@ -820,6 +900,10 @@ function EconomyService.Init()
 
 	Remotes.RequestFireWorker.OnServerInvoke = function(player: Player, workerId: any, extraArg: any)
 		return EconomyService.HandleFireWorker(player, workerId, extraArg)
+	end
+
+	Remotes.RequestRebirth.OnServerInvoke = function(player: Player, extraArg: any)
+		return EconomyService.HandleRebirth(player, extraArg)
 	end
 
 	Remotes.CompleteShopOnboarding.OnServerEvent:Connect(function(player: Player)
