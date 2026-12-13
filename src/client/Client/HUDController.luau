@@ -45,6 +45,10 @@ local keyHintBadge: TextLabel
 local shopButton: TextButton
 local shopKeyHint: TextLabel
 local shopStroke: UIStroke
+local workersButton: TextButton
+local workersKeyHint: TextLabel
+local workersStroke: UIStroke
+local idleWorkersBadge: TextLabel
 local buildButton: TextButton
 local buildKeyHint: TextLabel
 local inventoryBadge: TextLabel
@@ -59,6 +63,7 @@ local tooltipToken = 0
 local objectiveFadeToken = 0
 local pulseConn: Tween? = nil
 local shopPulseTween: Tween? = nil
+local workersPulseTween: Tween? = nil
 local fullPulseTween: Tween? = nil
 local viewportConn: RBXScriptConnection? = nil
 local activeToasts: { Frame } = {}
@@ -93,6 +98,9 @@ local function updateKeyHintVisibility()
 	if shopKeyHint then
 		shopKeyHint.Visible = isKeyboard
 	end
+	if workersKeyHint then
+		workersKeyHint.Visible = isKeyboard
+	end
 	if buildKeyHint then
 		buildKeyHint.Visible = isKeyboard
 	end
@@ -117,24 +125,33 @@ local function updatePulse(shouldPulse: boolean)
 	end
 end
 
-local function updateShopPulse(shouldPulse: boolean)
-	if shopPulseTween then
-		shopPulseTween:Cancel()
-		shopPulseTween = nil
+local function applyGoldPulse(activeTween: Tween?, stroke: UIStroke?, shouldPulse: boolean): Tween?
+	if activeTween then
+		activeTween:Cancel()
 	end
-	if shouldPulse and shopStroke then
-		shopStroke.Color = Color3.fromHex("#FFD147")
-		shopStroke.Thickness = 2
-		shopPulseTween = TweenService:Create(
-			shopStroke,
+	if shouldPulse and stroke then
+		stroke.Color = Color3.fromHex("#FFD147")
+		stroke.Thickness = 2
+		local t = TweenService:Create(
+			stroke,
 			TweenInfo.new(0.55, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
 			{ Thickness = 4, Color = Color3.fromHex("#FFFFFF") }
 		)
-		shopPulseTween:Play()
-	elseif shopStroke then
-		shopStroke.Thickness = 2
-		shopStroke.Color = Color3.fromHex("#FFD147")
+		t:Play()
+		return t
+	elseif stroke then
+		stroke.Thickness = 2
+		stroke.Color = Color3.fromHex("#FFD147")
 	end
+	return nil
+end
+
+local function updateShopPulse(shouldPulse: boolean)
+	shopPulseTween = applyGoldPulse(shopPulseTween, shopStroke, shouldPulse)
+end
+
+local function updateWorkersPulse(shouldPulse: boolean)
+	workersPulseTween = applyGoldPulse(workersPulseTween, workersStroke, shouldPulse)
 end
 
 local function showObjective(text: string)
@@ -277,6 +294,9 @@ end
 function HUDController.SetWorkMode(active: boolean)
 	if secondaryRow then
 		secondaryRow.Visible = not active
+	end
+	if workersButton then
+		workersButton.Visible = not active
 	end
 end
 
@@ -443,6 +463,7 @@ function HUDController.ApplyState(state: { [string]: any })
 	if step == 1 then
 		showObjective("Tap Slot 1 to place your first PC!")
 		updateShopPulse(false)
+		updateWorkersPulse(false)
 	elseif step == 2 then
 		if slop < 1 then
 			showObjective("Use your PC to make Slop!")
@@ -450,11 +471,14 @@ function HUDController.ApplyState(state: { [string]: any })
 			showObjective("Tap UPLOAD to turn Slop into Cash!")
 		end
 		updateShopPulse(false)
+		updateWorkersPulse(false)
 	elseif step == 3 then
-		showObjective("Open SHOP to hire a Worker for Auto Slop!")
-		updateShopPulse(true)
+		showObjective("Open WORKERS to hire Staff for Auto Slop!")
+		updateShopPulse(false)
+		updateWorkersPulse(true)
 	else
 		updateShopPulse(false)
+		updateWorkersPulse(false)
 		hideObjectiveSmooth()
 	end
 
@@ -465,12 +489,34 @@ function HUDController.ApplyState(state: { [string]: any })
 		inventoryBadge.Text = ItemCatalog.FormatNumber(invCount)
 		inventoryBadge.Visible = invCount > 0
 	end
+
+	if idleWorkersBadge then
+		local assignedIds: { [string]: boolean } = {}
+		if typeof(state.SlotWorkers) == "table" then
+			for _, wId in state.SlotWorkers do
+				if typeof(wId) == "string" then
+					assignedIds[wId] = true
+				end
+			end
+		end
+		local idleCount = 0
+		if typeof(state.Workers) == "table" then
+			for wId in state.Workers do
+				if not assignedIds[wId] then
+					idleCount += 1
+				end
+			end
+		end
+		idleWorkersBadge.Text = ItemCatalog.FormatNumber(idleCount)
+		idleWorkersBadge.Visible = idleCount > 0
+	end
 end
 
 function HUDController.Init(
 	onUploadRequested: () -> (),
 	onShopRequested: (() -> ())?,
-	onBuildRequested: (() -> ())?
+	onBuildRequested: (() -> ())?,
+	onWorkersRequested: (() -> ())?
 )
 	local existing = playerGui:FindFirstChild("AISlopHUD")
 	if existing then
@@ -841,17 +887,27 @@ function HUDController.Init(
 	secondaryRow.BackgroundTransparency = 1
 	secondaryRow.Parent = screenGui
 
-	local function createMiniThumbButton(name: string, titleText: string, strokeHex: string, keyText: string, xOffset: number): (TextButton, TextLabel, UIStroke)
+	local function createThumbButton(
+		parentInst: Instance,
+		name: string,
+		titleText: string,
+		strokeHex: string,
+		keyText: string,
+		anchor: Vector2,
+		pos: UDim2,
+		size: UDim2
+	): (TextButton, TextLabel, UIStroke)
 		local btn = Instance.new("TextButton")
 		btn.Name = name
-		btn.Position = UDim2.fromOffset(xOffset, 0)
-		btn.Size = UDim2.fromOffset(76, 56)
+		btn.AnchorPoint = anchor
+		btn.Position = pos
+		btn.Size = size
 		btn.BackgroundColor3 = Color3.fromHex("#1E2636")
 		btn.AutoButtonColor = false
 		btn.Text = ""
 		addCorner(btn, 10)
 		local stroke = addStroke(btn, strokeHex, 2)
-		btn.Parent = secondaryRow
+		btn.Parent = parentInst
 
 		local btnScale = Instance.new("UIScale")
 		btnScale.Scale = 1
@@ -898,8 +954,52 @@ function HUDController.Init(
 		return btn, hint, stroke
 	end
 
-	shopButton, shopKeyHint, shopStroke = createMiniThumbButton("ShopButton", "SHOP", "#FFD147", "F", 0)
-	buildButton, buildKeyHint = createMiniThumbButton("BuildButton", "BUILD", "#38E8FF", "B", 88)
+	shopButton, shopKeyHint, shopStroke = createThumbButton(
+		secondaryRow,
+		"ShopButton",
+		"SHOP",
+		"#FFD147",
+		"F",
+		Vector2.zero,
+		UDim2.fromOffset(0, 0),
+		UDim2.fromOffset(76, 56)
+	)
+	buildButton, buildKeyHint = createThumbButton(
+		secondaryRow,
+		"BuildButton",
+		"BUILD",
+		"#38E8FF",
+		"B",
+		Vector2.zero,
+		UDim2.fromOffset(88, 0),
+		UDim2.fromOffset(76, 56)
+	)
+	workersButton, workersKeyHint, workersStroke = createThumbButton(
+		screenGui,
+		"WorkersButton",
+		"WORKERS",
+		"#FFD147",
+		"R",
+		Vector2.new(1, 1),
+		UDim2.new(1, -16, 1, -158),
+		UDim2.fromOffset(164, 48)
+	)
+
+	idleWorkersBadge = Instance.new("TextLabel")
+	idleWorkersBadge.Name = "IdleWorkersBadge"
+	idleWorkersBadge.AnchorPoint = Vector2.new(0.5, 0.5)
+	idleWorkersBadge.Position = UDim2.new(0, 6, 0, 4)
+	idleWorkersBadge.Size = UDim2.fromOffset(24, 24)
+	idleWorkersBadge.BackgroundColor3 = Color3.fromHex("#FFD147")
+	idleWorkersBadge.Font = Enum.Font.GothamBold
+	idleWorkersBadge.TextColor3 = Color3.fromHex("#0F172A")
+	idleWorkersBadge.TextScaled = true
+	idleWorkersBadge.Text = "0"
+	idleWorkersBadge.Visible = false
+	addCorner(idleWorkersBadge, 12)
+	addStroke(idleWorkersBadge, "#141923", 2)
+	addTextConstraint(idleWorkersBadge, 11, 16)
+	idleWorkersBadge.Parent = workersButton
 
 	inventoryBadge = Instance.new("TextLabel")
 	inventoryBadge.Name = "InventoryBadge"
@@ -925,6 +1025,11 @@ function HUDController.Init(
 	buildButton.Activated:Connect(function()
 		if onBuildRequested then
 			onBuildRequested()
+		end
+	end)
+	workersButton.Activated:Connect(function()
+		if onWorkersRequested then
+			onWorkersRequested()
 		end
 	end)
 

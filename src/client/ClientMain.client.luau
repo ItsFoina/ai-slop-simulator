@@ -9,10 +9,12 @@ local Client = script.Parent:WaitForChild("Client")
 local HUDController = require(Client:WaitForChild("HUDController"))
 local ShopController = require(Client:WaitForChild("ShopController"))
 local BuildCameraController = require(Client:WaitForChild("BuildCameraController"))
+local WorkerManagerController = require(Client:WaitForChild("WorkerManagerController"))
 local WorldSignifierController = require(Client:WaitForChild("WorldSignifierController"))
 local PCWorkController = require(Client:WaitForChild("PCWorkController"))
 
 local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
+local WorkerConfig = require(Shared:WaitForChild("WorkerConfig"))
 
 local actionInFlight = false
 local latestState: { [string]: any }? = nil
@@ -36,6 +38,7 @@ local function applySnapshot(state: { [string]: any })
 	HUDController.ApplyState(state)
 	ShopController.ApplyState(state)
 	BuildCameraController.ApplyState(state)
+	WorkerManagerController.ApplyState(state)
 	WorldSignifierController.ApplyState(state)
 	PCWorkController.ApplyState(state)
 end
@@ -114,8 +117,32 @@ local function onShopRequested()
 	if BuildCameraController.IsActive() then
 		BuildCameraController.Exit()
 	end
+	if WorkerManagerController.IsOpen() then
+		WorkerManagerController.Close()
+	end
 	local opening = not ShopController.IsOpen()
 	ShopController.Toggle()
+	if opening and latestState.OnboardingStep == 3 then
+		Remotes.CompleteShopOnboarding:FireServer()
+	end
+end
+
+local function onWorkersRequested()
+	if not latestState or latestState.Ready ~= true then
+		HUDController.ShowToast("Profile is still loading", true)
+		return
+	end
+	if PCWorkController.IsActive() then
+		PCWorkController.RequestExit()
+	end
+	if BuildCameraController.IsActive() then
+		BuildCameraController.Exit()
+	end
+	if ShopController.IsOpen() then
+		ShopController.Close()
+	end
+	local opening = not WorkerManagerController.IsOpen()
+	WorkerManagerController.Toggle()
 	if opening and latestState.OnboardingStep == 3 then
 		Remotes.CompleteShopOnboarding:FireServer()
 	end
@@ -135,6 +162,9 @@ local function onBuildRequested()
 	end
 	if ShopController.IsOpen() then
 		ShopController.Close()
+	end
+	if WorkerManagerController.IsOpen() then
+		WorkerManagerController.Close()
 	end
 	BuildCameraController.Toggle()
 end
@@ -269,6 +299,41 @@ local function onStoreItemRequested(slotIndex: number): { [string]: any }
 	return res
 end
 
+local function onHireWorkerRequested(roleId: string): { [string]: any }
+	if not latestState or latestState.Ready ~= true then
+		HUDController.ShowToast("Profile is still loading", true)
+		return { Success = false, Message = "Profile is still loading" }
+	end
+	if actionInFlight then
+		return { Success = false, Message = "Action in progress" }
+	end
+
+	actionInFlight = true
+	local ok, res = pcall(function()
+		return Remotes.RequestHireWorker:InvokeServer(roleId)
+	end)
+	actionInFlight = false
+
+	if not ok or typeof(res) ~= "table" then
+		HUDController.ShowToast("Hire failed, try again", true)
+		return { Success = false, Message = "Hire failed" }
+	end
+
+	if res.Success then
+		if res.State then
+			applySnapshot(res.State)
+		end
+		if typeof(res.Worker) == "table" then
+			local roleDef = WorkerConfig.GetRole(tostring(res.Worker.RoleId))
+			local roleName = if roleDef then roleDef.Name else tostring(res.Worker.RoleId)
+			HUDController.ShowToast("Hired " .. tostring(res.Worker.Name) .. " (" .. roleName .. ")!", false)
+		end
+	elseif res.Message then
+		HUDController.ShowToast(tostring(res.Message), true)
+	end
+	return res
+end
+
 local function onAssignWorkerRequested(workerId: string, slotIndex: number): { [string]: any }
 	if not latestState or latestState.Ready ~= true then
 		return { Success = false, Message = "Profile is still loading" }
@@ -327,18 +392,28 @@ local function onUnassignWorkerRequested(slotIndex: number): { [string]: any }
 	return res
 end
 
-HUDController.Init(onUploadRequested, onShopRequested, onBuildRequested)
+HUDController.Init(onUploadRequested, onShopRequested, onBuildRequested, onWorkersRequested)
 ShopController.Init({
 	OnBuyItem = onBuyItemRequested,
 	OnPlaceNow = onPlaceNowRequested,
+})
+WorkerManagerController.Init({
+	OnHireWorker = onHireWorkerRequested,
+	OnAssignWorker = onAssignWorkerRequested,
+	OnUnassignWorker = onUnassignWorkerRequested,
+	OnOpenBuild = function()
+		if WorldSignifierController.HasOwnedPlot() then
+			BuildCameraController.Enter()
+		end
+	end,
 })
 BuildCameraController.Init({
 	OnPlaceItem = onPlaceItemRequested,
 	OnMoveItem = onMoveItemRequested,
 	OnStoreItem = onStoreItemRequested,
-	OnAssignWorker = onAssignWorkerRequested,
 	OnUnassignWorker = onUnassignWorkerRequested,
 	OnOpenShop = function()
+		WorkerManagerController.Close()
 		ShopController.Open()
 	end,
 	OnEnter = function()
@@ -402,7 +477,7 @@ Remotes.FeedbackEvent.OnClientEvent:Connect(function(payload)
 	end
 end)
 
--- Desktop convenience shortcuts: [U] Upload (keeps [E] free for Use PC), [F] Shop, [B] Build
+-- Desktop convenience shortcuts: [U] Upload (keeps [E] free for Use PC), [F] Shop, [B] Build, [R] Workers
 UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
 	if gameProcessed then
 		return
@@ -416,6 +491,8 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 		onShopRequested()
 	elseif input.KeyCode == Enum.KeyCode.B then
 		onBuildRequested()
+	elseif input.KeyCode == Enum.KeyCode.R then
+		onWorkersRequested()
 	end
 end)
 

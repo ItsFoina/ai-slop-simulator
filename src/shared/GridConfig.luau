@@ -2,10 +2,11 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local ItemCatalog = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ItemCatalog"))
+local WorkerConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("WorkerConfig"))
 
 local GridConfig = {}
 
-export type SlotType = "PC" | "Part"
+export type SlotType = "PC" | "Server"
 
 export type SlotMeta = {
 	Index: number,
@@ -42,12 +43,12 @@ GridConfig.Slots = {
 	[8] = { Index = 8, Row = 3, Col = 3, SlotType = "PC" },
 	[9] = { Index = 9, Row = 4, Col = 3, SlotType = "PC" },
 	[10] = { Index = 10, Row = 5, Col = 3, SlotType = "PC" },
-	-- Center row (front to back): Part slots 11..15
-	[11] = { Index = 11, Row = 1, Col = 2, SlotType = "Part" },
-	[12] = { Index = 12, Row = 2, Col = 2, SlotType = "Part" },
-	[13] = { Index = 13, Row = 3, Col = 2, SlotType = "Part" },
-	[14] = { Index = 14, Row = 4, Col = 2, SlotType = "Part" },
-	[15] = { Index = 15, Row = 5, Col = 2, SlotType = "Part" },
+	-- Center row (front to back): Server slots 11..15
+	[11] = { Index = 11, Row = 1, Col = 2, SlotType = "Server" },
+	[12] = { Index = 12, Row = 2, Col = 2, SlotType = "Server" },
+	[13] = { Index = 13, Row = 3, Col = 2, SlotType = "Server" },
+	[14] = { Index = 14, Row = 4, Col = 2, SlotType = "Server" },
+	[15] = { Index = 15, Row = 5, Col = 2, SlotType = "Server" },
 } :: { [number]: SlotMeta }
 
 function GridConfig.IsValidSlot(slotIndex: any): boolean
@@ -69,8 +70,8 @@ function GridConfig.CanSlotAcceptItem(slotIndex: number, itemId: string?): boole
 	local slotType = GridConfig.GetSlotType(slotIndex)
 	if slotType == "PC" then
 		return ItemCatalog.IsPC(itemId)
-	elseif slotType == "Part" then
-		return ItemCatalog.IsPart(itemId)
+	elseif slotType == "Server" then
+		return ItemCatalog.IsServer(itemId)
 	end
 	return false
 end
@@ -109,14 +110,14 @@ local function normalizeGrid(gridSlots: { [any]: string }?): { [number]: string 
 	return normalized
 end
 
-local function normalizeWorkerMap(slotWorkers: { [any]: string }?): { [number]: string }
+local function normalizeSlotWorkers(slotWorkers: { [any]: string }?): { [number]: string }
 	local normalized: { [number]: string } = {}
 	if typeof(slotWorkers) ~= "table" then
 		return normalized
 	end
 	for k, workerId in slotWorkers do
 		local idx = if typeof(k) == "number" then k else tonumber(k)
-		if idx and GridConfig.IsValidSlot(idx) and typeof(workerId) == "string" and ItemCatalog.IsWorker(workerId) then
+		if idx and GridConfig.IsValidSlot(idx) and typeof(workerId) == "string" and #workerId > 0 then
 			normalized[idx] = workerId
 		end
 	end
@@ -155,7 +156,7 @@ function GridConfig.ComputeSlotManualClick(
 		return 0
 	end
 	local clean = normalizeGrid(gridSlots)
-	local cleanWorkers = normalizeWorkerMap(slotWorkers)
+	local cleanWorkers = normalizeSlotWorkers(slotWorkers)
 	if cleanWorkers[slotIndex] ~= nil then
 		return 0
 	end
@@ -173,13 +174,14 @@ end
 function GridConfig.ComputeSlotAutoRate(
 	gridSlots: { [any]: string }?,
 	slotWorkers: { [any]: string }?,
+	workers: { [string]: WorkerConfig.WorkerRecord }?,
 	slotIndex: number
 ): number
-	if not GridConfig.IsValidSlot(slotIndex) then
+	if not GridConfig.IsValidSlot(slotIndex) or typeof(workers) ~= "table" then
 		return 0
 	end
 	local clean = normalizeGrid(gridSlots)
-	local cleanWorkers = normalizeWorkerMap(slotWorkers)
+	local cleanWorkers = normalizeSlotWorkers(slotWorkers)
 
 	local pcId = clean[slotIndex]
 	local pcDef = if pcId then ItemCatalog.GetItem(pcId) else nil
@@ -188,21 +190,22 @@ function GridConfig.ComputeSlotAutoRate(
 	end
 
 	local workerId = cleanWorkers[slotIndex]
-	local workerDef = if workerId then ItemCatalog.GetItem(workerId) else nil
-	if
-		not workerDef
-		or workerDef.Category ~= "Workers"
-		or not workerDef.WorkerAutoMultiplier
-		or workerDef.WorkerAutoMultiplier <= 0
-	then
+	local worker = if workerId then workers[workerId] else nil
+	if not worker or typeof(worker) ~= "table" or not WorkerConfig.IsValidRole(worker.RoleId) then
 		return 0
 	end
 
 	local speedBonus = GridConfig.GetGlobalSpeedBonus(clean)
-	return round2(pcDef.AutoBaseSlopPerSecond * (1 + speedBonus) * workerDef.WorkerAutoMultiplier)
+	local workerMult = WorkerConfig.GetEffectiveMultiplier(worker.RoleId, worker.Level or 1)
+	return round2(pcDef.AutoBaseSlopPerSecond * (1 + speedBonus) * workerMult)
 end
 
-function GridConfig.PreviewWorkerAutoRate(gridSlots: { [any]: string }?, slotIndex: number, workerId: string): number
+function GridConfig.PreviewWorkerAutoRate(
+	gridSlots: { [any]: string }?,
+	slotIndex: number,
+	roleId: string,
+	level: number?
+): number
 	if not GridConfig.IsValidSlot(slotIndex) then
 		return 0
 	end
@@ -212,27 +215,22 @@ function GridConfig.PreviewWorkerAutoRate(gridSlots: { [any]: string }?, slotInd
 	if not pcDef or pcDef.Category ~= "PCs" or not pcDef.AutoBaseSlopPerSecond or pcDef.AutoBaseSlopPerSecond <= 0 then
 		return 0
 	end
-
-	local workerDef = ItemCatalog.GetItem(workerId)
-	if
-		not workerDef
-		or workerDef.Category ~= "Workers"
-		or not workerDef.WorkerAutoMultiplier
-		or workerDef.WorkerAutoMultiplier <= 0
-	then
+	if not WorkerConfig.IsValidRole(roleId) then
 		return 0
 	end
 
 	local speedBonus = GridConfig.GetGlobalSpeedBonus(clean)
-	return round2(pcDef.AutoBaseSlopPerSecond * (1 + speedBonus) * workerDef.WorkerAutoMultiplier)
+	local workerMult = WorkerConfig.GetEffectiveMultiplier(roleId, level or 1)
+	return round2(pcDef.AutoBaseSlopPerSecond * (1 + speedBonus) * workerMult)
 end
 
 function GridConfig.ComputeProduction(
 	gridSlots: { [any]: string }?,
-	slotWorkers: { [any]: string }?
+	slotWorkers: { [any]: string }?,
+	workers: { [string]: WorkerConfig.WorkerRecord }?
 ): (number, number, { SynergyLink })
 	local clean = normalizeGrid(gridSlots)
-	local cleanWorkers = normalizeWorkerMap(slotWorkers)
+	local cleanWorkers = normalizeSlotWorkers(slotWorkers)
 	local totalSlopPerSec = 0
 	local maxSlop = ItemCatalog.BaseMaxSlop
 	local activeLinks: { SynergyLink } = {}
@@ -252,7 +250,7 @@ function GridConfig.ComputeProduction(
 				})
 			end
 			if def.Category == "PCs" then
-				totalSlopPerSec += GridConfig.ComputeSlotAutoRate(clean, cleanWorkers, slotIdx)
+				totalSlopPerSec += GridConfig.ComputeSlotAutoRate(clean, cleanWorkers, workers, slotIdx)
 			end
 		end
 	end
@@ -267,7 +265,7 @@ function GridConfig.GetPlacementSynergyPreview(
 	_targetSlot: number,
 	_ignoreSlot: number?
 ): SynergyPreview
-	-- Speed and storage Parts apply globally across the entire plot
+	-- Server speed and storage buffs apply globally across the entire plot
 	return { HasSynergy = false, Label = "", LinkedSlots = {} }
 end
 

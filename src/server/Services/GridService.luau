@@ -3,6 +3,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local ItemCatalog = require(ReplicatedStorage.Shared.ItemCatalog)
 local GridConfig = require(ReplicatedStorage.Shared.GridConfig)
+local WorkerConfig = require(ReplicatedStorage.Shared.WorkerConfig)
 
 local GridService = {}
 
@@ -24,24 +25,62 @@ end
 local PC_SEAT_OFFSETS: { [string]: number } = {
 	potato_pc = 2.05,
 	gamer_rig = 2.15,
-	ai_server_rack = 2.35,
+	quantum_pc = 2.15,
 }
 
-local function buildWorkerSubModel(workerId: string, omitDeskProps: boolean): Model
+local function attachWorkerBadge(head: BasePart, roleAccentHex: string, badgeText: string)
+	local bb = Instance.new("BillboardGui")
+	bb.Name = "WorkerBadge"
+	bb.Adornee = head
+	bb.AlwaysOnTop = false
+	bb.MaxDistance = 28
+	bb.Size = UDim2.fromOffset(128, 28)
+	bb.StudsOffset = Vector3.new(0, 1.5, 0)
+	bb.Parent = head
+
+	local lbl = Instance.new("TextLabel")
+	lbl.Name = "BadgeLabel"
+	lbl.Size = UDim2.fromScale(1, 1)
+	lbl.BackgroundColor3 = Color3.fromHex("#141923")
+	lbl.BackgroundTransparency = 0.08
+	lbl.Font = Enum.Font.GothamBold
+	lbl.Text = badgeText
+	lbl.TextColor3 = Color3.fromHex("#FFFFFF")
+	lbl.TextScaled = true
+	lbl.Parent = bb
+
+	local corner = Instance.new("UICorner")
+	corner.CornerRadius = UDim.new(0, 8)
+	corner.Parent = lbl
+
+	local stroke = Instance.new("UIStroke")
+	stroke.Color = Color3.fromHex(roleAccentHex)
+	stroke.Thickness = 2
+	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+	stroke.Parent = lbl
+
+	local tc = Instance.new("UITextSizeConstraint")
+	tc.MinTextSize = 10
+	tc.MaxTextSize = 14
+	tc.Parent = lbl
+end
+
+local function buildWorkerSubModel(workerRoleId: string, omitDeskProps: boolean, badgeText: string?): Model
 	local sub = Instance.new("Model")
 	sub.Name = "AssignedWorker"
 
-	local accent = if workerId == "intern" then "#FFD147" elseif workerId == "prompt_engineer" then "#38E8FF" else "#FF4FD8"
+	local roleDef = WorkerConfig.GetRole(workerRoleId)
+	local accent = if roleDef then roleDef.AccentHex else "#FFD147"
 	makePart(sub, "ChairBase", Vector3.new(1.8, 0.3, 1.8), Vector3.new(0, 0.15, 0.2), "#141923")
 	makePart(sub, "Seat", Vector3.new(1.6, 0.25, 1.5), Vector3.new(0, 1.0, 0.2), "#273145")
 	makePart(sub, "Backrest", Vector3.new(1.5, 1.5, 0.25), Vector3.new(0, 1.85, -0.45), "#1E2636")
 	makePart(sub, "Torso", Vector3.new(1.4, 1.5, 0.8), Vector3.new(0, 1.9, 0.2), accent)
-	makePart(sub, "Head", Vector3.new(1.0, 1.0, 1.0), Vector3.new(0, 3.2, 0.2), "#F1C27D")
+	local head = makePart(sub, "Head", Vector3.new(1.0, 1.0, 1.0), Vector3.new(0, 3.2, 0.2), "#F1C27D")
 
-	if workerId == "ai_architect" then
+	if workerRoleId == "ai_architect" then
 		makePart(sub, "Visor", Vector3.new(1.06, 0.35, 0.3), Vector3.new(0, 3.25, 0.6), "#FF4FD8", Enum.Material.Neon)
 		makePart(sub, "HoloCube", Vector3.new(0.8, 0.8, 0.8), Vector3.new(0, 4.4, 0.8), "#39FF88", Enum.Material.Neon)
-	elseif workerId == "prompt_engineer" then
+	elseif workerRoleId == "prompt_engineer" then
 		makePart(sub, "Headset", Vector3.new(1.18, 0.3, 0.35), Vector3.new(0, 3.3, 0.2), "#38E8FF", Enum.Material.Neon)
 		if not omitDeskProps then
 			makePart(sub, "Device", Vector3.new(1.5, 0.15, 1.0), Vector3.new(0, 1.7, 1.1), "#38E8FF", Enum.Material.Neon)
@@ -61,11 +100,15 @@ local function buildWorkerSubModel(workerId: string, omitDeskProps: boolean): Mo
 		end
 	end
 
+	if badgeText and #badgeText > 0 then
+		attachWorkerBadge(head, accent, badgeText)
+	end
+
 	sub.WorldPivot = CFrame.new(0, 0, 0)
 	return sub
 end
 
-local function attachPCInteraction(model: Model, itemId: string, workerId: string?)
+local function attachPCInteraction(model: Model, itemId: string, workerRoleId: string?, workerBadge: string?)
 	local seatZ = PC_SEAT_OFFSETS[itemId] or 2.1
 
 	local seat = Instance.new("Seat")
@@ -87,6 +130,7 @@ local function attachPCInteraction(model: Model, itemId: string, workerId: strin
 	promptAnchor.CanCollide = false
 	promptAnchor.CanQuery = false
 
+	local hasWorker = workerRoleId ~= nil and WorkerConfig.IsValidRole(workerRoleId)
 	local def = ItemCatalog.GetItem(itemId)
 	local prompt = Instance.new("ProximityPrompt")
 	prompt.Name = "UsePCPrompt"
@@ -96,11 +140,11 @@ local function attachPCInteraction(model: Model, itemId: string, workerId: strin
 	prompt.HoldDuration = 0
 	prompt.MaxActivationDistance = 10
 	prompt.RequiresLineOfSight = false
-	prompt.Enabled = (workerId == nil)
+	prompt.Enabled = not hasWorker
 	prompt.Parent = promptAnchor
 
-	if workerId and ItemCatalog.IsWorker(workerId) then
-		local workerModel = buildWorkerSubModel(workerId, true)
+	if hasWorker and workerRoleId then
+		local workerModel = buildWorkerSubModel(workerRoleId, true, workerBadge)
 		workerModel:PivotTo(CFrame.new(0, 0, seatZ) * CFrame.Angles(0, math.pi, 0))
 		workerModel.Parent = model
 	else
@@ -113,7 +157,7 @@ local function attachPCInteraction(model: Model, itemId: string, workerId: strin
 	end
 end
 
-function GridService.BuildItemModel(itemId: string, workerId: string?): Model?
+function GridService.BuildItemModel(itemId: string, workerRoleId: string?, workerBadge: string?): Model?
 	local model = Instance.new("Model")
 	model.Name = "Item_" .. itemId
 
@@ -131,7 +175,7 @@ function GridService.BuildItemModel(itemId: string, workerId: string?): Model?
 		local led = makePart(model, "PowerLED", Vector3.new(0.12, 0.12, 0.05), Vector3.new(1.45, 2.95, 0.56), "#FFD147", Enum.Material.Neon)
 		led.CanCollide = false
 		makePart(model, "Keyboard", Vector3.new(1.3, 0.08, 0.45), Vector3.new(0, 1.965, 0.45), "#394763")
-		attachPCInteraction(model, itemId, workerId)
+		attachPCInteraction(model, itemId, workerRoleId, workerBadge)
 	elseif itemId == "gamer_rig" then
 		makePart(model, "DeskTop", Vector3.new(4.8, 0.28, 2.6), Vector3.new(0, 1.85, 0), "#141923")
 		makePart(model, "LegL", Vector3.new(0.25, 1.71, 2.2), Vector3.new(-2.1, 0.855, 0), "#273145")
@@ -143,37 +187,46 @@ function GridService.BuildItemModel(itemId: string, workerId: string?): Model?
 		makePart(model, "MonScreenR", Vector3.new(1.55, 1.0, 0.06), Vector3.new(0.9, 2.85, -0.36), "#38E8FF", Enum.Material.Neon).CanCollide = false
 		makePart(model, "RGBTower", Vector3.new(0.8, 1.6, 1.6), Vector3.new(1.9, 2.79, 0.1), "#1E2636")
 		makePart(model, "TowerStrip", Vector3.new(0.12, 1.4, 0.08), Vector3.new(1.9, 2.79, 0.92), "#FF4FD8", Enum.Material.Neon).CanCollide = false
-		attachPCInteraction(model, itemId, workerId)
-	elseif itemId == "ai_server_rack" then
-		makePart(model, "Base", Vector3.new(3.6, 0.3, 3.2), Vector3.new(0, 0.15, 0), "#273145")
-		makePart(model, "Cabinet", Vector3.new(3.2, 5.2, 2.8), Vector3.new(0, 2.9, 0), "#141923")
-		for row = 1, 5 do
-			local y = 0.9 + (row * 0.85)
-			local bladeColor = if row % 2 == 0 then "#FF4FD8" else "#38E8FF"
-			makePart(model, "Blade_" .. row, Vector3.new(2.6, 0.25, 0.1), Vector3.new(0, y, 1.42), bladeColor, Enum.Material.Neon).CanCollide = false
-		end
-		attachPCInteraction(model, itemId, workerId)
-	elseif itemId == "cooling_fan" then
-		makePart(model, "Pedestal", Vector3.new(2.4, 0.5, 2.4), Vector3.new(0, 0.25, 0), "#1E2636")
-		makePart(model, "Housing", Vector3.new(2.2, 2.6, 1.4), Vector3.new(0, 1.8, 0), "#2B364C")
-		local fanCore = makePart(model, "FanGlow", Vector3.new(1.6, 1.6, 1.48), Vector3.new(0, 1.85, 0), "#38E8FF", Enum.Material.Neon)
-		fanCore.Shape = Enum.PartType.Cylinder
-		fanCore.Orientation = Vector3.new(0, 90, 0)
-		fanCore.CanCollide = false
-	elseif itemId == "ssd_storage" then
+		attachPCInteraction(model, itemId, workerRoleId, workerBadge)
+	elseif itemId == "quantum_pc" then
+		makePart(model, "DeskTop", Vector3.new(5.0, 0.28, 2.6), Vector3.new(0, 1.85, 0), "#0F172A")
+		makePart(model, "LegL", Vector3.new(0.28, 1.71, 2.2), Vector3.new(-2.2, 0.855, 0), "#273145")
+		makePart(model, "LegR", Vector3.new(0.28, 1.71, 2.2), Vector3.new(2.2, 0.855, 0), "#273145")
+		makePart(model, "DeskGlow", Vector3.new(5.04, 0.1, 0.12), Vector3.new(0, 1.85, 1.28), "#FF4FD8", Enum.Material.Neon).CanCollide = false
+		makePart(model, "MonCenterFrame", Vector3.new(2.0, 1.35, 0.16), Vector3.new(0, 2.95, -0.55), "#1E2636")
+		makePart(model, "MonCenterScreen", Vector3.new(1.8, 1.15, 0.06), Vector3.new(0, 2.95, -0.46), "#FF4FD8", Enum.Material.Neon).CanCollide = false
+		makePart(model, "MonSideL", Vector3.new(1.2, 1.1, 0.14), Vector3.new(-1.55, 2.85, -0.3), "#1E2636")
+		makePart(model, "MonScreenL", Vector3.new(1.02, 0.92, 0.06), Vector3.new(-1.55, 2.85, -0.22), "#38E8FF", Enum.Material.Neon).CanCollide = false
+		makePart(model, "QuantumCore", Vector3.new(0.85, 1.65, 1.4), Vector3.new(1.9, 2.81, -0.1), "#141923")
+		makePart(model, "QuantumHalo", Vector3.new(0.55, 0.55, 0.55), Vector3.new(1.9, 4.0, -0.1), "#FFD147", Enum.Material.Neon).CanCollide = false
+		makePart(model, "Keyboard", Vector3.new(1.5, 0.08, 0.48), Vector3.new(0, 2.02, 0.45), "#FF4FD8", Enum.Material.Neon).CanCollide = false
+		attachPCInteraction(model, itemId, workerRoleId, workerBadge)
+	elseif itemId == "mini_server" then
 		makePart(model, "Base", Vector3.new(3.0, 0.3, 2.6), Vector3.new(0, 0.15, 0), "#1E2636")
-		makePart(model, "RackFrame", Vector3.new(2.6, 3.2, 2.2), Vector3.new(0, 1.9, 0), "#273145")
-		for i = 1, 4 do
-			makePart(model, "Drive_" .. i, Vector3.new(2.1, 0.35, 0.12), Vector3.new(0, 0.75 + i * 0.65, 1.12), "#39FF88", Enum.Material.Neon).CanCollide = false
+		makePart(model, "Chassis", Vector3.new(2.6, 3.2, 2.2), Vector3.new(0, 1.9, 0), "#141923")
+		for row = 1, 4 do
+			makePart(model, "Blade_" .. row, Vector3.new(2.1, 0.24, 0.12), Vector3.new(0, 0.75 + row * 0.62, 1.12), "#38E8FF", Enum.Material.Neon).CanCollide = false
 		end
-	elseif itemId == "liquid_cooler" then
-		makePart(model, "Base", Vector3.new(3.0, 0.4, 3.0), Vector3.new(0, 0.2, 0), "#141923")
-		makePart(model, "Radiator", Vector3.new(2.4, 4.0, 2.0), Vector3.new(0, 2.4, 0), "#1E2636")
-		makePart(model, "TubeL", Vector3.new(0.45, 3.4, 0.45), Vector3.new(-0.7, 2.4, 1.05), "#38E8FF", Enum.Material.Neon).CanCollide = false
-		makePart(model, "TubeR", Vector3.new(0.45, 3.4, 0.45), Vector3.new(0.7, 2.4, 1.05), "#FF4FD8", Enum.Material.Neon).CanCollide = false
-	elseif ItemCatalog.IsWorker(itemId) then
+	elseif itemId == "cloud_server" then
+		makePart(model, "Base", Vector3.new(3.8, 0.35, 3.0), Vector3.new(0, 0.175, 0), "#273145")
+		makePart(model, "TowerL", Vector3.new(1.4, 4.1, 2.4), Vector3.new(-0.95, 2.4, 0), "#141923")
+		makePart(model, "TowerR", Vector3.new(1.4, 4.1, 2.4), Vector3.new(0.95, 2.4, 0), "#141923")
+		for row = 1, 5 do
+			local c = if row % 2 == 0 then "#38E8FF" else "#39FF88"
+			makePart(model, "BayL_" .. row, Vector3.new(1.0, 0.22, 0.1), Vector3.new(-0.95, 0.9 + row * 0.65, 1.22), c, Enum.Material.Neon).CanCollide = false
+			makePart(model, "BayR_" .. row, Vector3.new(1.0, 0.22, 0.1), Vector3.new(0.95, 0.9 + row * 0.65, 1.22), c, Enum.Material.Neon).CanCollide = false
+		end
+	elseif itemId == "quantum_server" then
+		makePart(model, "Base", Vector3.new(4.0, 0.4, 3.4), Vector3.new(0, 0.2, 0), "#141923")
+		makePart(model, "Cabinet", Vector3.new(3.4, 5.1, 2.8), Vector3.new(0, 2.95, 0), "#1E2636")
+		for row = 1, 5 do
+			local c = if row % 2 == 0 then "#FF4FD8" else "#38E8FF"
+			makePart(model, "QBlade_" .. row, Vector3.new(2.8, 0.28, 0.12), Vector3.new(0, 0.95 + row * 0.82, 1.42), c, Enum.Material.Neon).CanCollide = false
+		end
+		makePart(model, "CrownCore", Vector3.new(1.2, 1.2, 1.2), Vector3.new(0, 6.2, 0), "#FFD147", Enum.Material.Neon).CanCollide = false
+	elseif WorkerConfig.IsValidRole(itemId) then
 		model:Destroy()
-		local workerModel = buildWorkerSubModel(itemId, false)
+		local workerModel = buildWorkerSubModel(itemId, false, workerBadge)
 		workerModel.Name = "Item_" .. itemId
 		return workerModel
 	else
@@ -196,12 +249,26 @@ function GridService.RemoveItemOnSlot(plot: Model, slotIndex: number)
 	end
 end
 
+function GridService.UpdateWorkerBadge(plot: Model, slotIndex: number, badgeText: string)
+	local placedFolder = plot:FindFirstChild("PlacedModels")
+	local slotModel = if placedFolder then placedFolder:FindFirstChild("SlotModel_" .. tostring(slotIndex)) else nil
+	if not slotModel then
+		return
+	end
+	local badgeGui = slotModel:FindFirstChild("WorkerBadge", true)
+	local badgeLabel = if badgeGui then badgeGui:FindFirstChild("BadgeLabel") else nil
+	if badgeLabel and badgeLabel:IsA("TextLabel") then
+		badgeLabel.Text = badgeText
+	end
+end
+
 function GridService.SpawnItemOnSlot(
 	plot: Model,
 	slotIndex: number,
 	itemId: string,
-	workerId: string?,
-	ownerUserId: number?
+	workerRoleId: string?,
+	ownerUserId: number?,
+	workerBadge: string?
 ): Model?
 	local placedFolder = plot:FindFirstChild("PlacedModels")
 	local gridSlots = plot:FindFirstChild("GridSlots")
@@ -220,7 +287,7 @@ function GridService.SpawnItemOnSlot(
 		existing:Destroy()
 	end
 
-	local model = GridService.BuildItemModel(itemId, workerId)
+	local model = GridService.BuildItemModel(itemId, workerRoleId, workerBadge)
 	if not model then
 		return nil
 	end
@@ -232,14 +299,14 @@ function GridService.SpawnItemOnSlot(
 	model.Name = modelName
 	model:SetAttribute("SlotIndex", slotIndex)
 	model:SetAttribute("ItemId", itemId)
-	model:SetAttribute("WorkerId", workerId or "")
+	model:SetAttribute("WorkerId", workerRoleId or "")
 	model:SetAttribute("OwnerUserId", resolvedOwner)
 
 	local prompt = model:FindFirstChild("UsePCPrompt", true)
 	if prompt and prompt:IsA("ProximityPrompt") then
 		prompt:SetAttribute("SlotIndex", slotIndex)
 		prompt:SetAttribute("OwnerUserId", resolvedOwner)
-		prompt:SetAttribute("WorkerId", workerId or "")
+		prompt:SetAttribute("WorkerId", workerRoleId or "")
 	end
 
 	local slotTopY = slotPart.Position.Y + (slotPart.Size.Y * 0.5)
@@ -258,8 +325,12 @@ function GridService.ClearPlotModels(plot: Model)
 	end
 end
 
-function GridService.ComputeProduction(gridSlots: { [number]: string }, slotWorkers: { [number]: string }?): (number, number)
-	local totalSlopPerSec, maxSlop = GridConfig.ComputeProduction(gridSlots, slotWorkers)
+function GridService.ComputeProduction(
+	gridSlots: { [number]: string },
+	slotWorkers: { [number]: string }?,
+	workers: { [string]: WorkerConfig.WorkerRecord }?
+): (number, number)
+	local totalSlopPerSec, maxSlop = GridConfig.ComputeProduction(gridSlots, slotWorkers, workers)
 	return totalSlopPerSec, maxSlop
 end
 

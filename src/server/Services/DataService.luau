@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
 local GridConfig = require(Shared:WaitForChild("GridConfig"))
+local WorkerConfig = require(Shared:WaitForChild("WorkerConfig"))
 
 export type PersistedProfile = {
 	SchemaVersion: number,
@@ -15,12 +16,14 @@ export type PersistedProfile = {
 	Inventory: { [string]: number },
 	GridSlots: { [number]: string },
 	SlotWorkers: { [number]: string },
+	Workers: { [string]: WorkerConfig.WorkerRecord },
+	NextWorkerSeq: number,
 	OnboardingStep: number,
 	OnboardingCompleted: boolean,
 }
 
 local DATASTORE_NAME = "PlayerProfile_v1"
-local SCHEMA_VERSION = 3
+local SCHEMA_VERSION = 4
 local SESSION_LOCK_TTL = 120
 local AUTOSAVE_INTERVAL = 60
 local MAX_RETRIES = 3
@@ -54,6 +57,8 @@ local function createDefaultProfile(): PersistedProfile
 		Inventory = {},
 		GridSlots = {},
 		SlotWorkers = {},
+		Workers = {},
+		NextWorkerSeq = 1,
 		OnboardingStep = 1,
 		OnboardingCompleted = false,
 	}
@@ -71,6 +76,30 @@ local function isApiDisabledError(errMsg: string): boolean
 end
 
 local function serializeForStore(runtimeData: any): { [string]: any }
+	local cleanWorkersMap: { [string]: { [string]: any } } = {}
+	if typeof(runtimeData.Workers) == "table" then
+		for wId, rec in runtimeData.Workers do
+			if typeof(wId) == "string" and #wId > 0 and typeof(rec) == "table" and WorkerConfig.IsValidRole(rec.RoleId) then
+				local lvl = if isFiniteNumber(rec.Level)
+					then math.clamp(math.floor(rec.Level), 1, WorkerConfig.MaxLevel)
+					else 1
+				local xp = if isFiniteNumber(rec.XP) and lvl < WorkerConfig.MaxLevel
+					then math.max(0, math.floor(rec.XP))
+					else 0
+				local name = if typeof(rec.Name) == "string" and #rec.Name > 0
+					then string.sub(rec.Name, 1, 24)
+					else WorkerConfig.PickWorkerName(1)
+				cleanWorkersMap[wId] = {
+					Id = wId,
+					RoleId = rec.RoleId,
+					Name = name,
+					Level = lvl,
+					XP = xp,
+				}
+			end
+		end
+	end
+
 	local cleanGrid: { [string]: string } = {}
 	if typeof(runtimeData.GridSlots) == "table" then
 		for k, itemId in runtimeData.GridSlots do
@@ -86,7 +115,8 @@ local function serializeForStore(runtimeData: any): { [string]: any }
 		end
 	end
 
-	local cleanWorkers: { [string]: string } = {}
+	local cleanSlotWorkers: { [string]: string } = {}
+	local assignedWorkers: { [string]: boolean } = {}
 	if typeof(runtimeData.SlotWorkers) == "table" then
 		for k, workerId in runtimeData.SlotWorkers do
 			local slotIdx = if typeof(k) == "number" then k else tonumber(k)
@@ -95,10 +125,12 @@ local function serializeForStore(runtimeData: any): { [string]: any }
 				slotIdx
 				and GridConfig.IsValidSlot(slotIdx)
 				and typeof(workerId) == "string"
-				and ItemCatalog.IsWorker(workerId)
+				and cleanWorkersMap[workerId] ~= nil
+				and not assignedWorkers[workerId]
 				and ItemCatalog.IsPC(cleanGrid[slotKey])
 			then
-				cleanWorkers[slotKey] = workerId
+				cleanSlotWorkers[slotKey] = workerId
+				assignedWorkers[workerId] = true
 			end
 		end
 	end
@@ -112,6 +144,9 @@ local function serializeForStore(runtimeData: any): { [string]: any }
 		end
 	end
 
+	local nextSeq = if isFiniteNumber(runtimeData.NextWorkerSeq)
+		then math.max(1, math.floor(runtimeData.NextWorkerSeq))
+		else 1
 	local step = if isFiniteNumber(runtimeData.OnboardingStep)
 		then math.clamp(math.floor(runtimeData.OnboardingStep), 1, 4)
 		else 1
@@ -124,7 +159,9 @@ local function serializeForStore(runtimeData: any): { [string]: any }
 		Slop = slop,
 		Inventory = cleanInventory,
 		GridSlots = cleanGrid,
-		SlotWorkers = cleanWorkers,
+		SlotWorkers = cleanSlotWorkers,
+		Workers = cleanWorkersMap,
+		NextWorkerSeq = nextSeq,
 		OnboardingStep = step,
 		OnboardingCompleted = step >= 4,
 	}
@@ -143,36 +180,112 @@ function DataService.SanitizeAndMigrate(raw: any): PersistedProfile
 		clean.Slop = math.max(0, raw.Slop)
 	end
 
+	local nextSeq = if isFiniteNumber(raw.NextWorkerSeq) then math.max(1, math.floor(raw.NextWorkerSeq)) else 1
+	local workerCount = 0
+
+	if typeof(raw.Workers) == "table" then
+		for wId, rec in raw.Workers do
+			if typeof(wId) == "string" and #wId > 0 and typeof(rec) == "table" and WorkerConfig.IsValidRole(rec.RoleId) then
+				local lvl = if isFiniteNumber(rec.Level)
+					then math.clamp(math.floor(rec.Level), 1, WorkerConfig.MaxLevel)
+					else 1
+				local xp = if isFiniteNumber(rec.XP) and lvl < WorkerConfig.MaxLevel
+					then math.max(0, math.floor(rec.XP))
+					else 0
+				local name = if typeof(rec.Name) == "string" and #rec.Name > 0
+					then string.sub(rec.Name, 1, 24)
+					else WorkerConfig.PickWorkerName(nextSeq)
+				clean.Workers[wId] = {
+					Id = wId,
+					RoleId = rec.RoleId,
+					Name = name,
+					Level = lvl,
+					XP = xp,
+				}
+				workerCount += 1
+				local suffix = tonumber(string.match(wId, "^w_(%d+)$"))
+				if suffix and suffix >= nextSeq then
+					nextSeq = suffix + 1
+				end
+			end
+		end
+	end
+
+	local function createMigratedWorker(roleId: string): string?
+		local roleDef = WorkerConfig.GetRole(roleId)
+		if not roleDef then
+			return nil
+		end
+		if workerCount >= WorkerConfig.MaxRosterSize then
+			clean.Cash += roleDef.HirePrice
+			return nil
+		end
+		local newId = "w_" .. tostring(nextSeq)
+		while clean.Workers[newId] ~= nil do
+			nextSeq += 1
+			newId = "w_" .. tostring(nextSeq)
+		end
+		local wName = WorkerConfig.PickWorkerName(nextSeq)
+		nextSeq += 1
+		workerCount += 1
+		clean.Workers[newId] = {
+			Id = newId,
+			RoleId = roleId,
+			Name = wName,
+			Level = 1,
+			XP = 0,
+		}
+		return newId
+	end
+
 	if typeof(raw.Inventory) == "table" then
-		for itemId, count in raw.Inventory do
-			if typeof(itemId) == "string" and ItemCatalog.GetItem(itemId) and isFiniteNumber(count) and count > 0 then
-				clean.Inventory[itemId] = math.floor(count)
+		for rawItemId, count in raw.Inventory do
+			if typeof(rawItemId) == "string" and isFiniteNumber(count) and count > 0 then
+				local qty = math.floor(count)
+				local mappedId = ItemCatalog.LegacyItemRenames[rawItemId] or rawItemId
+				local refundPrice = ItemCatalog.LegacyRefundPrices[mappedId]
+				if refundPrice then
+					clean.Cash += refundPrice * qty
+				elseif WorkerConfig.IsValidRole(mappedId) then
+					for _ = 1, qty do
+						createMigratedWorker(mappedId)
+					end
+				elseif ItemCatalog.GetItem(mappedId) then
+					clean.Inventory[mappedId] = (clean.Inventory[mappedId] or 0) + qty
+				end
 			end
 		end
 	end
 
 	local rawWorkersBySlot: { [number]: string } = {}
 	if typeof(raw.SlotWorkers) == "table" then
-		for k, workerId in raw.SlotWorkers do
+		for k, workerRef in raw.SlotWorkers do
 			local slotIdx = if typeof(k) == "number" then k else tonumber(k)
-			if slotIdx and GridConfig.IsValidSlot(slotIdx) and typeof(workerId) == "string" and ItemCatalog.IsWorker(workerId) then
-				rawWorkersBySlot[slotIdx] = workerId
+			if slotIdx and GridConfig.IsValidSlot(slotIdx) and typeof(workerRef) == "string" and #workerRef > 0 then
+				if clean.Workers[workerRef] ~= nil or WorkerConfig.IsValidRole(workerRef) then
+					rawWorkersBySlot[slotIdx] = workerRef
+				end
 			end
 		end
 	end
 
 	local relocateList: { { OldSlot: number, ItemId: string } } = {}
 	if typeof(raw.GridSlots) == "table" then
-		for k, itemId in raw.GridSlots do
+		for k, rawItemId in raw.GridSlots do
 			local slotIdx = if typeof(k) == "number" then k else tonumber(k)
-			if slotIdx and GridConfig.IsValidSlot(slotIdx) and typeof(itemId) == "string" and ItemCatalog.GetItem(itemId) then
-				if ItemCatalog.IsWorker(itemId) then
-					-- Migrate legacy v1 grid-placed Workers back into Inventory without item loss
-					clean.Inventory[itemId] = (clean.Inventory[itemId] or 0) + 1
-				elseif GridConfig.CanSlotAcceptItem(slotIdx, itemId) then
-					clean.GridSlots[slotIdx] = itemId
-				else
-					table.insert(relocateList, { OldSlot = slotIdx, ItemId = itemId })
+			if slotIdx and GridConfig.IsValidSlot(slotIdx) and typeof(rawItemId) == "string" then
+				local mappedId = ItemCatalog.LegacyItemRenames[rawItemId] or rawItemId
+				local refundPrice = ItemCatalog.LegacyRefundPrices[mappedId]
+				if refundPrice then
+					clean.Cash += refundPrice
+				elseif WorkerConfig.IsValidRole(mappedId) then
+					createMigratedWorker(mappedId)
+				elseif ItemCatalog.GetItem(mappedId) then
+					if GridConfig.CanSlotAcceptItem(slotIdx, mappedId) then
+						clean.GridSlots[slotIdx] = mappedId
+					else
+						table.insert(relocateList, { OldSlot = slotIdx, ItemId = mappedId })
+					end
 				end
 			end
 		end
@@ -182,8 +295,25 @@ function DataService.SanitizeAndMigrate(raw: any): PersistedProfile
 		return a.OldSlot < b.OldSlot
 	end)
 
+	local assignedWorkers: { [string]: boolean } = {}
+	local function resolveWorkerId(workerRef: string?): string?
+		if not workerRef then
+			return nil
+		end
+		if clean.Workers[workerRef] ~= nil then
+			if assignedWorkers[workerRef] then
+				return nil
+			end
+			return workerRef
+		end
+		if WorkerConfig.IsValidRole(workerRef) then
+			return createMigratedWorker(workerRef)
+		end
+		return nil
+	end
+
 	for _, entry in relocateList do
-		local slotType: GridConfig.SlotType = if ItemCatalog.IsPC(entry.ItemId) then "PC" else "Part"
+		local slotType: GridConfig.SlotType = if ItemCatalog.IsPC(entry.ItemId) then "PC" else "Server"
 		local targetSlot: number? = nil
 		for _, candidateSlot in GridConfig.GetSlotsByType(slotType) do
 			if clean.GridSlots[candidateSlot] == nil then
@@ -192,28 +322,26 @@ function DataService.SanitizeAndMigrate(raw: any): PersistedProfile
 			end
 		end
 
+		local workerRef = rawWorkersBySlot[entry.OldSlot]
+		rawWorkersBySlot[entry.OldSlot] = nil
+		local resolvedWorkerId = resolveWorkerId(workerRef)
+
 		if targetSlot then
 			clean.GridSlots[targetSlot] = entry.ItemId
-			local attached = rawWorkersBySlot[entry.OldSlot]
-			if ItemCatalog.IsPC(entry.ItemId) and attached then
-				clean.SlotWorkers[targetSlot] = attached
-				rawWorkersBySlot[entry.OldSlot] = nil
+			if ItemCatalog.IsPC(entry.ItemId) and resolvedWorkerId then
+				clean.SlotWorkers[targetSlot] = resolvedWorkerId
+				assignedWorkers[resolvedWorkerId] = true
 			end
 		else
 			clean.Inventory[entry.ItemId] = (clean.Inventory[entry.ItemId] or 0) + 1
-			local attached = rawWorkersBySlot[entry.OldSlot]
-			if attached then
-				clean.Inventory[attached] = (clean.Inventory[attached] or 0) + 1
-				rawWorkersBySlot[entry.OldSlot] = nil
-			end
 		end
 	end
 
-	for slotIdx, workerId in rawWorkersBySlot do
-		if ItemCatalog.IsPC(clean.GridSlots[slotIdx]) and clean.SlotWorkers[slotIdx] == nil then
-			clean.SlotWorkers[slotIdx] = workerId
-		else
-			clean.Inventory[workerId] = (clean.Inventory[workerId] or 0) + 1
+	for slotIdx, workerRef in rawWorkersBySlot do
+		local resolvedWorkerId = resolveWorkerId(workerRef)
+		if resolvedWorkerId and ItemCatalog.IsPC(clean.GridSlots[slotIdx]) and clean.SlotWorkers[slotIdx] == nil then
+			clean.SlotWorkers[slotIdx] = resolvedWorkerId
+			assignedWorkers[resolvedWorkerId] = true
 		end
 	end
 
@@ -234,6 +362,7 @@ function DataService.SanitizeAndMigrate(raw: any): PersistedProfile
 		step = math.max(step, 2)
 	end
 
+	clean.NextWorkerSeq = nextSeq
 	clean.OnboardingStep = step
 	clean.OnboardingCompleted = step >= 4
 	clean.SchemaVersion = SCHEMA_VERSION

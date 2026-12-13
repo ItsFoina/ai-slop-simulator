@@ -15,7 +15,6 @@ export type BuildCallbacks = {
 	OnPlaceItem: (itemId: string, slotIndex: number) -> { [string]: any },
 	OnMoveItem: (fromSlot: number, toSlot: number) -> { [string]: any },
 	OnStoreItem: (slotIndex: number) -> { [string]: any },
-	OnAssignWorker: (workerId: string, slotIndex: number) -> { [string]: any },
 	OnUnassignWorker: (slotIndex: number) -> { [string]: any },
 	OnOpenShop: () -> (),
 	OnEnter: () -> (),
@@ -173,21 +172,17 @@ local function updateStatusPrompt()
 		local itemId = getSlotItem(movingFromSlot)
 		local def = if itemId then ItemCatalog.GetItem(itemId) else nil
 		local name = if def then def.Name else "Item"
-		if itemId and ItemCatalog.IsPart(itemId) then
-			statusLabel.Text = "MOVE PART: Tap a Green center slot for " .. name
+		if itemId and ItemCatalog.IsServer(itemId) then
+			statusLabel.Text = "MOVE SERVER: Tap a Green center slot for " .. name
 		else
 			statusLabel.Text = "MOVE PC: Tap a Cyan side-wall slot for " .. name
 		end
-	elseif selectedItemId and ItemCatalog.IsWorker(selectedItemId) then
-		local def = ItemCatalog.GetItem(selectedItemId)
-		local name = if def then def.Name else selectedItemId
-		statusLabel.Text = "ASSIGN: Tap a highlighted PC for " .. name
 	elseif selectedItemId then
 		local def = ItemCatalog.GetItem(selectedItemId)
 		local name = if def then def.Name else selectedItemId
 		local gridMap = if currentState then currentState.GridSlots else nil
-		if def and def.Category == "Parts" then
-			statusLabel.Text = "PLACE PART: Tap a Green center slot (" .. def.StatLabel .. ")"
+		if def and def.Category == "Servers" then
+			statusLabel.Text = "PLACE SERVER: Tap a Green center slot (" .. def.StatLabel .. ")"
 		elseif def and def.Category == "PCs" then
 			local bonus = GridConfig.GetGlobalSpeedBonus(gridMap)
 			if bonus > 0 then
@@ -295,8 +290,8 @@ local function updateTileHighlights()
 	local activeItemId = if movingFromSlot then getSlotItem(movingFromSlot) else selectedItemId
 	local gridMap = if currentState then currentState.GridSlots else nil
 	local workerMap = if currentState then currentState.SlotWorkers else nil
+	local workersMap = if currentState then currentState.Workers else nil
 	local visualsFolder = if isActive then getVisualsFolder() else nil
-	local isAssigningWorker = (movingFromSlot == nil) and ItemCatalog.IsWorker(activeItemId)
 
 	for idx = 1, GridConfig.TotalSlots do
 		local slotPart = gridSlots:FindFirstChild("Slot_" .. tostring(idx))
@@ -304,59 +299,6 @@ local function updateTileHighlights()
 			local outline = slotPart:FindFirstChild("TileOutline")
 			if not isActive then
 				applyRestingTileVisual(slotPart, idx)
-			elseif isAssigningWorker and activeItemId ~= nil then
-				local placedItemId = getSlotItem(idx)
-				local existingWorker = getSlotWorker(idx)
-				if ItemCatalog.IsPC(placedItemId) then
-					if existingWorker == activeItemId then
-						slotPart.Color = Color3.fromHex("#3F2329")
-						if outline and outline:IsA("SelectionBox") then
-							outline.Color3 = Color3.fromHex("#FF5A5F")
-							outline.Transparency = 0.15
-							outline.LineThickness = 0.06
-						end
-					elseif existingWorker ~= nil then
-						slotPart.Color = Color3.fromHex("#3B331A")
-						if outline and outline:IsA("SelectionBox") then
-							outline.Color3 = Color3.fromHex("#FFD147")
-							outline.Transparency = 0
-							outline.LineThickness = 0.1
-						end
-						if visualsFolder then
-							spawnPreviewTag(visualsFolder, slotPart, "SWAP", "#FFD147")
-						end
-					else
-						slotPart.Color = Color3.fromHex("#17472A")
-						if outline and outline:IsA("SelectionBox") then
-							outline.Color3 = Color3.fromHex("#22C55E")
-							outline.Transparency = 0
-							outline.LineThickness = 0.1
-						end
-						if visualsFolder then
-							local autoRate = GridConfig.PreviewWorkerAutoRate(gridMap, idx, activeItemId)
-							spawnPreviewTag(
-								visualsFolder,
-								slotPart,
-								"+" .. ItemCatalog.FormatNumber(autoRate) .. "/s",
-								"#22C55E"
-							)
-						end
-					end
-				elseif placedItemId ~= nil then
-					slotPart.Color = Color3.fromHex("#3F2329")
-					if outline and outline:IsA("SelectionBox") then
-						outline.Color3 = Color3.fromHex("#FF5A5F")
-						outline.Transparency = 0.15
-						outline.LineThickness = 0.06
-					end
-				else
-					slotPart.Color = Color3.fromHex("#202938")
-					if outline and outline:IsA("SelectionBox") then
-						outline.Color3 = Color3.fromHex("#2B364C")
-						outline.Transparency = 0.6
-						outline.LineThickness = 0.04
-					end
-				end
 			else
 				local occupied = getSlotItem(idx) ~= nil
 				if movingFromSlot == idx then
@@ -375,10 +317,10 @@ local function updateTileHighlights()
 					end
 				elseif activeItemId ~= nil then
 					if GridConfig.CanSlotAcceptItem(idx, activeItemId) then
-						local isPart = ItemCatalog.IsPart(activeItemId)
-						slotPart.Color = Color3.fromHex(if isPart then "#17472A" else "#19404F")
+						local isServer = ItemCatalog.IsServer(activeItemId)
+						slotPart.Color = Color3.fromHex(if isServer then "#17472A" else "#19404F")
 						if outline and outline:IsA("SelectionBox") then
-							outline.Color3 = Color3.fromHex(if isPart then "#39FF88" else "#38E8FF")
+							outline.Color3 = Color3.fromHex(if isServer then "#39FF88" else "#38E8FF")
 							outline.Transparency = 0
 							outline.LineThickness = 0.09
 						end
@@ -406,16 +348,16 @@ local function updateTileHighlights()
 	if legendLabel then
 		local globalBonus = GridConfig.GetGlobalSpeedBonus(gridMap)
 		if globalBonus > 0 then
-			legendLabel.Text = "All PCs Buff: +" .. tostring(math.floor(globalBonus * 100 + 0.5)) .. "%  |  Cyan: Empty  |  Gold: Swap/Move"
+			legendLabel.Text = "All PCs Buff: +" .. tostring(math.floor(globalBonus * 100 + 0.5)) .. "%  |  Cyan: Empty  |  Gold: Move"
 			legendLabel.TextColor3 = Color3.fromHex("#39FF88")
 		else
-			legendLabel.Text = "Green: Assign PC  |  Cyan: Empty  |  Gold: Swap/Move"
+			legendLabel.Text = "Green: Server Slot  |  Cyan: PC Slot  |  Gold: Move"
 			legendLabel.TextColor3 = Color3.fromHex("#A9B4C7")
 		end
 	end
 
 	if isActive and visualsFolder and gridMap then
-		local _, _, activeLinks = GridConfig.ComputeProduction(gridMap, workerMap)
+		local _, _, activeLinks = GridConfig.ComputeProduction(gridMap, workerMap, workersMap)
 		for _, link in activeLinks do
 			local slotA = gridSlots:FindFirstChild("Slot_" .. tostring(link.FromSlot))
 			if slotA and slotA:IsA("BasePart") then
@@ -1015,17 +957,6 @@ function BuildCameraController.Init(buildCallbacks: BuildCallbacks)
 			return
 		end
 
-		if selectedItemId and ItemCatalog.IsWorker(selectedItemId) then
-			hideActionPill()
-			if ItemCatalog.IsPC(getSlotItem(slotIndex)) and callbacks then
-				busy = true
-				callbacks.OnAssignWorker(selectedItemId, slotIndex)
-				busy = false
-			else
-				updateStatusPrompt()
-			end
-			return
-		end
 
 		if occupied then
 			selectedItemId = nil

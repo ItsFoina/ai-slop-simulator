@@ -4,18 +4,17 @@ local ItemCatalog = {}
 ItemCatalog.StarterCash = 100
 ItemCatalog.BaseMaxSlop = 100
 ItemCatalog.TickInterval = 1
-ItemCatalog.Categories = { "PCs", "Parts", "Workers" }
+ItemCatalog.Categories = { "PCs", "Servers" }
 
 export type ItemDefinition = {
 	Id: string,
 	Name: string,
-	Category: "PCs" | "Parts" | "Workers",
+	Category: "PCs" | "Servers",
 	Price: number,
 	SlopPerClick: number?,
 	AutoBaseSlopPerSecond: number?,
 	GlobalSpeedBonus: number?,
 	StorageBonus: number?,
-	WorkerAutoMultiplier: number?,
 	StatLabel: string,
 	Order: number,
 	AccentHex: string,
@@ -47,9 +46,9 @@ ItemCatalog.Items = {
 		AccentHex = "#38E8FF",
 		IconText = "RIG",
 	},
-	ai_server_rack = {
-		Id = "ai_server_rack",
-		Name = "AI Server Rack",
+	quantum_pc = {
+		Id = "quantum_pc",
+		Name = "Quantum PC",
 		Category = "PCs",
 		Price = 1800,
 		SlopPerClick = 75,
@@ -57,75 +56,55 @@ ItemCatalog.Items = {
 		StatLabel = "+75/click | Auto 75/s",
 		Order = 3,
 		AccentHex = "#FF4FD8",
-		IconText = "AI",
+		IconText = "QPC",
 	},
-	cooling_fan = {
-		Id = "cooling_fan",
-		Name = "Cooling Fan",
-		Category = "Parts",
-		Price = 250,
-		GlobalSpeedBonus = 0.5,
-		StatLabel = "All PCs +50%",
+	mini_server = {
+		Id = "mini_server",
+		Name = "Mini Server",
+		Category = "Servers",
+		Price = 300,
+		StorageBonus = 150,
+		GlobalSpeedBonus = 0.25,
+		StatLabel = "+150 Slop | +25% PCs",
 		Order = 1,
 		AccentHex = "#38E8FF",
-		IconText = "FAN",
+		IconText = "SRV",
 	},
-	ssd_storage = {
-		Id = "ssd_storage",
-		Name = "SSD Storage",
-		Category = "Parts",
-		Price = 350,
-		StorageBonus = 150,
-		StatLabel = "+150 Max Slop",
+	cloud_server = {
+		Id = "cloud_server",
+		Name = "Cloud Server",
+		Category = "Servers",
+		Price = 950,
+		StorageBonus = 400,
+		GlobalSpeedBonus = 0.60,
+		StatLabel = "+400 Slop | +60% PCs",
 		Order = 2,
 		AccentHex = "#39FF88",
-		IconText = "SSD",
+		IconText = "CLD",
 	},
-	liquid_cooler = {
-		Id = "liquid_cooler",
-		Name = "Liquid Cooler",
-		Category = "Parts",
-		Price = 1200,
-		GlobalSpeedBonus = 1.0,
-		StatLabel = "All PCs +100%",
-		Order = 3,
-		AccentHex = "#38E8FF",
-		IconText = "LIQ",
-	},
-	intern = {
-		Id = "intern",
-		Name = "Intern",
-		Category = "Workers",
-		Price = 300,
-		WorkerAutoMultiplier = 1.0,
-		StatLabel = "Auto PC x1.0",
-		Order = 1,
-		AccentHex = "#FFD147",
-		IconText = "INT",
-	},
-	prompt_engineer = {
-		Id = "prompt_engineer",
-		Name = "Prompt Engineer",
-		Category = "Workers",
-		Price = 1100,
-		WorkerAutoMultiplier = 2.0,
-		StatLabel = "Auto PC x2.0",
-		Order = 2,
-		AccentHex = "#FFD147",
-		IconText = "PRO",
-	},
-	ai_architect = {
-		Id = "ai_architect",
-		Name = "AI Architect",
-		Category = "Workers",
-		Price = 3500,
-		WorkerAutoMultiplier = 3.5,
-		StatLabel = "Auto PC x3.5",
+	quantum_server = {
+		Id = "quantum_server",
+		Name = "Quantum Server",
+		Category = "Servers",
+		Price = 2800,
+		StorageBonus = 1000,
+		GlobalSpeedBonus = 1.25,
+		StatLabel = "+1K Slop | +125% PCs",
 		Order = 3,
 		AccentHex = "#FF4FD8",
-		IconText = "ARC",
+		IconText = "QSR",
 	},
 } :: { [string]: ItemDefinition }
+
+ItemCatalog.LegacyRefundPrices = {
+	cooling_fan = 250,
+	ssd_storage = 350,
+	liquid_cooler = 1200,
+} :: { [string]: number }
+
+ItemCatalog.LegacyItemRenames = {
+	ai_server_rack = "quantum_pc",
+} :: { [string]: string }
 
 function ItemCatalog.GetItem(itemId: string): ItemDefinition?
 	return ItemCatalog.Items[itemId]
@@ -139,20 +118,12 @@ function ItemCatalog.IsPC(itemId: string?): boolean
 	return def ~= nil and def.Category == "PCs"
 end
 
-function ItemCatalog.IsPart(itemId: string?): boolean
+function ItemCatalog.IsServer(itemId: string?): boolean
 	if typeof(itemId) ~= "string" then
 		return false
 	end
 	local def = ItemCatalog.Items[itemId]
-	return def ~= nil and def.Category == "Parts"
-end
-
-function ItemCatalog.IsWorker(itemId: string?): boolean
-	if typeof(itemId) ~= "string" then
-		return false
-	end
-	local def = ItemCatalog.Items[itemId]
-	return def ~= nil and def.Category == "Workers"
+	return def ~= nil and def.Category == "Servers"
 end
 
 function ItemCatalog.GetByCategory(category: string): { ItemDefinition }

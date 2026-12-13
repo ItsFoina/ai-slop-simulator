@@ -1,7 +1,7 @@
 # PROGRESS.md — AI Slop Simulator
 
 - **Place:** `slop simulator` (`placeId: 79726775281619`, `universeId: 10785761110`)
-- **Versi Cloud Terakhir:** **v25** (`TeamCreate`)
+- **Versi Cloud Terakhir:** **v28** (`TeamCreate`)
 - **Toolchain Lokal:** Rojo **`v7.7.1`** (via Aftman global) + Studio MCP + GitHub (`https://github.com/ItsFoina/ai-slop-simulator.git`)
 
 ---
@@ -30,6 +30,7 @@
 - [x] **Mekanik Kerja PC Manual (`Use PC`) & Otomatisasi Worker 1-ke-1 (`v22`):** Mengubah PC agar pasif `0 Slop/s` (wajib dipakai lewat `ProximityPrompt` `Use PC` `[E]` + `WorkSeat` dan overlay klik `PCWorkController`/`PCWorkService` ber-cooldown server `0.09s`; shortcut `UPLOAD` pindah ke `[U]`), menugaskan `Workers` langsung 1-ke-1 ke slot PC via Build Mode (`SlotWorkers`, model `AssignedWorker`, Move/Unassign/Store anti-dupe, serta blokir klik manual pada PC yang sudah berpegawai), migrasi DataStore `SchemaVersion = 2`, **18 Remote** + **17 script** Rojo tersinkronisasi, dan lolos Playtest QA (`0` error skrip).
 - [x] **Buff Kecepatan Part Global ke Semua PC:** Memperluas buff kecepatan Part (`GlobalSpeedBonus` pada `Cooling Fan` `+50%` & `Liquid Cooler` `+100%`) agar berlaku ke **seluruh PC** di plot (klik manual & auto-Worker), memperbarui label katalog (`All PCs +50%` / `+100%`), tampilan `All PCs Buff` & tag `+<X>% ALL` di Build Mode, serta lolos Playtest QA (`+112.5/click` & `120/s` lintas sudut non-adjacent, `0` error).
 - [x] **Layout 15 Slot Terkategori (`5` Kiri PC, `5` Kanan PC, `5` Tengah Part — `v25`):** Mengubah `GridSlots` pada `Plot_1..Plot_6` menjadi `15` slot berjejer simetris (`Slot_1..5` PC tembok kiri, `Slot_6..10` PC tembok kanan menghadap lorong tengah, `Slot_11..15` Part di tengah, plus label `SlotTag` & validasi tipe slot `WRONG_SLOT_TYPE`), kamera & highlight Build Mode responsif (`Slot_13` center + guard highlight `Slot_1`), migrasi save `SchemaVersion = 3` (relokasi otomatis Parts v2→v3 ke slot tengah), tersimpan ke Cloud **v25**, dan lolos Playtest QA + inspeksi screenshot (`0` error).
+- [x] **Hardware `Servers` & `Worker Manager` + Skill Leveling (`v28`):** Mengganti kategori `Parts` dengan `3` tier **Servers** (`Mini Server`, `Cloud Server`, `Quantum Server`) di `5` slot tengah (`SERVER`) yang menambah `MaxSlop` sekaligus memberi buff kecepatan global ke seluruh PC; me-rename `ai_server_rack` → `quantum_pc`; serta merombak `Workers` menjadi sistem **Worker Manager** (`WorkerConfig`, `WorkerService`, `WorkerManagerController`, tombol HUD `WORKERS [R]`, `IdleWorkersBadge`, `RequestHireWorker`, overhead `WorkerBadge`) tempat Worker direkrut permanen (`1` kali bayar, maks `15`), ditempatkan/dipindah lewat Slot Picker, dan naik level skill (`Lv.1..20`) via `+1 XP/s` selama bekerja. Migrasi save `SchemaVersion = 4` (rename PC, refund penuh `Cash` Parts lama, konversi Worker ke roster `Workers`), **19 Remote** & **20 script** Rojo tersinkronisasi, tersimpan ke Cloud **v28**, dan lolos Playtest QA + verifikasi screenshot (`0` error skrip).
 
 ---
 
