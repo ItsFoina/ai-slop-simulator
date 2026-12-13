@@ -383,7 +383,9 @@ local function renderMode(mode: ShopMode)
 
 	if mode == "Workers" then
 		for _, def in WorkerConfig.GetSortedRoles() do
-			local stat = string.format("Base x%.2f • +%.2f/Lv", def.BaseMultiplier, def.SkillBonusPerLevel)
+			local stat = if WorkerConfig.IsRoamingRole(def.Id)
+				then string.format("Auto-Fix VGA • %.1fs Fix", def.BaseRepairSeconds or 3.0)
+				else string.format("Base x%.2f • +%.2f/Lv", def.BaseMultiplier, def.SkillBonusPerLevel)
 			local card, buyBtn, buyStroke, ownedLbl = createCardFrame("Card_" .. def.Id, def.IconText, def.AccentHex, def.Name, stat)
 			local refs: CardRefs = {
 				Root = card,

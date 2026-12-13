@@ -812,7 +812,11 @@ Remotes.FeedbackEvent.OnClientEvent:Connect(function(payload)
 	if payload.Type == "Toast" and payload.Message then
 		HUDController.ShowToast(tostring(payload.Message), payload.IsError == true)
 	elseif payload.Type == "Repaired" then
-		WorldSignifierController.SpawnFloatingText(payload.SlotIndex or 1, "VGA Repaired!", "#39FF88")
+		local byWorker = payload.ByWorker
+		local msg = if typeof(byWorker) == "string" and #byWorker > 0
+			then ("Fixed by " .. byWorker .. "!")
+			else "VGA Repaired!"
+		WorldSignifierController.SpawnFloatingText(payload.SlotIndex or 1, msg, "#39FF88")
 	elseif payload.Type == "SlopTick" and payload.Amount then
 		local txt = WorldSignifierController.FormatGainText("+", payload.Amount, " Slop")
 		WorldSignifierController.SpawnFloatingText(payload.SlotIndex or 1, txt, "#39FF88")

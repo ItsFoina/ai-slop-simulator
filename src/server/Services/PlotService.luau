@@ -358,6 +358,10 @@ local function releaseByUserId(userId: number)
 			child:Destroy()
 		end
 	end
+	local roaming = plot:FindFirstChild("RoamingStaff")
+	if roaming then
+		roaming:Destroy()
+	end
 	applyPlotSign(plot, 0, "", 0, false)
 end
 
@@ -370,6 +374,10 @@ function PlotService.Init()
 				for _, m in placed:GetChildren() do
 					m:Destroy()
 				end
+			end
+			local roaming = child:FindFirstChild("RoamingStaff")
+			if roaming then
+				roaming:Destroy()
 			end
 			applyPlotSign(child, 0, "", 0, false)
 		end
@@ -441,6 +449,10 @@ end
 
 function PlotService.GetPlayerPlot(player: Player): Model?
 	return plotsByUserId[player.UserId]
+end
+
+function PlotService.GetPlayerPlotByUserId(userId: number): Model?
+	return plotsByUserId[userId]
 end
 
 function PlotService.GetSlotPart(plot: Model, slotIndex: number): BasePart?

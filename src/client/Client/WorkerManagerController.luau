@@ -361,16 +361,21 @@ local function refreshTeamList()
 		local rec = workers[wId]
 		local refs = teamRefsById[wId]
 		if rec and refs then
+			local isRoaming = WorkerConfig.IsRoamingRole(rec.RoleId)
 			local mult = WorkerConfig.GetEffectiveMultiplier(rec.RoleId, rec.Level)
 			local multStr = string.format("x%.2f", mult)
-			local assignedSlot = assignedLookup[wId]
+			local assignedSlot = if isRoaming then nil else assignedLookup[wId]
 			local isMax = rec.Level >= WorkerConfig.MaxLevel
 			local isSelected = (selectedWorkerId == wId)
 
 			refs.LevelBadge.Text = if isMax then "MAX" else ("Lv." .. tostring(rec.Level))
 			refs.LevelBadge.TextColor3 = Color3.fromHex(if isMax then "#39FF88" else "#FFD147")
 
-			if assignedSlot then
+			if isRoaming then
+				local fixSec = WorkerConfig.GetRepairDuration(rec.RoleId, rec.Level)
+				refs.StatusLabel.Text = string.format("Auto-Fix VGA • %.1fs Fix • Patrol", fixSec)
+				refs.StatusLabel.TextColor3 = Color3.fromHex("#FF9F1C")
+			elseif assignedSlot then
 				local customPCs = if currentState and typeof(currentState.CustomPCs) == "table" then currentState.CustomPCs else nil
 				local overclockMode = if currentState then currentState.OverclockMode else nil
 				local slotRate = GridConfig.PreviewWorkerAutoRate(gridSlots, assignedSlot, rec.RoleId, rec.Level, customPCs, overclockMode)
@@ -389,6 +394,14 @@ local function refreshTeamList()
 				refs.StatePill.BackgroundColor3 = Color3.fromHex("#19404F")
 				refs.StatePill.TextColor3 = Color3.fromHex("#38E8FF")
 				refs.StatePillStroke.Color = Color3.fromHex("#38E8FF")
+			elseif isRoaming then
+				refs.Stroke.Color = Color3.fromHex("#FF9F1C")
+				refs.Stroke.Thickness = 2
+				refs.Root.BackgroundColor3 = Color3.fromHex("#1E2636")
+				refs.StatePill.Text = "PATROL"
+				refs.StatePill.BackgroundColor3 = Color3.fromHex("#3D2A0D")
+				refs.StatePill.TextColor3 = Color3.fromHex("#FF9F1C")
+				refs.StatePillStroke.Color = Color3.fromHex("#FF9F1C")
 			elseif assignedSlot then
 				refs.Stroke.Color = Color3.fromHex("#22C55E")
 				refs.Stroke.Thickness = 2
@@ -415,7 +428,7 @@ local function refreshTeamList()
 				local reqXp = WorkerConfig.GetXpForNextLevel(rec.Level)
 				local ratio = math.clamp(rec.XP / math.max(1, reqXp), 0, 1)
 				refs.XpFill.Size = UDim2.new(ratio, 0, 1, 0)
-				refs.XpFill.BackgroundColor3 = Color3.fromHex(if assignedSlot then "#22C55E" else "#38E8FF")
+				refs.XpFill.BackgroundColor3 = Color3.fromHex(if isRoaming then "#FF9F1C" elseif assignedSlot then "#22C55E" else "#38E8FF")
 				refs.XpText.Text = tostring(rec.XP) .. " / " .. tostring(reqXp) .. " XP"
 			end
 		end

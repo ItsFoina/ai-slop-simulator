@@ -471,7 +471,7 @@ function DataService.SanitizeAndMigrate(raw: any): PersistedProfile
 			return nil
 		end
 		if clean.Workers[workerRef] ~= nil then
-			if assignedWorkers[workerRef] then
+			if WorkerConfig.IsRoamingRole(clean.Workers[workerRef].RoleId) or assignedWorkers[workerRef] then
 				return nil
 			end
 			return workerRef

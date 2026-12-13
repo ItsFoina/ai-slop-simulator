@@ -1,12 +1,19 @@
 --!strict
 local WorkerConfig = {}
 
+export type WorkerJobType = "PC" | "PCTech"
+
 export type WorkerRoleDef = {
 	Id: string,
 	Name: string,
 	HirePrice: number,
 	BaseMultiplier: number,
 	SkillBonusPerLevel: number,
+	JobType: WorkerJobType,
+	WalkSpeed: number?,
+	BaseRepairSeconds: number?,
+	RepairSpeedPerLevel: number?,
+	Description: string?,
 	Order: number,
 	AccentHex: string,
 	IconText: string,
@@ -23,6 +30,7 @@ export type WorkerRecord = {
 WorkerConfig.MaxLevel = 20
 WorkerConfig.MaxRosterSize = 15
 WorkerConfig.XpPerWorkTick = 1
+WorkerConfig.XpPerRepair = 8
 
 local NAME_POOL = {
 	"Alex",
@@ -50,6 +58,7 @@ WorkerConfig.Roles = {
 		HirePrice = 300,
 		BaseMultiplier = 1.0,
 		SkillBonusPerLevel = 0.15,
+		JobType = "PC",
 		Order = 1,
 		AccentHex = "#FFD147",
 		IconText = "INT",
@@ -60,6 +69,7 @@ WorkerConfig.Roles = {
 		HirePrice = 1100,
 		BaseMultiplier = 2.0,
 		SkillBonusPerLevel = 0.25,
+		JobType = "PC",
 		Order = 2,
 		AccentHex = "#38E8FF",
 		IconText = "PRO",
@@ -70,9 +80,25 @@ WorkerConfig.Roles = {
 		HirePrice = 3500,
 		BaseMultiplier = 3.5,
 		SkillBonusPerLevel = 0.40,
+		JobType = "PC",
 		Order = 3,
 		AccentHex = "#FF4FD8",
 		IconText = "ARC",
+	},
+	pc_technician = {
+		Id = "pc_technician",
+		Name = "PC Technician",
+		HirePrice = 2200,
+		BaseMultiplier = 1.0,
+		SkillBonusPerLevel = 0.0,
+		JobType = "PCTech",
+		WalkSpeed = 11,
+		BaseRepairSeconds = 3.0,
+		RepairSpeedPerLevel = 0.10,
+		Description = "Roams office & auto-repairs broken PCs",
+		Order = 4,
+		AccentHex = "#FF9F1C",
+		IconText = "TEC",
 	},
 } :: { [string]: WorkerRoleDef }
 
@@ -89,6 +115,31 @@ end
 
 function WorkerConfig.IsValidRole(roleId: string?): boolean
 	return WorkerConfig.GetRole(roleId) ~= nil
+end
+
+function WorkerConfig.IsRoamingRole(roleId: string?): boolean
+	local role = WorkerConfig.GetRole(roleId)
+	return role ~= nil and role.JobType ~= "PC"
+end
+
+function WorkerConfig.IsPCTechnician(roleId: string?): boolean
+	local role = WorkerConfig.GetRole(roleId)
+	return role ~= nil and role.JobType == "PCTech"
+end
+
+function WorkerConfig.GetRepairDuration(roleId: string, level: number): number
+	local role = WorkerConfig.GetRole(roleId)
+	local base = if role and role.BaseRepairSeconds then role.BaseRepairSeconds else 3.0
+	local step = if role and role.RepairSpeedPerLevel then role.RepairSpeedPerLevel else 0.10
+	local cleanLevel = math.clamp(math.floor(level), 1, WorkerConfig.MaxLevel)
+	return math.max(1.0, round2(base - (cleanLevel - 1) * step))
+end
+
+function WorkerConfig.GetWalkSpeed(roleId: string, level: number): number
+	local role = WorkerConfig.GetRole(roleId)
+	local base = if role and role.WalkSpeed then role.WalkSpeed else 11
+	local cleanLevel = math.clamp(math.floor(level), 1, WorkerConfig.MaxLevel)
+	return round2(base + (cleanLevel - 1) * 0.25)
 end
 
 function WorkerConfig.GetSortedRoles(): { WorkerRoleDef }

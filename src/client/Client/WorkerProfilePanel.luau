@@ -39,6 +39,7 @@ local fireStroke: UIStroke
 
 local callbacks: ProfileCallbacks? = nil
 local activeWorkerId: string? = nil
+local activeIsRoaming = false
 local confirmWorkerId: string? = nil
 local confirmToken = 0
 local fireArmed = false
@@ -109,6 +110,7 @@ function WorkerProfilePanel.Update(worker: WorkerConfig.WorkerRecord?, state: { 
 	end
 	if not worker then
 		activeWorkerId = nil
+		activeIsRoaming = false
 		WorkerProfilePanel.ResetConfirm()
 		return
 	end
@@ -118,6 +120,8 @@ function WorkerProfilePanel.Update(worker: WorkerConfig.WorkerRecord?, state: { 
 		WorkerProfilePanel.ResetConfirm()
 	end
 
+	local isRoaming = WorkerConfig.IsRoamingRole(worker.RoleId)
+	activeIsRoaming = isRoaming
 	local roleDef = WorkerConfig.GetRole(worker.RoleId)
 	local accentHex = if roleDef then roleDef.AccentHex else "#38E8FF"
 	local roleName = if roleDef then roleDef.Name else worker.RoleId
@@ -140,10 +144,15 @@ function WorkerProfilePanel.Update(worker: WorkerConfig.WorkerRecord?, state: { 
 	local mult = WorkerConfig.GetEffectiveMultiplier(worker.RoleId, worker.Level)
 	local multStr = string.format("x%.2f", mult)
 	nameLabel.Text = worker.Name
-	roleMultLabel.Text = roleName .. " • " .. multStr .. " Slop"
+	if isRoaming then
+		local fixSec = WorkerConfig.GetRepairDuration(worker.RoleId, worker.Level)
+		roleMultLabel.Text = roleName .. string.format(" • %.1fs Fix", fixSec)
+	else
+		roleMultLabel.Text = roleName .. " • " .. multStr .. " Slop"
+	end
 	roleMultLabel.TextColor3 = accentColor
 
-	local assignedSlot = findAssignedSlot(state, worker.Id)
+	local assignedSlot = if isRoaming then nil else findAssignedSlot(state, worker.Id)
 	if isMax then
 		xpFill.Size = UDim2.fromScale(1, 1)
 		xpFill.BackgroundColor3 = Color3.fromHex("#FFD147")
@@ -152,11 +161,20 @@ function WorkerProfilePanel.Update(worker: WorkerConfig.WorkerRecord?, state: { 
 		local reqXp = WorkerConfig.GetXpForNextLevel(worker.Level)
 		local ratio = math.clamp(worker.XP / math.max(1, reqXp), 0, 1)
 		xpFill.Size = UDim2.new(ratio, 0, 1, 0)
-		xpFill.BackgroundColor3 = Color3.fromHex(if assignedSlot then "#22C55E" else "#38E8FF")
+		xpFill.BackgroundColor3 = Color3.fromHex(if isRoaming then "#FF9F1C" elseif assignedSlot then "#22C55E" else "#38E8FF")
 		xpText.Text = tostring(worker.XP) .. " / " .. tostring(reqXp) .. " XP"
 	end
 
-	if assignedSlot then
+	if isRoaming then
+		statusLabel.Text = "Patrolling Office • Auto-Repairs Broken PCs"
+		statusLabel.TextColor3 = Color3.fromHex("#FF9F1C")
+		statusStroke.Color = Color3.fromHex("#FF9F1C")
+
+		assignButton.BackgroundColor3 = Color3.fromHex("#273145")
+		assignButton.TextColor3 = Color3.fromHex("#FF9F1C")
+		assignButton.Text = "Auto-Patrol Active"
+		assignStroke.Color = Color3.fromHex("#FF9F1C")
+	elseif assignedSlot then
 		local gridSlots = if state and typeof(state.GridSlots) == "table" then state.GridSlots else nil
 		local customPCs = if state and typeof(state.CustomPCs) == "table" then state.CustomPCs else nil
 		local pcId = if gridSlots then (gridSlots[tostring(assignedSlot)] or gridSlots[assignedSlot]) else nil
@@ -484,7 +502,7 @@ function WorkerProfilePanel.Create(parent: Instance, profileCallbacks: ProfileCa
 	end)
 
 	assignButton.Activated:Connect(function()
-		if busy or not activeWorkerId or not callbacks then
+		if busy or not activeWorkerId or activeIsRoaming or not callbacks then
 			return
 		end
 		WorkerProfilePanel.ResetConfirm()

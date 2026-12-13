@@ -10,6 +10,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
 local RebirthConfig = require(Shared:WaitForChild("RebirthConfig"))
 local TrendConfig = require(Shared:WaitForChild("TrendConfig"))
+local WorkerConfig = require(Shared:WaitForChild("WorkerConfig"))
 
 local HUDController = {}
 
@@ -407,8 +408,9 @@ function HUDController.ApplyState(state: { [string]: any })
 		end
 		local idleCount = 0
 		if typeof(state.Workers) == "table" then
-			for wId in state.Workers do
-				if not assignedIds[wId] then
+			for wId, rec in state.Workers do
+				local isRoaming = typeof(rec) == "table" and WorkerConfig.IsRoamingRole(rec.RoleId)
+				if not isRoaming and not assignedIds[wId] then
 					idleCount += 1
 				end
 			end

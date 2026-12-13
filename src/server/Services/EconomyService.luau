@@ -19,6 +19,7 @@ local TrendService = require(script.Parent.TrendService)
 local PCWorkService = require(script.Parent.PCWorkService)
 local WorkerService = require(script.Parent.WorkerService)
 local PCBuilderService = require(script.Parent.PCBuilderService)
+local RoamingStaffService = require(script.Parent.RoamingStaffService)
 
 export type PlayerProfile = {
 	Cash: number,
@@ -937,6 +938,57 @@ function EconomyService.HandleRepairSlot(player: Player, slotIndex: any, extraAr
 	end)
 end
 
+local function handleAutoRepairPC(userId: number, slotIndex: number, workerId: string): boolean
+	local profile = profiles[userId]
+	local plot = PlotService.GetPlayerPlotByUserId(userId)
+	if not profile or not plot then
+		return false
+	end
+	if profile.BrokenSlots[slotIndex] ~= true then
+		return false
+	end
+	local worker = profile.Workers[workerId]
+	if not worker or not WorkerConfig.IsPCTechnician(worker.RoleId) then
+		return false
+	end
+
+	profile.BrokenSlots[slotIndex] = nil
+	GridService.SetSlotFaultVisual(plot, slotIndex, false)
+	PCWorkService.BindSlotPrompt(plot, slotIndex)
+
+	local didLevel = WorkerConfig.AddXp(worker, WorkerConfig.XpPerRepair)
+	if didLevel then
+		RoamingStaffService.RefreshWorkerBadge(userId, workerId)
+	end
+
+	local player = Players:GetPlayerByUserId(userId)
+	if player then
+		refreshProductionAndSync(player, profile, false)
+		PCWorkService.RefreshSessionStats(player)
+		Remotes.FeedbackEvent:FireClient(player, {
+			Type = "Toast",
+			Message = worker.Name .. " repaired VGA on Slot " .. tostring(slotIndex) .. "!",
+			IsError = false,
+		})
+		if didLevel then
+			local fixSec = WorkerConfig.GetRepairDuration(worker.RoleId, worker.Level)
+			Remotes.FeedbackEvent:FireClient(player, {
+				Type = "Toast",
+				Message = string.format("%s reached Lv.%d! (%.1fs Fix)", worker.Name, worker.Level, fixSec),
+				IsError = false,
+			})
+		end
+		Remotes.FeedbackEvent:FireClient(player, {
+			Type = "Repaired",
+			SlotIndex = slotIndex,
+			ByWorker = worker.Name,
+		})
+	else
+		DataService.MarkDirty(userId)
+	end
+	return true
+end
+
 function EconomyService.HandleHireWorker(player: Player, roleId: any, extraArg: any): { [string]: any }
 	return withPlayerLock(player, function(profile)
 		if extraArg ~= nil then
@@ -955,6 +1007,9 @@ function EconomyService.HandleHireWorker(player: Player, roleId: any, extraArg: 
 			profile.OnboardingStep = 4
 		end
 
+		local plot = PlotService.GetPlayerPlot(player)
+		RoamingStaffService.SyncPlotStaff(player.UserId, player, plot, profile)
+
 		DataService.MarkDirty(player.UserId)
 		updateLeaderstats(player, profile)
 		PlotService.UpdatePlotCash(player, profile.Cash)
@@ -962,9 +1017,12 @@ function EconomyService.HandleHireWorker(player: Player, roleId: any, extraArg: 
 
 		local role = WorkerConfig.GetRole(record.RoleId)
 		local roleName = if role then role.Name else record.RoleId
+		local msg = if WorkerConfig.IsRoamingRole(record.RoleId)
+			then ("Hired " .. record.Name .. " (" .. roleName .. ") — now patrolling your office!")
+			else ("Hired " .. record.Name .. " (" .. roleName .. ")!")
 		Remotes.FeedbackEvent:FireClient(player, {
 			Type = "Toast",
-			Message = "Hired " .. record.Name .. " (" .. roleName .. ")!",
+			Message = msg,
 			IsError = false,
 		})
 
@@ -1063,6 +1121,7 @@ function EconomyService.HandleFireWorker(player: Player, workerId: any, extraArg
 			PCWorkService.BindSlotPrompt(plot, freedSlot)
 		end
 
+		RoamingStaffService.SyncPlotStaff(player.UserId, player, plot, profile)
 		refreshProductionAndSync(player, profile, false)
 
 		local safeName = firedName or "Worker"
@@ -1208,6 +1267,7 @@ function EconomyService.OnPlayerAdded(player: Player)
 			)
 			PCWorkService.BindSlotPrompt(plot, slotIndex)
 		end
+		RoamingStaffService.SyncPlotStaff(userId, player, plot, profile)
 	end
 
 	local leaderstats = Instance.new("Folder")
@@ -1247,6 +1307,7 @@ function EconomyService.OnPlayerRemoving(player: Player)
 	removingUsers[userId] = true
 
 	PCWorkService.ForceExitPlayer(player)
+	RoamingStaffService.ClearUser(userId, PlotService.GetPlayerPlot(player))
 
 	local profile = profiles[userId]
 	if profile then
@@ -1277,6 +1338,14 @@ function EconomyService.Init()
 			return profiles[userId]
 		end,
 		ApplyManualClick = EconomyService.ApplyManualClick,
+	})
+
+	RoamingStaffService.Init({
+		GetProfile = function(userId: number)
+			return profiles[userId]
+		end,
+		GetPlotByUserId = PlotService.GetPlayerPlotByUserId,
+		OnAutoRepairPC = handleAutoRepairPC,
 	})
 
 	TrendService.OnTrendChanged(function(snapshot)
@@ -1397,6 +1466,8 @@ function EconomyService.Init()
 					BrokenSlots = brokenList,
 					SlopPerSecond = profile.SlopPerSecond,
 				}
+			elseif action == "roamingStatus" then
+				return RoamingStaffService.GetDebugSummary(targetPlayer.UserId)
 			end
 			return nil
 		end
@@ -1421,6 +1492,7 @@ function EconomyService.Start()
 		return
 	end
 	started = true
+	RoamingStaffService.Start()
 
 	task.spawn(function()
 		while true do

@@ -94,6 +94,9 @@ function WorkerService.AssignWorker(
 	if not worker or not WorkerConfig.IsValidRole(worker.RoleId) then
 		return false, "NOT_OWNED", "Worker not found in roster", nil
 	end
+	if WorkerConfig.IsRoamingRole(worker.RoleId) then
+		return false, "ROAMING_WORKER", "PC Technicians automatically patrol your office!", nil
+	end
 	if not GridConfig.IsValidSlot(slotIndex) then
 		return false, "INVALID_SLOT", "Invalid slot", nil
 	end

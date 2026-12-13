@@ -1,6 +1,6 @@
 # ARCHITECTURE.md — AI Slop Simulator
 
-> **Status Sinkronisasi:** Seluruh **33 script `.luau`** telah disinkronkan antara workspace lokal `src/` (via Rojo `v7.7.1`, [default.project.json](file:///d:/roblox/default.project.json) dengan `$ignoreUnknownInstances: true`) dan Roblox Studio Cloud (**v45**). File lokal di `src/` merupakan **Source of Truth** kode.
+> **Status Sinkronisasi:** Seluruh **34 script `.luau`** telah disinkronkan antara workspace lokal `src/` (via Rojo `v7.7.1`, [default.project.json](file:///d:/roblox/default.project.json) dengan `$ignoreUnknownInstances: true`) dan Roblox Studio Cloud (**v47**). File lokal di `src/` merupakan **Source of Truth** kode.
 
 ---
 
@@ -16,12 +16,12 @@ d:\roblox\
 ├── ROADMAP.md                  # Indeks Vertical Slices MVP
 ├── design/                     # DESIGN.md & UI brief mvp-core-ui
 ├── roadmap/                    # PRD.md & spesifikasi slice 01..07
-└── src/                        # Kode .luau lokal (Source of Truth — 33 file)
+└── src/                        # Kode .luau lokal (Source of Truth — 34 file)
     ├── shared/                 -> ReplicatedStorage.Shared
     │   ├── ItemCatalog.luau    # Katalog Servers buff global/storage (mini/cloud/quantum) + tabel rename & refund migrasi PC/Parts lama
     │   ├── PCPartCatalog.luau  # Katalog 18 PC Parts (Case/Motherboard/CPU/VGA/RAM/PSU × 3 tier), Watt, stat rakitan & helper CustomPC
     │   ├── PCVisualBuilder.luau# Pembangun model 3D Case mid-tower (openSide true di meja Workstation, false berkaca di meja kantor)
-    │   ├── WorkerConfig.luau   # 3 role Worker (Intern/Prompt Engineer/AI Architect), roster max 15, kurva XP & level 1..20
+    │   ├── WorkerConfig.luau   # 4 role Worker (Intern/Prompt Engineer/AI Architect + PC Technician keliling), roster max 15, kurva XP & level 1..20
     │   ├── GridConfig.luau     # Grid 15 slot (1..5 PC kiri, 6..10 PC kanan, 11..15 Server tengah), validasi tipe, stat CustomPC, Overclock & BrokenSlots
     │   ├── OverclockConfig.luau# 3 mode Overclock (Off +0%, Turbo +50%, Extreme +100%), peluang rusak GPU, cooldown/jarak Operator Desk & Repair
     │   ├── TrendConfig.luau    # 5 Global Trends (x1.0..x3.0), RotationSeconds = 120, formatter
@@ -31,21 +31,22 @@ d:\roblox\
     │   ├── ServerMain.server.luau
     │   └── Services/
     │       ├── DataService.luau     # Load/Save Profile (v8), SessionLock, starter PartInventory, refund PC lama, CustomPCs/WorkbenchPC, OverclockMode, RTBF
-    │       ├── PlotService.luau     # Assign/Release Plot_1..6, Building Upgrade tiers 0..4, Workstation lifecycle & RooftopSign
+    │       ├── PlotService.luau     # Assign/Release Plot_1..6 (+ bersihkan RoamingStaff), Building Upgrade tiers 0..4, Workstation & RooftopSign
     │       ├── GridService.luau     # Meja kantor + PCVisualBuilder CustomPC 3D & Servers, visual FaultFX/FaultBanner & RepairPrompt, WorkSeat
     │       ├── PCBuilderService.luau# Beli PC Parts, Install/Swap/Remove (cascade), FinishBuild (wajib nama saat rakit baru + filter), LoadPCForEdit
     │       ├── PCWorkService.luau   # Otoritas sesi duduk Use PC CustomPC, blokir slot rusak, validasi jarak/slot, click cooldown 0.09s, exit
     │       ├── TrendService.luau    # Rotasi Global Trend 120s tanpa pengulangan berurutan
-    │       ├── WorkerService.luau   # Hire/Assign/Unassign/Fire roster Worker ke CustomPC, lewati XP slot rusak, & tick level-up
-    │       └── EconomyService.luau  # Player lock, BuyPCPart, Workbench, Place/Move/Store (blokir PC rusak), UploadPad, Rebirth, Overclock & Repair VGA
+    │       ├── WorkerService.luau   # Hire/Assign (blokir ROAMING_WORKER)/Unassign/Fire roster Worker & tick XP produksi aktif + level-up
+    │       ├── RoamingStaffService.luau # Spawn model 3D PC Technician, patroli koridor, auto-repair VGA PC rusak + XP per perbaikan
+    │       └── EconomyService.luau  # Player lock, BuyPCPart, Workbench, Place/Move/Store (blokir PC rusak), UploadPad, Rebirth, Overclock, Repair & SyncPlotStaff
     └── client/                 -> StarterPlayer.StarterPlayerScripts
         ├── ClientMain.client.luau
         └── Client/
             ├── HUDController.luau                 # Top strip (Cash/Slop/Trend), tombol REBIRTH [T] (+badge !), WORKERS [R], BUILD [B] (+badge), objektif, toasts
             ├── RebirthController.luau             # Modal AISlopRebirthModal: multiplier saat ini->berikutnya, progres milestone 5/10, CTA Rebirth
-            ├── ShopController.luau                # Modal stasiun Town Hub ("PC PARTS STORE" 6 tab / "SERVER STORE" / "HIRE STAFF")
-            ├── WorkerManagerController.luau       # Modal AISlopWorkerModal: My Team (baris selektif + split layout ke kanan)
-            ├── WorkerProfilePanel.luau            # Panel profil pekerja kiri (foto dummy portrait, Lv/XP/status, Assign PC/Change & Fire 2-tap)
+            ├── ShopController.luau                # Modal stasiun Town Hub ("PC PARTS STORE" 6 tab / "SERVER STORE" / "HIRE STAFF" incl. PC Technician)
+            ├── WorkerManagerController.luau       # Modal AISlopWorkerModal: My Team (baris selektif + badge PATROL teknisi + split layout ke kanan)
+            ├── WorkerProfilePanel.luau            # Panel profil pekerja kiri (portrait, Lv/XP, Assign PC/Auto-Patrol Active & Fire 2-tap)
             ├── TownHubController.luau             # Integrasi ProximityPrompt Town Shop Hub ("PCParts"/"Servers"/"Workers"), auto-close, & UploadPad
             ├── OperatorConsoleController.luau     # Modal AISlopOperatorUI (tab OVERCLOCK & LLM MODEL (SOON)), status PC rusak, & auto-close jarak
             ├── BuildCameraRig.luau              # Rig kamera Build Mode (maju/mundur W/S atau drag ter-clamp dalam batas plot & scroll zoom)
@@ -63,11 +64,11 @@ d:\roblox\
 
 ### A. Pembagian Tanggung Jawab Kode
 - **Shared (`ReplicatedStorage.Shared`):** Tabel statis, builder 3D & fungsi murni deterministik (`ItemCatalog`, `PCPartCatalog`, `PCVisualBuilder`, `WorkerConfig`, `GridConfig.ComputeProduction`, `OverclockConfig`, `TrendConfig`, `RebirthConfig`) agar kalkulasi server dan preview UI/3D klien selalu identik tanpa duplikasi rumus.
-- **Server (`ServerScriptService`):** Satu-satunya otoritas ekonomi, penempatan grid, pembelian & perakitan PC (`PCBuilderService`), roster/XP Worker (`WorkerService`), progresi Rebirth & multiplier (`EconomyService`), mode Overclock & kerusakan/perbaikan VGA slot (`OverclockConfig`, `GridService`), status onboarding, kepemilikan plot (`ownerUserId ~= 0`), upgrade tier visual bangunan (`PlotService`), dan jadwal Trend Global. Mengirim snapshot state ke klien melalui `StateSync` dan hasil `RemoteFunction`.
+- **Server (`ServerScriptService`):** Satu-satunya otoritas ekonomi, penempatan grid, pembelian & perakitan PC (`PCBuilderService`), roster/XP Worker (`WorkerService`), pegawai keliling & auto-repair VGA (`RoamingStaffService`), progresi Rebirth & multiplier (`EconomyService`), mode Overclock & kerusakan/perbaikan VGA slot (`OverclockConfig`, `GridService`), status onboarding, kepemilikan plot (`ownerUserId ~= 0`), upgrade tier visual bangunan (`PlotService`), dan jadwal Trend Global. Mengirim snapshot state ke klien melalui `StateSync` dan hasil `RemoteFunction`.
 - **Client (`StarterPlayerScripts`):** Murni input, transisi kamera Build Mode & Workstation Builder (`WorkstationCameraController`, `WorkstationBuilderController`), modal Shop (`PC PARTS STORE` / `SERVER STORE` / `HIRE STAFF`), Worker Manager, Operator Console (`OperatorConsoleController`), & Rebirth (`RebirthController`), animasi HUD/popup pool, pembaruan teks `StreetBillboard` & layar `OperatorDesk`, serta pengiriman request aksi ke server. Dilarang menghitung atau menyimpan saldo/inventory secara lokal sebagai sumber kebenaran.
 
 ### B. Objek & Aset Non-Rojo di Studio (Dikelola via MCP)
-- **`Workspace.Plots.Plot_1..Plot_6`** (`ModelStreamingMode = Persistent`): 6 plot berjarak luas mengelilingi kota (Utara, Selatan, Barat, Timur) mengarah ke Hub. Masing-masing memiliki **15 slot terkategori** di `GridSlots`: `Slot_1..5` (`PC` di sisi tembok kiri menghadap ke dalam), `Slot_6..10` (`PC` di sisi tembok kanan menghadap ke dalam), dan `Slot_11..15` (`Server` berjejer di tengah, label `SlotTag` `SERVER`). Saat kosong tampil sebagai **baseplate hitam (`#111418`)**; saat ditempati memunculkan model **`Building`** plus dekorasi `Building.UpgradeDecor` Tier `0..4` (`Starter Office` R0, `Neon Studio HQ` R5, `Executive Gold Tower` R10, `Cyber Megacorp` R15, `Quantum Empire HQ` R20+), papan `"@Name • R#"`, dan gedung **`Workstation`** di sebelah kanan (`floor.CFrame * CFrame.new(33, 0, 4)`).
+- **`Workspace.Plots.Plot_1..Plot_6`** (`ModelStreamingMode = Persistent`): 6 plot berjarak luas mengelilingi kota (Utara, Selatan, Barat, Timur) mengarah ke Hub. Masing-masing memiliki **15 slot terkategori** di `GridSlots`: `Slot_1..5` (`PC` di sisi tembok kiri menghadap ke dalam), `Slot_6..10` (`PC` di sisi tembok kanan menghadap ke dalam), dan `Slot_11..15` (`Server` berjejer di tengah, label `SlotTag` `SERVER`). Saat kosong tampil sebagai **baseplate hitam (`#111418`)**; saat ditempati memunculkan model **`Building`**, folder dinamis **`RoamingStaff`** (untuk teknisi keliling), dekorasi `Building.UpgradeDecor` Tier `0..4` (`Starter Office` R0, `Neon Studio HQ` R5, `Executive Gold Tower` R10, `Cyber Megacorp` R15, `Quantum Empire HQ` R20+), papan `"@Name • R#"`, dan gedung **`Workstation`** di sebelah kanan (`floor.CFrame * CFrame.new(33, 0, 4)`).
 - **`ServerStorage.Templates.OfficeBuilding`** (`ModelStreamingMode = Atomic`): Template kantor + `UploadPad` (`CFrame` `(-8.5, 0.675, 17.5)` + `UploadStatusGui`/`PadOutline`) + `OperatorDesk` (`CFrame` `(8.5, 0.5, 17.5)`, `CenterMonitor` `StatusScreenFront`/`StatusScreenBack`, `OverheadSign`, `PromptAnchor.OperatorPrompt` `[E]`) + `RooftopSign` + `HeaderSign` (`PivotAnchor`), dilengkapi celah pintu samping `7` stud antara `RightGlassWall` dan `RightGlassWallFront` menuju `Workstation`.
 - **`ServerStorage.Templates.WorkstationBuilding`** (`ModelStreamingMode = Atomic`): Gedung kecil `WORKSTATION / PC BUILDER LAB` (`18x12x22`) + `WalkwayConnector` flush ke pintu samping kantor utama + `BuildDesk` (`CaseBuildPad` `"PC BUILD ZONE"`, `CaseAnchor`, lampu meja overhead, dan `PromptAnchor.WorkstationPrompt` `[E]`).
 - **`Workspace.WorldBlockout` (`CentralHub` + kota):** `CentralHub` memuat `ShopBuildingShell` (`"TOWN SHOP HUB"`, `ModelStreamingMode = Persistent`) dengan **3 counter toko fisik** (`PCShopCounter` → `"PC PARTS STORE"` / `ShopStation = "PCParts"`, `ServerShopCounter` → `"SERVER STORE"`, `WorkerHireCounter` → `"HIRE STAFF"`), ditambah `Roads`, `TownBlocks`, dan `Mountains`.
