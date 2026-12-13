@@ -19,7 +19,6 @@ export type BuildCallbacks = {
 	OnAssignWorker: (workerId: string, slotIndex: number) -> { [string]: any },
 	OnUnassignWorker: (slotIndex: number) -> { [string]: any },
 	OnCancelAssignWorker: ((workerId: string) -> ())?,
-	OnOpenShop: () -> (),
 	OnEnter: () -> (),
 	OnExit: () -> (),
 }
@@ -35,7 +34,6 @@ local doneStroke: UIStroke
 local stripFrame: Frame
 local invScroll: ScrollingFrame
 local emptyBanner: Frame
-local openShopBtn: TextButton
 local slotActionPill: Frame
 local moveActionBtn: TextButton
 local unassignActionBtn: TextButton
@@ -959,30 +957,16 @@ function BuildCameraController.Init(buildCallbacks: BuildCallbacks)
 	emptyBanner.Parent = stripFrame
 
 	local emptyTxt = Instance.new("TextLabel")
-	emptyTxt.Position = UDim2.new(0.06, 0, 0.5, -20)
-	emptyTxt.Size = UDim2.new(0.48, 0, 0, 40)
+	emptyTxt.Position = UDim2.new(0.05, 0, 0.5, -22)
+	emptyTxt.Size = UDim2.new(0.9, 0, 0, 44)
 	emptyTxt.BackgroundTransparency = 1
 	emptyTxt.Font = Enum.Font.GothamBold
 	emptyTxt.TextColor3 = Color3.fromHex("#A9B4C7")
 	emptyTxt.TextScaled = true
-	emptyTxt.Text = "Inventory Empty"
-	addTextConstraint(emptyTxt, 14, 22)
+	emptyTxt.TextWrapped = true
+	emptyTxt.Text = "Inventory Empty — Visit Town Shop Hub to buy PCs & Servers"
+	addTextConstraint(emptyTxt, 13, 20)
 	emptyTxt.Parent = emptyBanner
-
-	openShopBtn = Instance.new("TextButton")
-	openShopBtn.Name = "OpenShopButton"
-	openShopBtn.AnchorPoint = Vector2.new(1, 0.5)
-	openShopBtn.Position = UDim2.new(0.94, 0, 0.5, 0)
-	openShopBtn.Size = UDim2.fromOffset(132, 48)
-	openShopBtn.BackgroundColor3 = Color3.fromHex("#FFD147")
-	openShopBtn.Font = Enum.Font.GothamBold
-	openShopBtn.TextColor3 = Color3.fromHex("#0F172A")
-	openShopBtn.TextScaled = true
-	openShopBtn.Text = "Open Shop"
-	addCorner(openShopBtn, 10)
-	addStroke(openShopBtn, "#FFFFFF", 2)
-	addTextConstraint(openShopBtn, 14, 20)
-	openShopBtn.Parent = emptyBanner
 
 	-- Floating Move / Store Pill for Occupied Tiles
 	slotActionPill = Instance.new("Frame")
@@ -1038,13 +1022,6 @@ function BuildCameraController.Init(buildCallbacks: BuildCallbacks)
 
 	doneButton.Activated:Connect(function()
 		BuildCameraController.Exit(false)
-	end)
-
-	openShopBtn.Activated:Connect(function()
-		BuildCameraController.Exit(true)
-		if callbacks then
-			callbacks.OnOpenShop()
-		end
 	end)
 
 	moveActionBtn.Activated:Connect(function()

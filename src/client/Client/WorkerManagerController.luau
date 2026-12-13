@@ -14,7 +14,6 @@ local WorkerProfilePanel = require(script.Parent:WaitForChild("WorkerProfilePane
 local WorkerManagerController = {}
 
 export type WorkerCallbacks = {
-	OnHireWorker: (roleId: string) -> { [string]: any },
 	OnStartAssignMode: (workerId: string) -> (),
 	OnFireWorker: (workerId: string) -> { [string]: any },
 }
@@ -31,14 +30,6 @@ type TeamRowRefs = {
 	WorkerId: string,
 }
 
-type HireCardRefs = {
-	Root: Frame,
-	OwnedLabel: TextLabel,
-	HireButton: TextButton,
-	HireStroke: UIStroke,
-	RoleDef: WorkerConfig.WorkerRoleDef,
-}
-
 local localPlayer = Players.LocalPlayer
 local playerGui = localPlayer:WaitForChild("PlayerGui") :: PlayerGui
 
@@ -46,24 +37,14 @@ local modalGui: ScreenGui
 local modalContainer: Frame
 local profileFrame: Frame
 local sheet: Frame
-local cashBadgeLabel: TextLabel
+local headerTitle: TextLabel
 local rosterBadgeLabel: TextLabel
 local rosterBadgeFrame: Frame
-local cashBadgeFrame: Frame
 local closeButton: TextButton
-local tabMyTeam: TextButton
-local tabMyTeamStroke: UIStroke
-local tabHire: TextButton
-local tabHireStroke: UIStroke
-local subHeaderLabel: TextLabel
-local justHiredBanner: TextButton
 local teamScroll: ScrollingFrame
 local emptyTeamLabel: TextLabel
-local hireScroll: ScrollingFrame
 
-local activeTab: "MyTeam" | "Hire" = "MyTeam"
 local selectedWorkerId: string? = nil
-local justHiredWorkerId: string? = nil
 local lastTeamFingerprint = ""
 local splitTween: Tween? = nil
 local busy = false
@@ -71,7 +52,6 @@ local currentState: { [string]: any }? = nil
 local callbacks: WorkerCallbacks? = nil
 
 local teamRefsById: { [string]: TeamRowRefs } = {}
-local hireRefsByRole: { [string]: HireCardRefs } = {}
 
 local function addCorner(parent: Instance, radius: number)
 	local c = Instance.new("UICorner")
@@ -147,10 +127,10 @@ local function updateSplitLayout(animate: boolean)
 		return
 	end
 	local workers = getWorkersMap()
-	if selectedWorkerId and (activeTab ~= "MyTeam" or not workers[selectedWorkerId]) then
+	if selectedWorkerId and not workers[selectedWorkerId] then
 		selectedWorkerId = nil
 	end
-	local hasSelection = (activeTab == "MyTeam") and (selectedWorkerId ~= nil) and (workers[selectedWorkerId] ~= nil)
+	local hasSelection = (selectedWorkerId ~= nil) and (workers[selectedWorkerId] ~= nil)
 
 	local cam = Workspace.CurrentCamera
 	local vp = if cam then cam.ViewportSize else Vector2.new(1024, 768)
@@ -177,10 +157,8 @@ local function updateSplitLayout(animate: boolean)
 	end
 
 	local compactHeader = hasSelection or vp.X < 560
-	cashBadgeFrame.Size = UDim2.fromOffset(if compactHeader then 96 else 124, 34)
-	cashBadgeFrame.Position = UDim2.new(1, -54, 0.5, 0)
-	rosterBadgeFrame.Size = UDim2.fromOffset(if compactHeader then 72 else 98, 34)
-	rosterBadgeFrame.Position = UDim2.new(1, if compactHeader then -156 else -186, 0.5, 0)
+	rosterBadgeFrame.Size = UDim2.fromOffset(if compactHeader then 78 else 98, 34)
+	rosterBadgeFrame.Position = UDim2.new(1, -54, 0.5, 0)
 
 	if splitTween then
 		splitTween:Cancel()
@@ -198,33 +176,6 @@ local function updateSplitLayout(animate: boolean)
 		sheet.Position = targetPos
 		sheet.Size = targetSize
 	end
-end
-
-local function setTab(tab: "MyTeam" | "Hire", animateSplit: boolean?)
-	activeTab = tab
-	if tab ~= "MyTeam" then
-		selectedWorkerId = nil
-	end
-	teamScroll.Visible = (tab == "MyTeam")
-	hireScroll.Visible = (tab == "Hire")
-
-	local teamActive = (tab == "MyTeam")
-	tabMyTeam.TextColor3 = Color3.fromHex(if teamActive then "#FFFFFF" else "#A9B4C7")
-	tabMyTeamStroke.Color = Color3.fromHex(if teamActive then "#FFD147" else "#2B364C")
-	tabMyTeamStroke.Thickness = if teamActive then 3 else 2
-
-	tabHire.TextColor3 = Color3.fromHex(if not teamActive then "#FFFFFF" else "#A9B4C7")
-	tabHireStroke.Color = Color3.fromHex(if not teamActive then "#FFD147" else "#2B364C")
-	tabHireStroke.Thickness = if not teamActive then 3 else 2
-
-	if teamActive then
-		subHeaderLabel.Text = "Select a worker to view profile • Assigned staff earn +1 XP/s"
-	else
-		subHeaderLabel.Text = "One-time hire fee • Permanent staff • Max " .. tostring(WorkerConfig.MaxRosterSize) .. " workers"
-	end
-
-	updateSplitLayout(if animateSplit == nil then true else animateSplit)
-	refreshAll()
 end
 
 local function createTeamRow(worker: WorkerConfig.WorkerRecord, layoutOrder: number): TeamRowRefs
@@ -468,52 +419,8 @@ local function refreshTeamList()
 		end
 	end
 
-	if activeTab == "MyTeam" and selectedWorkerId and workers[selectedWorkerId] then
+	if selectedWorkerId and workers[selectedWorkerId] then
 		WorkerProfilePanel.Update(workers[selectedWorkerId], currentState)
-	end
-end
-
-local function refreshHireList()
-	local workers = getWorkersMap()
-	local cash = if currentState then (currentState.Cash or 0) else 0
-	local rosterCount = 0
-	local roleCounts: { [string]: number } = {}
-	for _, rec in workers do
-		rosterCount += 1
-		roleCounts[rec.RoleId] = (roleCounts[rec.RoleId] or 0) + 1
-	end
-	local isFull = rosterCount >= WorkerConfig.MaxRosterSize
-
-	for roleId, refs in hireRefsByRole do
-		local owned = roleCounts[roleId] or 0
-		refs.OwnedLabel.Text = "Owned: " .. tostring(owned)
-		refs.OwnedLabel.Visible = owned > 0
-
-		local def = refs.RoleDef
-		if isFull then
-			refs.HireButton.BackgroundColor3 = Color3.fromHex("#2A3346")
-			refs.HireButton.TextColor3 = Color3.fromHex("#94A3B8")
-			refs.HireButton.Text = "ROSTER FULL"
-			refs.HireStroke.Color = Color3.fromHex("#2B364C")
-		elseif cash >= def.HirePrice then
-			refs.HireButton.BackgroundColor3 = Color3.fromHex("#FFD147")
-			refs.HireButton.TextColor3 = Color3.fromHex("#0F172A")
-			refs.HireButton.Text = "HIRE • " .. ItemCatalog.FormatNumber(def.HirePrice)
-			refs.HireStroke.Color = Color3.fromHex("#FFF3C4")
-		else
-			refs.HireButton.BackgroundColor3 = Color3.fromHex("#2A3346")
-			refs.HireButton.TextColor3 = Color3.fromHex("#FF5A5F")
-			refs.HireButton.Text = "Need " .. ItemCatalog.FormatNumber(def.HirePrice)
-			refs.HireStroke.Color = Color3.fromHex("#FF5A5F")
-		end
-	end
-
-	local bannerWorker = if justHiredWorkerId then workers[justHiredWorkerId] else nil
-	if bannerWorker and activeTab == "Hire" then
-		justHiredBanner.Visible = true
-		justHiredBanner.Text = "Hired " .. bannerWorker.Name .. "! Tap to open Profile ->"
-	else
-		justHiredBanner.Visible = false
 	end
 end
 
@@ -521,42 +428,35 @@ refreshAll = function()
 	if not modalGui or not modalGui.Enabled then
 		return
 	end
-	local cash = if currentState then (currentState.Cash or 0) else 0
 	local workers = getWorkersMap()
 	local rosterCount = 0
 	for _ in workers do
 		rosterCount += 1
 	end
 
-	cashBadgeLabel.Text = ItemCatalog.FormatNumber(cash) .. " Cash"
+	headerTitle.Text = "MY TEAM (" .. tostring(rosterCount) .. ")"
 	rosterBadgeLabel.Text = tostring(rosterCount) .. " / " .. tostring(WorkerConfig.MaxRosterSize)
-	tabMyTeam.Text = "My Team (" .. tostring(rosterCount) .. ")"
-
-	teamScroll.Visible = (activeTab == "MyTeam")
-	hireScroll.Visible = (activeTab == "Hire")
 	refreshTeamList()
-	refreshHireList()
 end
 
 function WorkerManagerController.IsOpen(): boolean
 	return modalGui ~= nil and modalGui.Enabled
 end
 
-function WorkerManagerController.Open(initialTab: ("MyTeam" | "Hire")?, selectWorkerId: string?)
+function WorkerManagerController.Open(selectWorkerId: string?)
 	if not modalGui then
 		return
 	end
 	selectedWorkerId = selectWorkerId
-	justHiredWorkerId = nil
 	WorkerProfilePanel.ResetConfirm()
 	modalGui.Enabled = true
-	setTab(initialTab or activeTab, false)
+	updateSplitLayout(false)
+	refreshAll()
 end
 
 function WorkerManagerController.Close()
 	if modalGui then
 		selectedWorkerId = nil
-		justHiredWorkerId = nil
 		WorkerProfilePanel.ResetConfirm()
 		profileFrame.Visible = false
 		modalGui.Enabled = false
@@ -586,146 +486,9 @@ function WorkerManagerController.ApplyState(state: { [string]: any })
 	end
 end
 
-local function buildHireCards()
-	for idx, def in WorkerConfig.GetSortedRoles() do
-		local card = Instance.new("Frame")
-		card.Name = "Hire_" .. def.Id
-		card.LayoutOrder = idx
-		card.Size = UDim2.new(1, 0, 0, 100)
-		card.BackgroundColor3 = Color3.fromHex("#1E2636")
-		addCorner(card, 12)
-		addStroke(card, "#2B364C", 2)
-		card.Parent = hireScroll
-
-		local pad = Instance.new("UIPadding")
-		pad.PaddingTop = UDim.new(0, 10)
-		pad.PaddingBottom = UDim.new(0, 10)
-		pad.PaddingLeft = UDim.new(0, 12)
-		pad.PaddingRight = UDim.new(0, 12)
-		pad.Parent = card
-
-		local icon = Instance.new("TextLabel")
-		icon.Name = "Icon"
-		icon.Size = UDim2.fromOffset(44, 44)
-		icon.BackgroundColor3 = Color3.fromHex(def.AccentHex)
-		icon.Font = Enum.Font.GothamBold
-		icon.Text = def.IconText
-		icon.TextColor3 = Color3.fromHex("#0F172A")
-		icon.TextScaled = true
-		addCorner(icon, 10)
-		addTextConstraint(icon, 12, 18)
-		icon.Parent = card
-
-		local nameLbl = Instance.new("TextLabel")
-		nameLbl.Name = "NameLabel"
-		nameLbl.Position = UDim2.fromOffset(54, 0)
-		nameLbl.Size = UDim2.new(1, -214, 0, 26)
-		nameLbl.BackgroundTransparency = 1
-		nameLbl.Font = Enum.Font.GothamBold
-		nameLbl.TextColor3 = Color3.fromHex("#FFFFFF")
-		nameLbl.TextXAlignment = Enum.TextXAlignment.Left
-		nameLbl.TextScaled = true
-		nameLbl.Text = def.Name
-		addTextConstraint(nameLbl, 13, 20)
-		nameLbl.Parent = card
-
-		local statLbl = Instance.new("TextLabel")
-		statLbl.Name = "StatLabel"
-		statLbl.Position = UDim2.fromOffset(54, 28)
-		statLbl.Size = UDim2.new(1, -214, 0, 22)
-		statLbl.BackgroundTransparency = 1
-		statLbl.Font = Enum.Font.GothamMedium
-		statLbl.TextColor3 = Color3.fromHex(def.AccentHex)
-		statLbl.TextXAlignment = Enum.TextXAlignment.Left
-		statLbl.TextScaled = true
-		statLbl.Text = string.format("Base x%.2f • +%.2f/Lv", def.BaseMultiplier, def.SkillBonusPerLevel)
-		addTextConstraint(statLbl, 11, 16)
-		statLbl.Parent = card
-
-		local ownedLbl = Instance.new("TextLabel")
-		ownedLbl.Name = "OwnedLabel"
-		ownedLbl.Position = UDim2.fromOffset(0, 54)
-		ownedLbl.Size = UDim2.fromOffset(88, 22)
-		ownedLbl.BackgroundColor3 = Color3.fromHex("#141923")
-		ownedLbl.Font = Enum.Font.GothamBold
-		ownedLbl.TextColor3 = Color3.fromHex("#39FF88")
-		ownedLbl.TextScaled = true
-		ownedLbl.Visible = false
-		addCorner(ownedLbl, 6)
-		addStroke(ownedLbl, "#39FF88", 1)
-		addTextConstraint(ownedLbl, 10, 13)
-		ownedLbl.Parent = card
-
-		local hireBtn = Instance.new("TextButton")
-		hireBtn.Name = "HireButton"
-		hireBtn.AnchorPoint = Vector2.new(1, 0.5)
-		hireBtn.Position = UDim2.new(1, 0, 0.5, 0)
-		hireBtn.Size = UDim2.fromOffset(146, 50)
-		hireBtn.AutoButtonColor = false
-		hireBtn.Font = Enum.Font.GothamBold
-		hireBtn.TextScaled = true
-		addCorner(hireBtn, 10)
-		local hireStroke = addStroke(hireBtn, "#2B364C", 2)
-		addTextConstraint(hireBtn, 12, 18)
-		hireBtn.Parent = card
-
-		local roleId = def.Id
-		hireBtn.Activated:Connect(function()
-			if busy or not callbacks then
-				return
-			end
-			busy = true
-			local res = callbacks.OnHireWorker(roleId)
-			busy = false
-			if res and res.Success and typeof(res.Worker) == "table" and res.Worker.Id then
-				justHiredWorkerId = res.Worker.Id
-			end
-			refreshAll()
-		end)
-
-		hireRefsByRole[roleId] = {
-			Root = card,
-			OwnedLabel = ownedLbl,
-			HireButton = hireBtn,
-			HireStroke = hireStroke,
-			RoleDef = def,
-		}
-	end
-end
-
-local function createScrollFrame(name: string, barColorHex: string, visible: boolean): ScrollingFrame
-	local scroll = Instance.new("ScrollingFrame")
-	scroll.Name = name
-	scroll.Position = UDim2.fromOffset(0, 138)
-	scroll.Size = UDim2.new(1, 0, 1, -138)
-	scroll.BackgroundTransparency = 1
-	scroll.BorderSizePixel = 0
-	scroll.ScrollBarThickness = 6
-	scroll.ScrollBarImageColor3 = Color3.fromHex(barColorHex)
-	scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
-	scroll.CanvasSize = UDim2.new(0, 0, 0, 0)
-	scroll.Visible = visible
-	scroll.Parent = sheet
-
-	local pad = Instance.new("UIPadding")
-	pad.PaddingTop = UDim.new(0, 3)
-	pad.PaddingBottom = UDim.new(0, 4)
-	pad.PaddingLeft = UDim.new(0, 3)
-	pad.PaddingRight = UDim.new(0, 3)
-	pad.Parent = scroll
-
-	local layout = Instance.new("UIListLayout")
-	layout.Padding = UDim.new(0, 10)
-	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.Parent = scroll
-
-	return scroll
-end
-
 function WorkerManagerController.Init(workerCallbacks: WorkerCallbacks)
 	callbacks = workerCallbacks
 	table.clear(teamRefsById)
-	table.clear(hireRefsByRole)
 	lastTeamFingerprint = ""
 	selectedWorkerId = nil
 
@@ -815,21 +578,22 @@ function WorkerManagerController.Init(workerCallbacks: WorkerCallbacks)
 	header.BackgroundTransparency = 1
 	header.Parent = sheet
 
-	local title = Instance.new("TextLabel")
-	title.Size = UDim2.new(0.38, 0, 1, 0)
-	title.BackgroundTransparency = 1
-	title.Font = Enum.Font.GothamBold
-	title.TextColor3 = Color3.fromHex("#FFFFFF")
-	title.TextXAlignment = Enum.TextXAlignment.Left
-	title.TextScaled = true
-	title.Text = "WORKERS"
-	addTextConstraint(title, 16, 26)
-	title.Parent = header
+	headerTitle = Instance.new("TextLabel")
+	headerTitle.Name = "HeaderTitle"
+	headerTitle.Size = UDim2.new(0.52, 0, 1, 0)
+	headerTitle.BackgroundTransparency = 1
+	headerTitle.Font = Enum.Font.GothamBold
+	headerTitle.TextColor3 = Color3.fromHex("#FFFFFF")
+	headerTitle.TextXAlignment = Enum.TextXAlignment.Left
+	headerTitle.TextScaled = true
+	headerTitle.Text = "MY TEAM (0)"
+	addTextConstraint(headerTitle, 16, 26)
+	headerTitle.Parent = header
 
 	rosterBadgeFrame = Instance.new("Frame")
 	rosterBadgeFrame.Name = "RosterBadge"
 	rosterBadgeFrame.AnchorPoint = Vector2.new(1, 0.5)
-	rosterBadgeFrame.Position = UDim2.new(1, -186, 0.5, 0)
+	rosterBadgeFrame.Position = UDim2.new(1, -54, 0.5, 0)
 	rosterBadgeFrame.Size = UDim2.fromOffset(98, 34)
 	rosterBadgeFrame.BackgroundColor3 = Color3.fromHex("#1E2636")
 	addCorner(rosterBadgeFrame, 10)
@@ -847,27 +611,6 @@ function WorkerManagerController.Init(workerCallbacks: WorkerCallbacks)
 	addTextConstraint(rosterBadgeLabel, 10, 16)
 	rosterBadgeLabel.Parent = rosterBadgeFrame
 
-	cashBadgeFrame = Instance.new("Frame")
-	cashBadgeFrame.Name = "CashBadge"
-	cashBadgeFrame.AnchorPoint = Vector2.new(1, 0.5)
-	cashBadgeFrame.Position = UDim2.new(1, -54, 0.5, 0)
-	cashBadgeFrame.Size = UDim2.fromOffset(124, 34)
-	cashBadgeFrame.BackgroundColor3 = Color3.fromHex("#1E2636")
-	addCorner(cashBadgeFrame, 10)
-	addStroke(cashBadgeFrame, "#FFD147", 2)
-	cashBadgeFrame.Parent = header
-
-	cashBadgeLabel = Instance.new("TextLabel")
-	cashBadgeLabel.Size = UDim2.new(1, -8, 1, -6)
-	cashBadgeLabel.Position = UDim2.fromOffset(4, 3)
-	cashBadgeLabel.BackgroundTransparency = 1
-	cashBadgeLabel.Font = Enum.Font.GothamBold
-	cashBadgeLabel.TextColor3 = Color3.fromHex("#FFD147")
-	cashBadgeLabel.TextScaled = true
-	cashBadgeLabel.Text = "0 Cash"
-	addTextConstraint(cashBadgeLabel, 10, 16)
-	cashBadgeLabel.Parent = cashBadgeFrame
-
 	closeButton = Instance.new("TextButton")
 	closeButton.Name = "CloseButton"
 	closeButton.AnchorPoint = Vector2.new(1, 0.5)
@@ -883,69 +626,43 @@ function WorkerManagerController.Init(workerCallbacks: WorkerCallbacks)
 	addTextConstraint(closeButton, 16, 24)
 	closeButton.Parent = header
 
-	-- Tabs
-	local tabBar = Instance.new("Frame")
-	tabBar.Name = "TabBar"
-	tabBar.Position = UDim2.fromOffset(0, 56)
-	tabBar.Size = UDim2.new(1, 0, 0, 46)
-	tabBar.BackgroundTransparency = 1
-	tabBar.Parent = sheet
-
-	tabMyTeam = Instance.new("TextButton")
-	tabMyTeam.Name = "Tab_MyTeam"
-	tabMyTeam.Size = UDim2.new(0.5, -4, 1, 0)
-	tabMyTeam.BackgroundColor3 = Color3.fromHex("#1E2636")
-	tabMyTeam.AutoButtonColor = false
-	tabMyTeam.Font = Enum.Font.GothamBold
-	tabMyTeam.TextColor3 = Color3.fromHex("#FFFFFF")
-	tabMyTeam.TextScaled = true
-	tabMyTeam.Text = "My Team (0)"
-	addCorner(tabMyTeam, 10)
-	tabMyTeamStroke = addStroke(tabMyTeam, "#FFD147", 3)
-	addTextConstraint(tabMyTeam, 13, 19)
-	tabMyTeam.Parent = tabBar
-
-	tabHire = Instance.new("TextButton")
-	tabHire.Name = "Tab_Hire"
-	tabHire.Position = UDim2.new(0.5, 4, 0, 0)
-	tabHire.Size = UDim2.new(0.5, -4, 1, 0)
-	tabHire.BackgroundColor3 = Color3.fromHex("#1E2636")
-	tabHire.AutoButtonColor = false
-	tabHire.Font = Enum.Font.GothamBold
-	tabHire.TextColor3 = Color3.fromHex("#A9B4C7")
-	tabHire.TextScaled = true
-	tabHire.Text = "Hire Staff"
-	addCorner(tabHire, 10)
-	tabHireStroke = addStroke(tabHire, "#2B364C", 2)
-	addTextConstraint(tabHire, 13, 19)
-	tabHire.Parent = tabBar
-
-	subHeaderLabel = Instance.new("TextLabel")
+	local subHeaderLabel = Instance.new("TextLabel")
 	subHeaderLabel.Name = "SubHeader"
-	subHeaderLabel.Position = UDim2.fromOffset(2, 108)
+	subHeaderLabel.Position = UDim2.fromOffset(2, 54)
 	subHeaderLabel.Size = UDim2.new(1, -4, 0, 22)
 	subHeaderLabel.BackgroundTransparency = 1
 	subHeaderLabel.Font = Enum.Font.GothamMedium
 	subHeaderLabel.TextColor3 = Color3.fromHex("#94A3B8")
 	subHeaderLabel.TextXAlignment = Enum.TextXAlignment.Left
 	subHeaderLabel.TextScaled = true
+	subHeaderLabel.Text = "Select a worker to view profile • Hire more at Town Shop Hub"
 	addTextConstraint(subHeaderLabel, 10, 14)
 	subHeaderLabel.Parent = sheet
 
-	justHiredBanner = Instance.new("TextButton")
-	justHiredBanner.Name = "JustHiredBanner"
-	justHiredBanner.Position = UDim2.fromOffset(0, 106)
-	justHiredBanner.Size = UDim2.new(1, 0, 0, 28)
-	justHiredBanner.BackgroundColor3 = Color3.fromHex("#22C55E")
-	justHiredBanner.Font = Enum.Font.GothamBold
-	justHiredBanner.TextColor3 = Color3.fromHex("#0F172A")
-	justHiredBanner.TextScaled = true
-	justHiredBanner.Visible = false
-	addCorner(justHiredBanner, 8)
-	addTextConstraint(justHiredBanner, 12, 15)
-	justHiredBanner.Parent = sheet
+	teamScroll = Instance.new("ScrollingFrame")
+	teamScroll.Name = "TeamScroll"
+	teamScroll.Position = UDim2.fromOffset(0, 82)
+	teamScroll.Size = UDim2.new(1, 0, 1, -82)
+	teamScroll.BackgroundTransparency = 1
+	teamScroll.BorderSizePixel = 0
+	teamScroll.ScrollBarThickness = 6
+	teamScroll.ScrollBarImageColor3 = Color3.fromHex("#38E8FF")
+	teamScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	teamScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
+	teamScroll.Parent = sheet
 
-	teamScroll = createScrollFrame("TeamScroll", "#38E8FF", true)
+	local scrollPad = Instance.new("UIPadding")
+	scrollPad.PaddingTop = UDim.new(0, 3)
+	scrollPad.PaddingBottom = UDim.new(0, 4)
+	scrollPad.PaddingLeft = UDim.new(0, 3)
+	scrollPad.PaddingRight = UDim.new(0, 3)
+	scrollPad.Parent = teamScroll
+
+	local teamLayout = Instance.new("UIListLayout")
+	teamLayout.Padding = UDim.new(0, 10)
+	teamLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	teamLayout.Parent = teamScroll
+
 	emptyTeamLabel = Instance.new("TextLabel")
 	emptyTeamLabel.Name = "EmptyTeamLabel"
 	emptyTeamLabel.Size = UDim2.new(1, 0, 0, 120)
@@ -954,28 +671,12 @@ function WorkerManagerController.Init(workerCallbacks: WorkerCallbacks)
 	emptyTeamLabel.TextColor3 = Color3.fromHex("#A9B4C7")
 	emptyTeamLabel.TextWrapped = true
 	emptyTeamLabel.TextScaled = true
-	emptyTeamLabel.Text = "No workers hired yet! Switch to 'Hire Staff' to hire your first AI worker."
+	emptyTeamLabel.Text = "No workers yet! Visit HIRE STAFF at the Town Shop Hub to recruit."
 	addCorner(emptyTeamLabel, 12)
 	addStroke(emptyTeamLabel, "#2B364C", 1)
 	addTextConstraint(emptyTeamLabel, 13, 18)
 	emptyTeamLabel.Parent = teamScroll
 
-	hireScroll = createScrollFrame("HireScroll", "#FFD147", false)
-	buildHireCards()
-
-	tabMyTeam.Activated:Connect(function()
-		setTab("MyTeam", true)
-	end)
-	tabHire.Activated:Connect(function()
-		setTab("Hire", true)
-	end)
-	justHiredBanner.Activated:Connect(function()
-		if justHiredWorkerId then
-			selectedWorkerId = justHiredWorkerId
-			justHiredWorkerId = nil
-			setTab("MyTeam", true)
-		end
-	end)
 	scrim.Activated:Connect(WorkerManagerController.Close)
 	closeButton.Activated:Connect(WorkerManagerController.Close)
 

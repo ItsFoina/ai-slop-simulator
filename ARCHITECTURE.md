@@ -1,6 +1,6 @@
 # ARCHITECTURE.md — AI Slop Simulator
 
-> **Status Sinkronisasi:** Seluruh **21 script `.luau`** telah disinkronkan antara workspace lokal `src/` (via Rojo `v7.7.1`, [default.project.json](file:///d:/roblox/default.project.json) dengan `$ignoreUnknownInstances: true`) dan Roblox Studio Cloud (**v30**). File lokal di `src/` merupakan **Source of Truth** kode.
+> **Status Sinkronisasi:** Seluruh **22 script `.luau`** telah disinkronkan antara workspace lokal `src/` (via Rojo `v7.7.1`, [default.project.json](file:///d:/roblox/default.project.json) dengan `$ignoreUnknownInstances: true`) dan Roblox Studio Cloud (**v32**). File lokal di `src/` merupakan **Source of Truth** kode.
 
 ---
 
@@ -16,7 +16,7 @@ d:\roblox\
 ├── ROADMAP.md                  # Indeks Vertical Slices MVP
 ├── design/                     # DESIGN.md & UI brief mvp-core-ui
 ├── roadmap/                    # PRD.md & spesifikasi slice 01..07
-└── src/                        # Kode .luau lokal (Source of Truth — 21 file)
+└── src/                        # Kode .luau lokal (Source of Truth — 22 file)
     ├── shared/                 -> ReplicatedStorage.Shared
     │   ├── ItemCatalog.luau    # Katalog 6 item (PCs + Servers buff global/storage), tabel rename & refund migrasi Parts lama
     │   ├── WorkerConfig.luau   # 3 role Worker (Intern/Prompt Engineer/AI Architect), roster max 15, kurva XP & level 1..20
@@ -27,22 +27,23 @@ d:\roblox\
     │   ├── ServerMain.server.luau
     │   └── Services/
     │       ├── DataService.luau     # Load/Save Profile (v4), SessionLock, migrasi v1–v3 -> v4 (rename/refund/roster), RTBF
-    │       ├── PlotService.luau     # Assign/Release Plot_1..6, toggle SlotTag, spawn/despawn OfficeBuilding, RooftopSign
+    │       ├── PlotService.luau     # Assign/Release Plot_1..6, toggle SlotTag, spawn/despawn OfficeBuilding (+ UploadPad), RooftopSign
     │       ├── GridService.luau     # Model prosedural PCs & Servers, WorkSeat + PromptAnchor UsePCPrompt, AssignedWorker + WorkerBadge
     │       ├── PCWorkService.luau   # Otoritas sesi duduk Use PC, validasi jarak/slot, click cooldown 0.09s, exit
     │       ├── TrendService.luau    # Rotasi Global Trend 120s tanpa pengulangan berurutan
     │       ├── WorkerService.luau   # Hire/Assign/Unassign/Fire roster Worker & tick XP per detik produksi aktif + auto level-up
-    │       └── EconomyService.luau  # Player lock, klik manual, validasi tipe slot, hire/assign/unassign/fire Worker, move/store, Upload
+    │       └── EconomyService.luau  # Player lock, klik manual, validasi jarak Town Hub & UploadPad + cooldown Upload 2s, move/store
     └── client/                 -> StarterPlayer.StarterPlayerScripts
         ├── ClientMain.client.luau
         └── Client/
-            ├── HUDController.luau             # Top strip (Cash/Slop/Trend), WORKERS [R] + Idle badge, SHOP/BUILD, Upload [U], SetWorkMode
-            ├── ShopController.luau            # Modal Shop 2 tab (PCs & Servers) + Quick-Place ("Place Now")
-            ├── WorkerManagerController.luau   # Modal AISlopWorkerModal: My Team (baris selektif + split layout ke kanan) & Hire Staff
+            ├── HUDController.luau             # Top strip (Cash/Slop/Trend), tombol WORKERS [R] + BUILD [B], objektif, toasts
+            ├── ShopController.luau            # Modal stasiun tunggal Town Hub ("PC STORE" / "SERVER STORE" / "HIRE STAFF")
+            ├── WorkerManagerController.luau   # Modal AISlopWorkerModal: My Team (baris selektif + split layout ke kanan)
             ├── WorkerProfilePanel.luau        # Panel profil pekerja kiri (foto dummy portrait, Lv/XP/status, Assign PC/Change & Fire 2-tap)
+            ├── TownHubController.luau         # Integrasi ProximityPrompt Town Shop Hub, auto-close saat menjauh, & trigger UploadPad
             ├── BuildCameraController.luau     # Kamera Top-Down 15 slot (Slot_13 center): mode Build PC/Server & Assign Worker ke PC
-            ├── PCWorkController.luau          # Overlay Work Mode (WORK / STORAGE FULL — UPLOAD! / EXIT), desktop click & Esc
-            └── WorldSignifierController.luau  # FloatingFeedbackPool, StarterPrompt (guard highlight), UsePCPrompt per owner, Billboard
+            ├── PCWorkController.luau          # Overlay Work Mode (WORK / STORAGE FULL — USE UPLOAD PAD / EXIT), desktop click & Esc
+            └── WorldSignifierController.luau  # FloatingFeedbackPool (slot & UploadPad), StarterPrompt, UsePCPrompt, Billboard
 ```
 
 ---
@@ -56,8 +57,8 @@ d:\roblox\
 
 ### B. Objek & Aset Non-Rojo di Studio (Dikelola via MCP)
 - **`Workspace.Plots.Plot_1..Plot_6`** (`ModelStreamingMode = Persistent`): 6 plot berjarak luas mengelilingi kota (Utara, Selatan, Barat, Timur) mengarah ke Hub. Masing-masing memiliki **15 slot terkategori** di `GridSlots`: `Slot_1..5` (`PC` di sisi tembok kiri menghadap ke dalam), `Slot_6..10` (`PC` di sisi tembok kanan menghadap ke dalam), dan `Slot_11..15` (`Server` berjejer di tengah, label `SlotTag` `SERVER`). Saat kosong tampil sebagai **baseplate hitam (`#111418`)**; saat ditempati memunculkan model **`Building`**.
-- **`ServerStorage.Templates.OfficeBuilding`** (`ModelStreamingMode = Atomic`): Template 8 komponen kantor + `RooftopSign` + `HeaderSign` (`PivotAnchor`) yang di-clone oleh `PlotService` saat player masuk.
-- **`Workspace.WorldBlockout` (`177` part):** `CentralHub` (`ShopBuildingShell` `"TOWN SHOP HUB"`, `West/EastKioskPad`), `Roads` (4 jalan utama + Ring Road + 6 driveway), `TownBlocks` (siluet kota & pohon), dan `Mountains` (cincin bukit & gunung 360° + 4 dinding batas void `±228`).
+- **`ServerStorage.Templates.OfficeBuilding`** (`ModelStreamingMode = Atomic`): Template kantor + `UploadPad` (`CFrame` `(-8.5, 0.675, 17.5)` + `UploadStatusGui`/`PadOutline`) + `RooftopSign` + `HeaderSign` (`PivotAnchor`) yang di-clone oleh `PlotService` saat player masuk.
+- **`Workspace.WorldBlockout` (`CentralHub` + kota):** `CentralHub` memuat `ShopBuildingShell` (`"TOWN SHOP HUB"`, `ModelStreamingMode = Persistent`) dengan **3 counter toko fisik** (`PCShopCounter`, `ServerShopCounter`, `WorkerHireCounter` lengkap dengan `ShopPrompt` `ProximityPrompt` & banner), ditambah `Roads`, `TownBlocks`, dan `Mountains`.
 - **`Workspace.StreetBillboard`:** Billboard Global Trend 2-sisi di sisi Selatan Central Hub `(0, 16.5, 38)`.
 - **`ReplicatedStorage.Remotes` (`20` instance):** Folder instance Remote standar (dikelola di Studio).
 
@@ -67,26 +68,26 @@ d:\roblox\
 
 | Nama Remote | Tipe | Arah | Fungsi & Validasi |
 | :--- | :--- | :--- | :--- |
-| `RequestState` | `RemoteFunction` | C → S | Ambil snapshot awal profil + grid + `Workers` + `SlotWorkers` player saat join |
+| `RequestState` | `RemoteFunction` | C → S | Ambil snapshot awal profil + grid + `Workers` + `SlotWorkers` + `UploadCooldownEndsAt` player saat join |
 | `RequestTrend` | `RemoteFunction` | C → S | Ambil Global Trend aktif & `EndsAt` (`workspace:GetServerTimeNow()`) saat join |
 | `RequestStarterPlace` | `RemoteFunction` | C → S | Pasang starter `potato_pc` (`100 Cash`) di `Slot_1`; validasi pemilik & Step 1 |
-| `RequestUpload` | `RemoteFunction` | C → S | Konversi seluruh `Slop` menjadi `math.floor(Slop * TrendMultiplier) Cash` |
-| `RequestBuyItem` | `RemoteFunction` | C → S | Beli hardware katalog (`PCs`/`Servers`) ke `Inventory`; validasi `itemId` & kecukupan `Cash` (`0.25s` lock) |
+| `RequestUpload` | `RemoteFunction` | C → S | Konversi `Slop` menjadi `math.floor(Slop * TrendMultiplier) Cash`; wajib berdiri di `UploadPad` (`NOT_ON_PAD`) & cooldown server **2.0 detik** (`COOLDOWN`) |
+| `RequestBuyItem` | `RemoteFunction` | C → S | Beli hardware (`PCs`/`Servers`) ke `Inventory`; wajib berada di dekat counter Town Shop Hub terkait (`TOO_FAR`) & validasi `Cash` |
 | `RequestPlaceItem` | `RemoteFunction` | C → S | Taruh PC/Server dari `Inventory` ke `Slot_1..15`; validasi tipe (`WRONG_SLOT_TYPE`) |
 | `RequestMoveItem` | `RemoteFunction` | C → S | Pindah PC/Server antar slot kosong `Slot_1..15` sesuai tipe (`WRONG_SLOT_TYPE`); ikut memindahkan `workerId` & exit sesi manual |
 | `RequestStoreItem` | `RemoteFunction` | C → S | Kembalikan item dari `Slot_1..15` ke `Inventory`; Worker terpasang otomatis dilepas menjadi idle di roster |
-| `RequestHireWorker` | `RemoteFunction` | C → S | Rekrut Worker baru (`intern`/`prompt_engineer`/`ai_architect`) ke roster `Workers` (maks `15`, bayar 1x `HirePrice`) |
+| `RequestHireWorker` | `RemoteFunction` | C → S | Rekrut Worker baru ke `Workers` (maks `15`); wajib berada di dekat `WorkerHireCounter` Town Shop Hub (`TOO_FAR`) & bayar 1x `HirePrice` |
 | `RequestAssignWorker` | `RemoteFunction` | C → S | Tugaskan `workerId` dari roster ke PC di `Slot_1..10` (pindah dari slot lama bila sedang aktif); nonaktifkan `UsePCPrompt` |
 | `RequestUnassignWorker` | `RemoteFunction` | C → S | Lepas Worker dari PC di `Slot_1..10` kembali idle di `Workers`; aktifkan lagi `UsePCPrompt` |
 | `RequestFireWorker` | `RemoteFunction` | C → S | Pecat/hapus Worker permanen dari `Workers` (lepas slot PC bila sedang bekerja & aktifkan lagi `UsePCPrompt`) |
 | `RequestPCClick` | `RemoteEvent` | C → S | Trigger klik kerja manual saat duduk di PC tanpa Worker; cooldown server `0.09s` |
 | `RequestExitPC` | `RemoteEvent` | C → S | Keluar dari sesi duduk `Use PC` dan berdiri dari `WorkSeat` |
 | `WorkSessionChanged` | `RemoteEvent` | S → C | Sinkronisasi status sesi `Use PC` aktif/nonaktif beserta `SlopPerClick` terbaru ke klien |
-| `StateSync` | `RemoteEvent` | S → C | Sinkronisasi snapshot profil lengkap ke pemilik (`Ready`, `Cash`, `Slop`, `Workers`, `GridSlots`, `SlotWorkers`, dll.) |
-| `FeedbackEvent` | `RemoteEvent` | S → C | Kirim event efek visual (`Toast` incl. Worker level-up, `SlopTick`, `ManualWork`, `WorkFull`, `Upload`) |
+| `StateSync` | `RemoteEvent` | S → C | Sinkronisasi snapshot profil lengkap ke pemilik (`Ready`, `Cash`, `Slop`, `Workers`, `GridSlots`, `SlotWorkers`, `UploadCooldownEndsAt`) |
+| `FeedbackEvent` | `RemoteEvent` | S → C | Kirim event efek visual (`Toast` incl. Worker level-up, `SlopTick`, `ManualWork`, `WorkFull`, `Upload` + `AtUploadPad`) |
 | `TrendUpdated` | `RemoteEvent` | S → All | Broadcast rotasi Global Trend baru setiap `120` detik |
 | `PlotUpdated` | `RemoteEvent` | S → All | Broadcast status klaim/cash/kosong plot agar `SyncPlotInteractions` & `UsePCPrompt` di semua klien segar |
-| `CompleteShopOnboarding` | `RemoteEvent` | C → S | Majukan `OnboardingStep` dari `3 → 4` sekali saat player membuka `SHOP` atau `WORKERS` |
+| `CompleteShopOnboarding` | `RemoteEvent` | C → S | Majukan `OnboardingStep` dari `3 → 4` sekali saat player membuka stasiun di `TOWN SHOP HUB` |
 
 ---
 

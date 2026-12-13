@@ -1,7 +1,7 @@
 # PROGRESS.md — AI Slop Simulator
 
 - **Place:** `slop simulator` (`placeId: 79726775281619`, `universeId: 10785761110`)
-- **Versi Cloud Terakhir:** **v30** (`TeamCreate`)
+- **Versi Cloud Terakhir:** **v32** (`TeamCreate`)
 - **Toolchain Lokal:** Rojo **`v7.7.1`** (via Aftman global) + Studio MCP + GitHub (`https://github.com/ItsFoina/ai-slop-simulator.git`)
 
 ---
@@ -32,22 +32,22 @@
 - [x] **Layout 15 Slot Terkategori (`5` Kiri PC, `5` Kanan PC, `5` Tengah Part — `v25`):** Mengubah `GridSlots` pada `Plot_1..Plot_6` menjadi `15` slot berjejer simetris (`Slot_1..5` PC tembok kiri, `Slot_6..10` PC tembok kanan menghadap lorong tengah, `Slot_11..15` Part di tengah, plus label `SlotTag` & validasi tipe slot `WRONG_SLOT_TYPE`), kamera & highlight Build Mode responsif (`Slot_13` center + guard highlight `Slot_1`), migrasi save `SchemaVersion = 3` (relokasi otomatis Parts v2→v3 ke slot tengah), tersimpan ke Cloud **v25**, dan lolos Playtest QA + inspeksi screenshot (`0` error).
 - [x] **Hardware `Servers` & `Worker Manager` + Skill Leveling (`v28`):** Mengganti kategori `Parts` dengan `3` tier **Servers** (`Mini Server`, `Cloud Server`, `Quantum Server`) di `5` slot tengah (`SERVER`) yang menambah `MaxSlop` sekaligus memberi buff kecepatan global ke seluruh PC; me-rename `ai_server_rack` → `quantum_pc`; serta merombak `Workers` menjadi sistem **Worker Manager** (`WorkerConfig`, `WorkerService`, `WorkerManagerController`, tombol HUD `WORKERS [R]`, `IdleWorkersBadge`, `RequestHireWorker`, overhead `WorkerBadge`) tempat Worker direkrut permanen (`1` kali bayar, maks `15`), ditempatkan/dipindah lewat Slot Picker, dan naik level skill (`Lv.1..20`) via `+1 XP/s` selama bekerja. Migrasi save `SchemaVersion = 4` (rename PC, refund penuh `Cash` Parts lama, konversi Worker ke roster `Workers`), **19 Remote** & **20 script** Rojo tersinkronisasi, tersimpan ke Cloud **v28**, dan lolos Playtest QA + verifikasi screenshot (`0` error skrip).
 - [x] **Worker Profile Split View, `Fire` Action, & Top-Down Assign Mode (`v30`):** Menjadikan baris pekerja di tab `My Team` dapat diseleksi dengan animasi split layout (`WORKERS` mengecil ke kanan, panel profil [WorkerProfilePanel.luau](file:///d:/roblox/src/client/Client/WorkerProfilePanel.luau) muncul di kiri dengan dummy portrait, level, multiplier, XP bar, status slot, serta tombol `Assign PC`/`Change` dan `Fire` konfirmasi 2-tap); menambahkan `RequestFireWorker` server-authoritative ([WorkerService.luau](file:///d:/roblox/src/server/Services/WorkerService.luau), [EconomyService.luau](file:///d:/roblox/src/server/Services/EconomyService.luau)); serta memindahkan alur penugasan ke mode kamera Top-Down ala Building ([BuildCameraController.luau](file:///d:/roblox/src/client/Client/BuildCameraController.luau) `EnterAssignWorker`, tombol `BACK`, highlight `CURRENT`/`REPLACE`/kosong, dan raycast tap PC); **20 Remote** & **21 script** Rojo tersinkronisasi, tersimpan ke Cloud **v30**, serta lolos Playtest QA & verifikasi screenshot (`0` error skrip).
+- [x] **Town Shop Hub Fisik & `UploadPad` Cooldown 2 Detik (`v32`):** Memindahkan seluruh pembelian (`PCs`, `Servers`) dan perekrutan (`Workers`) ke 3 counter fisik ber-`ProximityPrompt` (`PCShopCounter`, `ServerShopCounter`, `WorkerHireCounter`) di dalam `TOWN SHOP HUB` ([TownHubController.luau](file:///d:/roblox/src/client/Client/TownHubController.luau), [ShopController.luau](file:///d:/roblox/src/client/Client/ShopController.luau)); menghapus tombol `SHOP` dan `UPLOAD` dari HUD ([HUDController.luau](file:///d:/roblox/src/client/Client/HUDController.luau)) serta menghapus tab `Hire Staff` dari `WorkerManager` ([WorkerManagerController.luau](file:///d:/roblox/src/client/Client/WorkerManagerController.luau)); serta menambahkan `UploadPad` per-kantor di template `OfficeBuilding` lengkap dengan validasi jarak server & cooldown **2.0 detik** ([EconomyService.luau](file:///d:/roblox/src/server/Services/EconomyService.luau)); **22 script** Rojo & **20 Remote** tersinkronisasi, tersimpan ke Cloud **v32**, serta lolos Playtest QA & inspeksi screenshot (`0` error skrip).
 
 ---
 
 ## Sedang Dikerjakan
 
-- **MVP v0.1 Selesai — Persiapan Fase Pasca-MVP:** Menentukan fokus berikutnya (perbaikan sistem/ekonomi, toko fisik di `TOWN SHOP HUB`, pemolesan UI, atau model 3D).
+- **MVP + Core Loop Fisik Town Hub Selesai — Persiapan Ekspansi & Polish:** Menentukan fokus berikutnya (`roblox-economy-balancing`, pemolesan UI, atau upgrade aset 3D).
 
 ---
 
 ## Berikutnya
 
 1. **Pengembangan Fitur & Polish Lanjutan (sesuai urutan prioritas Anda):**
-   - Toko fisik interaktif di dalam `TOWN SHOP HUB` (Central Hub Lobby).
-   - `roblox-economy-balancing`: penyempurnaan angka ekonomi & sistem gameplay.
+   - `roblox-economy-balancing`: penyempurnaan angka ekonomi, kurva XP Worker, & harga tier.
    - `roblox-ui-implementation` & `roblox-animation-audio-feedback`: pemolesan gaya UI, SFX, dan VFX.
-   - `roblox-asset-pipeline`: upgrade placeholder 3D menjadi model kantor, komputer, kota, dan worker yang lebih detail.
+   - `roblox-asset-pipeline`: upgrade placeholder 3D menjadi model kantor, komputer, kota, counter Town Hub, dan worker yang lebih detail.
 
 ---
 

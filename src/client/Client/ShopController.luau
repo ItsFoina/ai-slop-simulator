@@ -1,16 +1,31 @@
 --!strict
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local TweenService = game:GetService("TweenService")
 local Workspace = game:GetService("Workspace")
 
-local ItemCatalog = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("ItemCatalog"))
+local Shared = ReplicatedStorage:WaitForChild("Shared")
+local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
+local WorkerConfig = require(Shared:WaitForChild("WorkerConfig"))
 
 local ShopController = {}
 
+export type ShopMode = "PCs" | "Servers" | "Workers"
+
 export type ShopCallbacks = {
 	OnBuyItem: (itemId: string) -> { [string]: any },
+	OnHireWorker: (roleId: string) -> { [string]: any },
 	OnPlaceNow: (itemId: string) -> (),
+}
+
+type CardRefs = {
+	Root: Frame,
+	BuyButton: TextButton,
+	BuyStroke: UIStroke,
+	OwnedLabel: TextLabel,
+	ItemDef: ItemCatalog.ItemDefinition?,
+	RoleDef: WorkerConfig.WorkerRoleDef?,
+	Pending: boolean,
+	FeedbackUntil: number,
 }
 
 local localPlayer = Players.LocalPlayer
@@ -18,28 +33,20 @@ local playerGui = localPlayer:WaitForChild("PlayerGui") :: PlayerGui
 
 local modalGui: ScreenGui
 local sheet: Frame
+local headerTitle: TextLabel
+local rosterBadgeFrame: Frame
+local rosterBadgeLabel: TextLabel
+local cashBadgeFrame: Frame
 local cashBadgeLabel: TextLabel
 local closeButton: TextButton
 local itemsScroll: ScrollingFrame
 local gridLayout: UIGridLayout
-local tabButtons: { [string]: TextButton } = {}
-local tabStrokes: { [string]: UIStroke } = {}
-
-type CardRefs = {
-	Root: Frame,
-	BuyButton: TextButton,
-	BuyStroke: UIStroke,
-	OwnedLabel: TextLabel,
-	ItemDef: ItemCatalog.ItemDefinition,
-	Pending: boolean,
-	PlaceNowUntil: number,
-}
 
 local cardRefsById: { [string]: CardRefs } = {}
-local activeCategory = "PCs"
+local activeMode: ShopMode = "PCs"
 local currentState: { [string]: any }? = nil
 local callbacks: ShopCallbacks? = nil
-local anyPurchaseInFlight = false
+local anyActionInFlight = false
 
 local function addCorner(parent: Instance, radius: number)
 	local c = Instance.new("UICorner")
@@ -63,57 +70,111 @@ local function addTextConstraint(label: GuiObject, minSize: number, maxSize: num
 	tc.Parent = label
 end
 
+local function countWorkers(): (number, { [string]: number })
+	local total = 0
+	local byRole: { [string]: number } = {}
+	if currentState and typeof(currentState.Workers) == "table" then
+		for _, rec in currentState.Workers do
+			total += 1
+			if typeof(rec) == "table" and typeof(rec.RoleId) == "string" then
+				byRole[rec.RoleId] = (byRole[rec.RoleId] or 0) + 1
+			end
+		end
+	end
+	return total, byRole
+end
+
 local function updateResponsiveLayout()
 	if not sheet or not gridLayout then
 		return
 	end
 	local cam = Workspace.CurrentCamera
 	local viewport = if cam then cam.ViewportSize else Vector2.new(1280, 720)
-	local cols = 3
-	if viewport.X < 600 then
-		cols = 2
-		sheet.Size = UDim2.fromScale(0.94, 0.76)
+	local isNarrow = viewport.X < 600
+	local cols = if isNarrow then 2 else 3
+	if isNarrow then
+		sheet.Size = UDim2.fromScale(0.94, 0.74)
 	elseif viewport.Y < 520 then
-		cols = 3
-		sheet.Size = UDim2.fromScale(0.86, 0.86)
+		sheet.Size = UDim2.fromScale(0.86, 0.84)
 	else
-		cols = 3
-		sheet.Size = UDim2.fromScale(0.82, 0.78)
+		sheet.Size = UDim2.fromScale(0.82, 0.72)
 	end
 
 	local paddingAdjust = math.ceil((10 * (cols - 1)) / cols)
 	gridLayout.CellSize = UDim2.new(1 / cols, -paddingAdjust, 0, 178)
+
+	if cashBadgeFrame and rosterBadgeFrame then
+		cashBadgeFrame.Size = UDim2.fromOffset(if isNarrow then 104 else 128, 36)
+		cashBadgeFrame.Position = UDim2.new(1, -56, 0.5, 0)
+		rosterBadgeFrame.Size = UDim2.fromOffset(if isNarrow then 76 else 92, 36)
+		rosterBadgeFrame.Position = UDim2.new(1, if isNarrow then -166 else -192, 0.5, 0)
+	end
 end
 
 local function refreshCardVisual(refs: CardRefs)
 	local cash = if currentState then (currentState.Cash or 0) else 0
-	local inv = if currentState and typeof(currentState.Inventory) == "table" then currentState.Inventory else {}
-	local owned = inv[refs.ItemDef.Id] or 0
-
-	refs.OwnedLabel.Visible = owned > 0
-	refs.OwnedLabel.Text = "Owned: " .. tostring(owned)
-
 	local now = os.clock()
-	if refs.Pending then
-		refs.BuyButton.BackgroundColor3 = Color3.fromHex("#FFD147")
-		refs.BuyButton.TextColor3 = Color3.fromHex("#0F172A")
-		refs.BuyButton.Text = "..."
-		refs.BuyStroke.Color = Color3.fromHex("#FFFFFF")
-	elseif now < refs.PlaceNowUntil then
-		refs.BuyButton.BackgroundColor3 = Color3.fromHex("#22C55E")
-		refs.BuyButton.TextColor3 = Color3.fromHex("#0F172A")
-		refs.BuyButton.Text = "Place Now"
-		refs.BuyStroke.Color = Color3.fromHex("#FFFFFF")
-	elseif cash >= refs.ItemDef.Price then
-		refs.BuyButton.BackgroundColor3 = Color3.fromHex("#FFD147")
-		refs.BuyButton.TextColor3 = Color3.fromHex("#0F172A")
-		refs.BuyButton.Text = ItemCatalog.FormatNumber(refs.ItemDef.Price) .. " Cash"
-		refs.BuyStroke.Color = Color3.fromHex("#2B364C")
-	else
-		refs.BuyButton.BackgroundColor3 = Color3.fromHex("#273145")
-		refs.BuyButton.TextColor3 = Color3.fromHex("#FF5A5F")
-		refs.BuyButton.Text = ItemCatalog.FormatNumber(refs.ItemDef.Price) .. " Cash"
-		refs.BuyStroke.Color = Color3.fromHex("#FF5A5F")
+
+	if refs.ItemDef then
+		local inv = if currentState and typeof(currentState.Inventory) == "table" then currentState.Inventory else {}
+		local owned = inv[refs.ItemDef.Id] or 0
+		refs.OwnedLabel.Visible = owned > 0
+		refs.OwnedLabel.Text = "Owned: " .. tostring(owned)
+
+		if refs.Pending then
+			refs.BuyButton.BackgroundColor3 = Color3.fromHex("#FFD147")
+			refs.BuyButton.TextColor3 = Color3.fromHex("#0F172A")
+			refs.BuyButton.Text = "..."
+			refs.BuyStroke.Color = Color3.fromHex("#FFFFFF")
+		elseif now < refs.FeedbackUntil then
+			refs.BuyButton.BackgroundColor3 = Color3.fromHex("#22C55E")
+			refs.BuyButton.TextColor3 = Color3.fromHex("#0F172A")
+			refs.BuyButton.Text = "Place Now"
+			refs.BuyStroke.Color = Color3.fromHex("#FFFFFF")
+		elseif cash >= refs.ItemDef.Price then
+			refs.BuyButton.BackgroundColor3 = Color3.fromHex("#FFD147")
+			refs.BuyButton.TextColor3 = Color3.fromHex("#0F172A")
+			refs.BuyButton.Text = ItemCatalog.FormatNumber(refs.ItemDef.Price) .. " Cash"
+			refs.BuyStroke.Color = Color3.fromHex("#2B364C")
+		else
+			refs.BuyButton.BackgroundColor3 = Color3.fromHex("#273145")
+			refs.BuyButton.TextColor3 = Color3.fromHex("#FF5A5F")
+			refs.BuyButton.Text = ItemCatalog.FormatNumber(refs.ItemDef.Price) .. " Cash"
+			refs.BuyStroke.Color = Color3.fromHex("#FF5A5F")
+		end
+	elseif refs.RoleDef then
+		local rosterCount, byRole = countWorkers()
+		local owned = byRole[refs.RoleDef.Id] or 0
+		local isFull = rosterCount >= WorkerConfig.MaxRosterSize
+		refs.OwnedLabel.Visible = owned > 0
+		refs.OwnedLabel.Text = "Owned: " .. tostring(owned)
+
+		if refs.Pending then
+			refs.BuyButton.BackgroundColor3 = Color3.fromHex("#FFD147")
+			refs.BuyButton.TextColor3 = Color3.fromHex("#0F172A")
+			refs.BuyButton.Text = "..."
+			refs.BuyStroke.Color = Color3.fromHex("#FFFFFF")
+		elseif now < refs.FeedbackUntil then
+			refs.BuyButton.BackgroundColor3 = Color3.fromHex("#22C55E")
+			refs.BuyButton.TextColor3 = Color3.fromHex("#0F172A")
+			refs.BuyButton.Text = "Hired!"
+			refs.BuyStroke.Color = Color3.fromHex("#FFFFFF")
+		elseif isFull then
+			refs.BuyButton.BackgroundColor3 = Color3.fromHex("#273145")
+			refs.BuyButton.TextColor3 = Color3.fromHex("#94A3B8")
+			refs.BuyButton.Text = "ROSTER FULL"
+			refs.BuyStroke.Color = Color3.fromHex("#2B364C")
+		elseif cash >= refs.RoleDef.HirePrice then
+			refs.BuyButton.BackgroundColor3 = Color3.fromHex("#FFD147")
+			refs.BuyButton.TextColor3 = Color3.fromHex("#0F172A")
+			refs.BuyButton.Text = "HIRE • " .. ItemCatalog.FormatNumber(refs.RoleDef.HirePrice)
+			refs.BuyStroke.Color = Color3.fromHex("#2B364C")
+		else
+			refs.BuyButton.BackgroundColor3 = Color3.fromHex("#273145")
+			refs.BuyButton.TextColor3 = Color3.fromHex("#FF5A5F")
+			refs.BuyButton.Text = "Need " .. ItemCatalog.FormatNumber(refs.RoleDef.HirePrice)
+			refs.BuyStroke.Color = Color3.fromHex("#FF5A5F")
+		end
 	end
 end
 
@@ -124,6 +185,14 @@ local function refreshAllCards()
 	if cashBadgeLabel then
 		local cash = if currentState then (currentState.Cash or 0) else 0
 		cashBadgeLabel.Text = ItemCatalog.FormatNumber(cash) .. " Cash"
+	end
+	if rosterBadgeLabel and rosterBadgeFrame then
+		local isWorkers = (activeMode == "Workers")
+		rosterBadgeFrame.Visible = isWorkers
+		if isWorkers then
+			local total = countWorkers()
+			rosterBadgeLabel.Text = tostring(total) .. " / " .. tostring(WorkerConfig.MaxRosterSize)
+		end
 	end
 end
 
@@ -143,14 +212,108 @@ local function shakeButton(btn: TextButton)
 	end)
 end
 
-local function renderCategory(category: string)
-	activeCategory = category
-	for catName, btn in tabButtons do
-		local isSelected = (catName == category)
-		btn.BackgroundColor3 = if isSelected then Color3.fromHex("#273145") else Color3.fromHex("#1E2636")
-		btn.TextColor3 = if isSelected then Color3.fromHex("#FFFFFF") else Color3.fromHex("#A9B4C7")
-		if tabStrokes[catName] then
-			tabStrokes[catName].Color = if isSelected then Color3.fromHex("#38E8FF") else Color3.fromHex("#2B364C")
+local function createCardFrame(
+	cardName: string,
+	iconText: string,
+	accentHex: string,
+	titleText: string,
+	statText: string
+): (Frame, TextButton, UIStroke, TextLabel)
+	local card = Instance.new("Frame")
+	card.Name = cardName
+	card.BackgroundColor3 = Color3.fromHex("#1E2636")
+	addCorner(card, 12)
+	addStroke(card, "#2B364C", 2)
+	card.Parent = itemsScroll
+
+	local pad = Instance.new("UIPadding")
+	pad.PaddingTop = UDim.new(0, 10)
+	pad.PaddingBottom = UDim.new(0, 10)
+	pad.PaddingLeft = UDim.new(0, 10)
+	pad.PaddingRight = UDim.new(0, 10)
+	pad.Parent = card
+
+	local icon = Instance.new("TextLabel")
+	icon.Name = "Icon"
+	icon.Size = UDim2.fromOffset(44, 44)
+	icon.BackgroundColor3 = Color3.fromHex(accentHex)
+	icon.Font = Enum.Font.GothamBold
+	icon.Text = iconText
+	icon.TextColor3 = Color3.fromHex("#0F172A")
+	icon.TextScaled = true
+	addCorner(icon, 10)
+	addTextConstraint(icon, 12, 18)
+	icon.Parent = card
+
+	local ownedLbl = Instance.new("TextLabel")
+	ownedLbl.Name = "OwnedLabel"
+	ownedLbl.AnchorPoint = Vector2.new(1, 0)
+	ownedLbl.Position = UDim2.new(1, 0, 0, 2)
+	ownedLbl.Size = UDim2.fromOffset(76, 22)
+	ownedLbl.BackgroundColor3 = Color3.fromHex("#141923")
+	ownedLbl.Font = Enum.Font.GothamBold
+	ownedLbl.TextColor3 = Color3.fromHex("#39FF88")
+	ownedLbl.TextScaled = true
+	ownedLbl.Visible = false
+	addCorner(ownedLbl, 6)
+	addStroke(ownedLbl, "#39FF88", 1)
+	addTextConstraint(ownedLbl, 10, 14)
+	ownedLbl.Parent = card
+
+	local nameLbl = Instance.new("TextLabel")
+	nameLbl.Name = "NameLabel"
+	nameLbl.Position = UDim2.fromOffset(0, 50)
+	nameLbl.Size = UDim2.new(1, 0, 0, 24)
+	nameLbl.BackgroundTransparency = 1
+	nameLbl.Font = Enum.Font.GothamBold
+	nameLbl.TextColor3 = Color3.fromHex("#FFFFFF")
+	nameLbl.TextXAlignment = Enum.TextXAlignment.Left
+	nameLbl.TextScaled = true
+	nameLbl.Text = titleText
+	addTextConstraint(nameLbl, 13, 20)
+	nameLbl.Parent = card
+
+	local statPill = Instance.new("TextLabel")
+	statPill.Name = "StatPill"
+	statPill.Position = UDim2.fromOffset(0, 78)
+	statPill.Size = UDim2.new(1, 0, 0, 24)
+	statPill.BackgroundColor3 = Color3.fromHex("#141923")
+	statPill.Font = Enum.Font.GothamMedium
+	statPill.TextColor3 = Color3.fromHex(accentHex)
+	statPill.TextScaled = true
+	statPill.Text = statText
+	addCorner(statPill, 6)
+	addTextConstraint(statPill, 11, 16)
+	statPill.Parent = card
+
+	local buyBtn = Instance.new("TextButton")
+	buyBtn.Name = "BuyButton"
+	buyBtn.Position = UDim2.new(0, 0, 1, -48)
+	buyBtn.Size = UDim2.new(1, 0, 0, 48)
+	buyBtn.AutoButtonColor = false
+	buyBtn.Font = Enum.Font.GothamBold
+	buyBtn.TextScaled = true
+	addCorner(buyBtn, 10)
+	local buyStroke = addStroke(buyBtn, "#2B364C", 2)
+	addTextConstraint(buyBtn, 13, 20)
+	buyBtn.Parent = card
+
+	return card, buyBtn, buyStroke, ownedLbl
+end
+
+local function renderMode(mode: ShopMode)
+	activeMode = mode
+
+	if headerTitle then
+		if mode == "PCs" then
+			headerTitle.Text = "PC STORE"
+			headerTitle.TextColor3 = Color3.fromHex("#38E8FF")
+		elseif mode == "Servers" then
+			headerTitle.Text = "SERVER STORE"
+			headerTitle.TextColor3 = Color3.fromHex("#39FF88")
+		else
+			headerTitle.Text = "HIRE STAFF"
+			headerTitle.TextColor3 = Color3.fromHex("#FFD147")
 		end
 	end
 
@@ -161,161 +324,127 @@ local function renderCategory(category: string)
 	end
 	table.clear(cardRefsById)
 
-	local defs = ItemCatalog.GetByCategory(category)
-	for _, def in defs do
-		local card = Instance.new("Frame")
-		card.Name = "Card_" .. def.Id
-		card.BackgroundColor3 = Color3.fromHex("#1E2636")
-		addCorner(card, 12)
-		addStroke(card, "#2B364C", 2)
-		card.Parent = itemsScroll
-
-		local pad = Instance.new("UIPadding")
-		pad.PaddingTop = UDim.new(0, 10)
-		pad.PaddingBottom = UDim.new(0, 10)
-		pad.PaddingLeft = UDim.new(0, 10)
-		pad.PaddingRight = UDim.new(0, 10)
-		pad.Parent = card
-
-		local icon = Instance.new("TextLabel")
-		icon.Name = "Icon"
-		icon.Size = UDim2.fromOffset(44, 44)
-		icon.BackgroundColor3 = Color3.fromHex(def.AccentHex)
-		icon.Font = Enum.Font.GothamBold
-		icon.Text = def.IconText
-		icon.TextColor3 = Color3.fromHex("#0F172A")
-		icon.TextScaled = true
-		addCorner(icon, 10)
-		addTextConstraint(icon, 12, 18)
-		icon.Parent = card
-
-		local ownedLbl = Instance.new("TextLabel")
-		ownedLbl.Name = "OwnedLabel"
-		ownedLbl.AnchorPoint = Vector2.new(1, 0)
-		ownedLbl.Position = UDim2.new(1, 0, 0, 2)
-		ownedLbl.Size = UDim2.fromOffset(76, 22)
-		ownedLbl.BackgroundColor3 = Color3.fromHex("#141923")
-		ownedLbl.Font = Enum.Font.GothamBold
-		ownedLbl.TextColor3 = Color3.fromHex("#39FF88")
-		ownedLbl.TextScaled = true
-		ownedLbl.Visible = false
-		addCorner(ownedLbl, 6)
-		addStroke(ownedLbl, "#39FF88", 1)
-		addTextConstraint(ownedLbl, 10, 14)
-		ownedLbl.Parent = card
-
-		local nameLbl = Instance.new("TextLabel")
-		nameLbl.Name = "NameLabel"
-		nameLbl.Position = UDim2.fromOffset(0, 50)
-		nameLbl.Size = UDim2.new(1, 0, 0, 24)
-		nameLbl.BackgroundTransparency = 1
-		nameLbl.Font = Enum.Font.GothamBold
-		nameLbl.TextColor3 = Color3.fromHex("#FFFFFF")
-		nameLbl.TextXAlignment = Enum.TextXAlignment.Left
-		nameLbl.TextScaled = true
-		nameLbl.Text = def.Name
-		addTextConstraint(nameLbl, 13, 20)
-		nameLbl.Parent = card
-
-		local statPill = Instance.new("TextLabel")
-		statPill.Name = "StatPill"
-		statPill.Position = UDim2.fromOffset(0, 78)
-		statPill.Size = UDim2.new(1, 0, 0, 24)
-		statPill.BackgroundColor3 = Color3.fromHex("#141923")
-		statPill.Font = Enum.Font.GothamMedium
-		statPill.TextColor3 = Color3.fromHex(def.AccentHex)
-		statPill.TextScaled = true
-		statPill.Text = def.StatLabel
-		addCorner(statPill, 6)
-		addTextConstraint(statPill, 11, 16)
-		statPill.Parent = card
-
-		local buyBtn = Instance.new("TextButton")
-		buyBtn.Name = "BuyButton"
-		buyBtn.Position = UDim2.new(0, 0, 1, -48)
-		buyBtn.Size = UDim2.new(1, 0, 0, 48)
-		buyBtn.AutoButtonColor = false
-		buyBtn.Font = Enum.Font.GothamBold
-		buyBtn.TextScaled = true
-		addCorner(buyBtn, 10)
-		local buyStroke = addStroke(buyBtn, "#2B364C", 2)
-		addTextConstraint(buyBtn, 13, 20)
-		buyBtn.Parent = card
-
-		local refs: CardRefs = {
-			Root = card,
-			BuyButton = buyBtn,
-			BuyStroke = buyStroke,
-			OwnedLabel = ownedLbl,
-			ItemDef = def,
-			Pending = false,
-			PlaceNowUntil = 0,
-		}
-		cardRefsById[def.Id] = refs
-		refreshCardVisual(refs)
-
-		buyBtn.Activated:Connect(function()
-			if not callbacks then
-				return
-			end
-			if os.clock() < refs.PlaceNowUntil then
-				callbacks.OnPlaceNow(def.Id)
-				return
-			end
-			if anyPurchaseInFlight or refs.Pending then
-				return
-			end
-
-			anyPurchaseInFlight = true
-			refs.Pending = true
+	if mode == "Workers" then
+		for _, def in WorkerConfig.GetSortedRoles() do
+			local stat = string.format("Base x%.2f • +%.2f/Lv", def.BaseMultiplier, def.SkillBonusPerLevel)
+			local card, buyBtn, buyStroke, ownedLbl = createCardFrame("Card_" .. def.Id, def.IconText, def.AccentHex, def.Name, stat)
+			local refs: CardRefs = {
+				Root = card,
+				BuyButton = buyBtn,
+				BuyStroke = buyStroke,
+				OwnedLabel = ownedLbl,
+				ItemDef = nil,
+				RoleDef = def,
+				Pending = false,
+				FeedbackUntil = 0,
+			}
+			cardRefsById[def.Id] = refs
 			refreshCardVisual(refs)
 
-			local res = callbacks.OnBuyItem(def.Id)
-
-			refs.Pending = false
-			anyPurchaseInFlight = false
-
-			if res and res.Success then
-				refs.PlaceNowUntil = os.clock() + 1.8
-				refreshAllCards()
-				task.delay(1.85, function()
-					if cardRefsById[def.Id] == refs then
-						refreshCardVisual(refs)
-					end
-				end)
-			else
+			buyBtn.Activated:Connect(function()
+				if not callbacks or anyActionInFlight or refs.Pending then
+					return
+				end
+				anyActionInFlight = true
+				refs.Pending = true
 				refreshCardVisual(refs)
-				shakeButton(buyBtn)
-			end
-		end)
+
+				local res = callbacks.OnHireWorker(def.Id)
+
+				refs.Pending = false
+				anyActionInFlight = false
+
+				if res and res.Success then
+					refs.FeedbackUntil = os.clock() + 1.4
+					refreshAllCards()
+					task.delay(1.45, function()
+						if cardRefsById[def.Id] == refs then
+							refreshCardVisual(refs)
+						end
+					end)
+				else
+					refreshCardVisual(refs)
+					shakeButton(buyBtn)
+				end
+			end)
+		end
+	else
+		for _, def in ItemCatalog.GetByCategory(mode) do
+			local card, buyBtn, buyStroke, ownedLbl = createCardFrame("Card_" .. def.Id, def.IconText, def.AccentHex, def.Name, def.StatLabel)
+			local refs: CardRefs = {
+				Root = card,
+				BuyButton = buyBtn,
+				BuyStroke = buyStroke,
+				OwnedLabel = ownedLbl,
+				ItemDef = def,
+				RoleDef = nil,
+				Pending = false,
+				FeedbackUntil = 0,
+			}
+			cardRefsById[def.Id] = refs
+			refreshCardVisual(refs)
+
+			buyBtn.Activated:Connect(function()
+				if not callbacks then
+					return
+				end
+				if os.clock() < refs.FeedbackUntil then
+					callbacks.OnPlaceNow(def.Id)
+					return
+				end
+				if anyActionInFlight or refs.Pending then
+					return
+				end
+
+				anyActionInFlight = true
+				refs.Pending = true
+				refreshCardVisual(refs)
+
+				local res = callbacks.OnBuyItem(def.Id)
+
+				refs.Pending = false
+				anyActionInFlight = false
+
+				if res and res.Success then
+					refs.FeedbackUntil = os.clock() + 1.8
+					refreshAllCards()
+					task.delay(1.85, function()
+						if cardRefsById[def.Id] == refs then
+							refreshCardVisual(refs)
+						end
+					end)
+				else
+					refreshCardVisual(refs)
+					shakeButton(buyBtn)
+				end
+			end)
+		end
 	end
+
+	refreshAllCards()
+end
+
+function ShopController.GetCurrentMode(): ShopMode
+	return activeMode
 end
 
 function ShopController.IsOpen(): boolean
 	return modalGui ~= nil and modalGui.Enabled
 end
 
-function ShopController.Open()
+function ShopController.Open(mode: ShopMode?)
 	if not modalGui then
 		return
 	end
+	local targetMode: ShopMode = mode or activeMode
 	updateResponsiveLayout()
-	refreshAllCards()
+	renderMode(targetMode)
 	modalGui.Enabled = true
 end
 
 function ShopController.Close()
-	if not modalGui then
-		return
-	end
-	modalGui.Enabled = false
-end
-
-function ShopController.Toggle()
-	if ShopController.IsOpen() then
-		ShopController.Close()
-	else
-		ShopController.Open()
+	if modalGui then
+		modalGui.Enabled = false
 	end
 end
 
@@ -324,11 +453,14 @@ function ShopController.ApplyState(state: { [string]: any })
 		return
 	end
 	currentState = state
-	refreshAllCards()
+	if modalGui and modalGui.Enabled then
+		refreshAllCards()
+	end
 end
 
 function ShopController.Init(shopCallbacks: ShopCallbacks)
 	callbacks = shopCallbacks
+	table.clear(cardRefsById)
 
 	local existing = playerGui:FindFirstChild("AISlopShopModal")
 	if existing then
@@ -357,7 +489,7 @@ function ShopController.Init(shopCallbacks: ShopCallbacks)
 	sheet.Name = "Sheet"
 	sheet.AnchorPoint = Vector2.new(0.5, 0.5)
 	sheet.Position = UDim2.fromScale(0.5, 0.5)
-	sheet.Size = UDim2.fromScale(0.84, 0.78)
+	sheet.Size = UDim2.fromScale(0.82, 0.72)
 	sheet.BackgroundColor3 = Color3.fromHex("#141923")
 	sheet.Active = true
 	addCorner(sheet, 12)
@@ -365,8 +497,8 @@ function ShopController.Init(shopCallbacks: ShopCallbacks)
 	sheet.Parent = modalGui
 
 	local sizeCap = Instance.new("UISizeConstraint")
-	sizeCap.MinSize = Vector2.new(280, 320)
-	sizeCap.MaxSize = Vector2.new(760, 560)
+	sizeCap.MinSize = Vector2.new(280, 300)
+	sizeCap.MaxSize = Vector2.new(760, 520)
 	sizeCap.Parent = sheet
 
 	local sheetPad = Instance.new("UIPadding")
@@ -383,37 +515,60 @@ function ShopController.Init(shopCallbacks: ShopCallbacks)
 	header.BackgroundTransparency = 1
 	header.Parent = sheet
 
-	local title = Instance.new("TextLabel")
-	title.Size = UDim2.new(0.35, 0, 1, 0)
-	title.BackgroundTransparency = 1
-	title.Font = Enum.Font.GothamBold
-	title.TextColor3 = Color3.fromHex("#FFFFFF")
-	title.TextXAlignment = Enum.TextXAlignment.Left
-	title.TextScaled = true
-	title.Text = "SHOP"
-	addTextConstraint(title, 20, 30)
-	title.Parent = header
+	headerTitle = Instance.new("TextLabel")
+	headerTitle.Name = "HeaderTitle"
+	headerTitle.Size = UDim2.new(0.42, 0, 1, 0)
+	headerTitle.BackgroundTransparency = 1
+	headerTitle.Font = Enum.Font.GothamBold
+	headerTitle.TextColor3 = Color3.fromHex("#38E8FF")
+	headerTitle.TextXAlignment = Enum.TextXAlignment.Left
+	headerTitle.TextScaled = true
+	headerTitle.Text = "PC STORE"
+	addTextConstraint(headerTitle, 18, 28)
+	headerTitle.Parent = header
 
-	local cashBadge = Instance.new("Frame")
-	cashBadge.Name = "CashBadge"
-	cashBadge.AnchorPoint = Vector2.new(1, 0.5)
-	cashBadge.Position = UDim2.new(1, -58, 0.5, 0)
-	cashBadge.Size = UDim2.fromOffset(132, 36)
-	cashBadge.BackgroundColor3 = Color3.fromHex("#1E2636")
-	addCorner(cashBadge, 10)
-	addStroke(cashBadge, "#FFD147", 2)
-	cashBadge.Parent = header
+	rosterBadgeFrame = Instance.new("Frame")
+	rosterBadgeFrame.Name = "RosterBadge"
+	rosterBadgeFrame.AnchorPoint = Vector2.new(1, 0.5)
+	rosterBadgeFrame.Position = UDim2.new(1, -192, 0.5, 0)
+	rosterBadgeFrame.Size = UDim2.fromOffset(92, 36)
+	rosterBadgeFrame.BackgroundColor3 = Color3.fromHex("#1E2636")
+	rosterBadgeFrame.Visible = false
+	addCorner(rosterBadgeFrame, 10)
+	addStroke(rosterBadgeFrame, "#38E8FF", 2)
+	rosterBadgeFrame.Parent = header
+
+	rosterBadgeLabel = Instance.new("TextLabel")
+	rosterBadgeLabel.Size = UDim2.new(1, -10, 1, -6)
+	rosterBadgeLabel.Position = UDim2.fromOffset(5, 3)
+	rosterBadgeLabel.BackgroundTransparency = 1
+	rosterBadgeLabel.Font = Enum.Font.GothamBold
+	rosterBadgeLabel.TextColor3 = Color3.fromHex("#38E8FF")
+	rosterBadgeLabel.TextScaled = true
+	rosterBadgeLabel.Text = "0 / 15"
+	addTextConstraint(rosterBadgeLabel, 11, 18)
+	rosterBadgeLabel.Parent = rosterBadgeFrame
+
+	cashBadgeFrame = Instance.new("Frame")
+	cashBadgeFrame.Name = "CashBadge"
+	cashBadgeFrame.AnchorPoint = Vector2.new(1, 0.5)
+	cashBadgeFrame.Position = UDim2.new(1, -56, 0.5, 0)
+	cashBadgeFrame.Size = UDim2.fromOffset(128, 36)
+	cashBadgeFrame.BackgroundColor3 = Color3.fromHex("#1E2636")
+	addCorner(cashBadgeFrame, 10)
+	addStroke(cashBadgeFrame, "#FFD147", 2)
+	cashBadgeFrame.Parent = header
 
 	cashBadgeLabel = Instance.new("TextLabel")
-	cashBadgeLabel.Size = UDim2.new(1, -12, 1, -6)
-	cashBadgeLabel.Position = UDim2.fromOffset(6, 3)
+	cashBadgeLabel.Size = UDim2.new(1, -10, 1, -6)
+	cashBadgeLabel.Position = UDim2.fromOffset(5, 3)
 	cashBadgeLabel.BackgroundTransparency = 1
 	cashBadgeLabel.Font = Enum.Font.GothamBold
 	cashBadgeLabel.TextColor3 = Color3.fromHex("#FFD147")
 	cashBadgeLabel.TextScaled = true
 	cashBadgeLabel.Text = "0 Cash"
-	addTextConstraint(cashBadgeLabel, 12, 20)
-	cashBadgeLabel.Parent = cashBadge
+	addTextConstraint(cashBadgeLabel, 11, 18)
+	cashBadgeLabel.Parent = cashBadgeFrame
 
 	closeButton = Instance.new("TextButton")
 	closeButton.Name = "CloseButton"
@@ -430,48 +585,10 @@ function ShopController.Init(shopCallbacks: ShopCallbacks)
 	addTextConstraint(closeButton, 18, 26)
 	closeButton.Parent = header
 
-	-- Category Tabs
-	local tabBar = Instance.new("Frame")
-	tabBar.Name = "TabBar"
-	tabBar.Position = UDim2.fromOffset(0, 58)
-	tabBar.Size = UDim2.new(1, 0, 0, 48)
-	tabBar.BackgroundTransparency = 1
-	tabBar.Parent = sheet
-
-	local tabLayout = Instance.new("UIListLayout")
-	tabLayout.FillDirection = Enum.FillDirection.Horizontal
-	tabLayout.Padding = UDim.new(0, 8)
-	tabLayout.Parent = tabBar
-
-	local tabCount = #ItemCatalog.Categories
-	for _, catName in ItemCatalog.Categories do
-		local tBtn = Instance.new("TextButton")
-		tBtn.Name = "Tab_" .. catName
-		tBtn.Size = UDim2.new(1 / tabCount, -math.ceil(8 * (tabCount - 1) / tabCount), 1, 0)
-		tBtn.BackgroundColor3 = Color3.fromHex("#1E2636")
-		tBtn.AutoButtonColor = false
-		tBtn.Font = Enum.Font.GothamBold
-		tBtn.TextColor3 = Color3.fromHex("#A9B4C7")
-		tBtn.TextScaled = true
-		tBtn.Text = catName
-		addCorner(tBtn, 10)
-		local tStroke = addStroke(tBtn, "#2B364C", 2)
-		addTextConstraint(tBtn, 14, 22)
-		tBtn.Parent = tabBar
-
-		tabButtons[catName] = tBtn
-		tabStrokes[catName] = tStroke
-
-		tBtn.Activated:Connect(function()
-			renderCategory(catName)
-		end)
-	end
-
-	-- Scrollable Grid
 	itemsScroll = Instance.new("ScrollingFrame")
 	itemsScroll.Name = "ItemsScroll"
-	itemsScroll.Position = UDim2.fromOffset(0, 116)
-	itemsScroll.Size = UDim2.new(1, 0, 1, -116)
+	itemsScroll.Position = UDim2.fromOffset(0, 62)
+	itemsScroll.Size = UDim2.new(1, 0, 1, -62)
 	itemsScroll.BackgroundTransparency = 1
 	itemsScroll.BorderSizePixel = 0
 	itemsScroll.ScrollBarThickness = 6
@@ -494,7 +611,6 @@ function ShopController.Init(shopCallbacks: ShopCallbacks)
 	end
 
 	updateResponsiveLayout()
-	renderCategory(activeCategory)
 end
 
 return ShopController

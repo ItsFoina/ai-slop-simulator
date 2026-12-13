@@ -27,11 +27,13 @@ export type PlayerProfile = {
 	Workers: { [string]: WorkerConfig.WorkerRecord },
 	NextWorkerSeq: number,
 	Inventory: { [string]: number },
+	LastUploadTime: number,
 	LastActionTime: number,
 	ActionLocked: boolean,
 }
 
 local ACTION_COOLDOWN = 0.25
+local UPLOAD_COOLDOWN = 2.0
 
 local EconomyService = {}
 
@@ -67,6 +69,7 @@ local function buildSnapshot(profile: PlayerProfile): { [string]: any }
 		Workers = serializedRoster,
 		NextWorkerSeq = profile.NextWorkerSeq,
 		Inventory = table.clone(profile.Inventory),
+		UploadCooldownEndsAt = if profile.LastUploadTime > 0 then (profile.LastUploadTime + UPLOAD_COOLDOWN) else 0,
 	}
 end
 
@@ -171,6 +174,39 @@ local function withPlayerLock(player: Player, fn: (PlayerProfile) -> { [string]:
 	return result
 end
 
+local function isPlayerNearTownStation(player: Player, stationModelName: string): boolean
+	local char = player.Character
+	local hrp = if char then char:FindFirstChild("HumanoidRootPart") else nil
+	if not hrp or not hrp:IsA("BasePart") then
+		return false
+	end
+
+	local wb = workspace:FindFirstChild("WorldBlockout")
+	local hub = if wb then wb:FindFirstChild("CentralHub") else nil
+	local shell = if hub then hub:FindFirstChild("ShopBuildingShell") else nil
+	if not shell then
+		return false
+	end
+
+	local station = shell:FindFirstChild(stationModelName)
+	local targetPart: BasePart? = nil
+	if station and station:IsA("Model") then
+		local desk = station.PrimaryPart or station:FindFirstChild("Desk")
+		if desk and desk:IsA("BasePart") then
+			targetPart = desk
+		end
+	end
+	if targetPart then
+		return (hrp.Position - targetPart.Position).Magnitude <= 28
+	end
+
+	local shopFloor = shell:FindFirstChild("ShopFloor")
+	if shopFloor and shopFloor:IsA("BasePart") then
+		return (hrp.Position - shopFloor.Position).Magnitude <= 36
+	end
+	return false
+end
+
 function EconomyService.HandleStarterPlace(player: Player): { [string]: any }
 	return withPlayerLock(player, function(profile)
 		local plot = PlotService.GetPlayerPlot(player)
@@ -208,8 +244,46 @@ end
 
 function EconomyService.HandleUpload(player: Player): { [string]: any }
 	return withPlayerLock(player, function(profile)
+		local plot = PlotService.GetPlayerPlot(player)
+		if not plot or plot:GetAttribute("OwnerUserId") ~= player.UserId then
+			return { Success = false, Code = "NO_PLOT", Message = "You do not own this office" }
+		end
+
+		local building = plot:FindFirstChild("Building")
+		local uploadPad = if building then building:FindFirstChild("UploadPad") else nil
+		if not uploadPad or not uploadPad:IsA("BasePart") then
+			return { Success = false, Code = "NO_PAD", Message = "Upload Pad not ready yet" }
+		end
+
+		local char = player.Character
+		local hrp = if char then char:FindFirstChild("HumanoidRootPart") else nil
+		if not hrp or not hrp:IsA("BasePart") then
+			return { Success = false, Code = "NOT_ON_PAD", Message = "Step on your office Upload Pad!" }
+		end
+
+		local dx = hrp.Position.X - uploadPad.Position.X
+		local dz = hrp.Position.Z - uploadPad.Position.Z
+		local dy = math.abs(hrp.Position.Y - uploadPad.Position.Y)
+		if math.sqrt(dx * dx + dz * dz) > 7.5 or dy > 8 then
+			return { Success = false, Code = "NOT_ON_PAD", Message = "Step on your office Upload Pad!" }
+		end
+
+		local serverNow = workspace:GetServerTimeNow()
+		if profile.LastUploadTime > 0 then
+			local remaining = (profile.LastUploadTime + UPLOAD_COOLDOWN) - serverNow
+			if remaining > 0.01 then
+				return {
+					Success = false,
+					Code = "COOLDOWN",
+					Remaining = remaining,
+					CooldownEndsAt = profile.LastUploadTime + UPLOAD_COOLDOWN,
+					Message = string.format("Upload cooldown: %.1fs", remaining),
+				}
+			end
+		end
+
 		if profile.Slop < 1 then
-			return { Success = false, Message = "Use a PC or hire a Worker to make Slop" }
+			return { Success = false, Code = "NO_SLOP", Message = "Use a PC or hire a Worker to make Slop" }
 		end
 
 		local activeMultiplier = TrendService.GetMultiplier()
@@ -217,6 +291,7 @@ function EconomyService.HandleUpload(player: Player): { [string]: any }
 		local payout = math.floor(profile.Slop * activeMultiplier)
 		profile.Slop = 0
 		profile.Cash += payout
+		profile.LastUploadTime = serverNow
 		if profile.OnboardingStep == 2 then
 			profile.OnboardingStep = 3
 		end
@@ -229,10 +304,17 @@ function EconomyService.HandleUpload(player: Player): { [string]: any }
 			Type = "Upload",
 			Amount = payout,
 			Multiplier = activeMultiplier,
+			AtUploadPad = true,
 			SlotIndex = 1,
 		})
 
-		return { Success = true, Payout = payout, Multiplier = activeMultiplier, State = buildSnapshot(profile) }
+		return {
+			Success = true,
+			Payout = payout,
+			Multiplier = activeMultiplier,
+			CooldownEndsAt = serverNow + UPLOAD_COOLDOWN,
+			State = buildSnapshot(profile),
+		}
 	end)
 end
 
@@ -248,6 +330,11 @@ function EconomyService.HandleBuyItem(player: Player, itemId: any, extraArg: any
 		local itemDef = ItemCatalog.GetItem(itemId)
 		if not itemDef or typeof(itemDef.Price) ~= "number" or itemDef.Price <= 0 then
 			return { Success = false, Code = "UNKNOWN_ITEM", Message = "Unknown item" }
+		end
+
+		local stationName = if ItemCatalog.IsPC(itemDef.Id) then "PCShopCounter" else "ServerShopCounter"
+		if not isPlayerNearTownStation(player, stationName) then
+			return { Success = false, Code = "TOO_FAR", Message = "Walk to the Town Shop Hub to buy!" }
 		end
 
 		if profile.Cash < itemDef.Price then
@@ -427,6 +514,9 @@ function EconomyService.HandleHireWorker(player: Player, roleId: any, extraArg: 
 		if extraArg ~= nil then
 			return { Success = false, Code = "INVALID_PAYLOAD", Message = "Invalid hire request" }
 		end
+		if not isPlayerNearTownStation(player, "WorkerHireCounter") then
+			return { Success = false, Code = "TOO_FAR", Message = "Walk to Hire Staff at Town Shop Hub!" }
+		end
 
 		local ok, errCode, record, errMsg = WorkerService.HireWorker(profile, roleId)
 		if not ok or not record then
@@ -592,6 +682,7 @@ function EconomyService.OnPlayerAdded(player: Player)
 		Workers = loadedData.Workers,
 		NextWorkerSeq = loadedData.NextWorkerSeq,
 		Inventory = loadedData.Inventory,
+		LastUploadTime = 0,
 		LastActionTime = 0,
 		ActionLocked = false,
 	}

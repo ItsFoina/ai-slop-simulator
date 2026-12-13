@@ -10,6 +10,7 @@ local HUDController = require(Client:WaitForChild("HUDController"))
 local ShopController = require(Client:WaitForChild("ShopController"))
 local BuildCameraController = require(Client:WaitForChild("BuildCameraController"))
 local WorkerManagerController = require(Client:WaitForChild("WorkerManagerController"))
+local TownHubController = require(Client:WaitForChild("TownHubController"))
 local WorldSignifierController = require(Client:WaitForChild("WorldSignifierController"))
 local PCWorkController = require(Client:WaitForChild("PCWorkController"))
 
@@ -27,6 +28,7 @@ local function applyTrend(trend: { [string]: any })
 	end
 	latestTrend = trend
 	HUDController.ApplyTrend(trend)
+	TownHubController.ApplyTrend(trend)
 	WorldSignifierController.ApplyTrend(trend)
 end
 
@@ -39,6 +41,7 @@ local function applySnapshot(state: { [string]: any })
 	ShopController.ApplyState(state)
 	BuildCameraController.ApplyState(state)
 	WorkerManagerController.ApplyState(state)
+	TownHubController.ApplyState(state)
 	WorldSignifierController.ApplyState(state)
 	PCWorkController.ApplyState(state)
 end
@@ -73,23 +76,19 @@ end
 
 local function onUploadRequested()
 	if not latestState or latestState.Ready ~= true then
-		HUDController.ShowToast("Profile is still loading", true)
 		return
 	end
 	if actionInFlight then
 		return
 	end
 	if latestState and (latestState.Slop or 0) < 1 then
-		HUDController.ShowToast("Wait for PCs to make Slop", true)
 		return
 	end
 
 	actionInFlight = true
-	HUDController.SetUploadPending(true)
 	local ok, res = pcall(function()
 		return Remotes.RequestUpload:InvokeServer()
 	end)
-	HUDController.SetUploadPending(false)
 	actionInFlight = false
 
 	if not ok or typeof(res) ~= "table" then
@@ -97,33 +96,16 @@ local function onUploadRequested()
 		return
 	end
 
+	if typeof(res.CooldownEndsAt) == "number" then
+		TownHubController.SetLocalCooldownEndsAt(res.CooldownEndsAt)
+	end
+
 	if res.Success then
 		if res.State then
 			applySnapshot(res.State)
 		end
-	elseif res.Message then
+	elseif res.Message and res.Code ~= "COOLDOWN" then
 		HUDController.ShowToast(tostring(res.Message), true)
-	end
-end
-
-local function onShopRequested()
-	if not latestState or latestState.Ready ~= true then
-		HUDController.ShowToast("Profile is still loading", true)
-		return
-	end
-	if PCWorkController.IsActive() then
-		PCWorkController.RequestExit()
-	end
-	if BuildCameraController.IsActive() then
-		BuildCameraController.Exit(true)
-	end
-	if WorkerManagerController.IsOpen() then
-		WorkerManagerController.Close()
-	end
-	local opening = not ShopController.IsOpen()
-	ShopController.Toggle()
-	if opening and latestState.OnboardingStep == 3 then
-		Remotes.CompleteShopOnboarding:FireServer()
 	end
 end
 
@@ -141,11 +123,7 @@ local function onWorkersRequested()
 	if ShopController.IsOpen() then
 		ShopController.Close()
 	end
-	local opening = not WorkerManagerController.IsOpen()
 	WorkerManagerController.Toggle()
-	if opening and latestState.OnboardingStep == 3 then
-		Remotes.CompleteShopOnboarding:FireServer()
-	end
 end
 
 local function onBuildRequested()
@@ -433,13 +411,13 @@ local function hasPlacedPC(): boolean
 	return false
 end
 
-HUDController.Init(onUploadRequested, onShopRequested, onBuildRequested, onWorkersRequested)
+HUDController.Init(onBuildRequested, onWorkersRequested)
 ShopController.Init({
 	OnBuyItem = onBuyItemRequested,
+	OnHireWorker = onHireWorkerRequested,
 	OnPlaceNow = onPlaceNowRequested,
 })
 WorkerManagerController.Init({
-	OnHireWorker = onHireWorkerRequested,
 	OnStartAssignMode = function(workerId: string)
 		if not hasPlacedPC() then
 			HUDController.ShowToast("Place a PC in BUILD mode first!", true)
@@ -461,11 +439,7 @@ BuildCameraController.Init({
 	OnAssignWorker = onAssignWorkerRequested,
 	OnUnassignWorker = onUnassignWorkerRequested,
 	OnCancelAssignWorker = function(workerId: string)
-		WorkerManagerController.Open("MyTeam", workerId)
-	end,
-	OnOpenShop = function()
-		WorkerManagerController.Close()
-		ShopController.Open()
+		WorkerManagerController.Open(workerId)
 	end,
 	OnEnter = function()
 		HUDController.SetVisible(false)
@@ -476,10 +450,36 @@ BuildCameraController.Init({
 })
 WorldSignifierController.Init(onStarterPlaceRequested)
 PCWorkController.Init({
-	OnUpload = onUploadRequested,
 	OnSessionChanged = function(active: boolean)
 		HUDController.SetWorkMode(active)
 	end,
+})
+TownHubController.Init({
+	OnOpenStation = function(station)
+		if not latestState or latestState.Ready ~= true then
+			return
+		end
+		if PCWorkController.IsActive() then
+			PCWorkController.RequestExit()
+		end
+		if BuildCameraController.IsActive() then
+			BuildCameraController.Exit(true)
+		end
+		if WorkerManagerController.IsOpen() then
+			WorkerManagerController.Close()
+		end
+		ShopController.Open(station)
+		if latestState.OnboardingStep == 3 then
+			Remotes.CompleteShopOnboarding:FireServer()
+		end
+	end,
+	OnCloseStation = function()
+		ShopController.Close()
+	end,
+	IsStationOpen = function(): boolean
+		return ShopController.IsOpen()
+	end,
+	OnUploadPadTriggered = onUploadRequested,
 })
 
 Remotes.StateSync.OnClientEvent:Connect(function(state)
@@ -514,11 +514,16 @@ Remotes.FeedbackEvent.OnClientEvent:Connect(function(payload)
 		local now = os.clock()
 		if (now - lastWorkFullToastTime) >= 1.5 then
 			lastWorkFullToastTime = now
-			HUDController.ShowToast("Storage FULL! Tap UPLOAD!", true)
+			HUDController.ShowToast("Storage FULL! Use your UPLOAD PAD!", true)
 		end
 	elseif payload.Type == "Upload" and payload.Amount then
 		local txt = WorldSignifierController.FormatGainText("+", payload.Amount, " Cash")
-		WorldSignifierController.SpawnFloatingText(payload.SlotIndex or 1, txt, "#FFD147")
+		local pad = if payload.AtUploadPad then TownHubController.GetOwnedUploadPad() else nil
+		if pad then
+			WorldSignifierController.SpawnFloatingTextAtPart(pad, txt, "#FFD147")
+		else
+			WorldSignifierController.SpawnFloatingText(payload.SlotIndex or 1, txt, "#FFD147")
+		end
 		local mult = payload.Multiplier
 		if typeof(mult) == "number" and mult > 1 then
 			HUDController.ShowToast("Uploaded " .. txt .. " (" .. string.format("x%.1f", mult) .. ")!", false)
@@ -528,7 +533,7 @@ Remotes.FeedbackEvent.OnClientEvent:Connect(function(payload)
 	end
 end)
 
--- Desktop convenience shortcuts: [U] Upload (keeps [E] free for Use PC), [F] Shop, [B] Build, [R] Workers
+-- Desktop convenience shortcuts: [B] Build, [R] Workers
 UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
 	if gameProcessed then
 		return
@@ -536,11 +541,7 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 	if UserInputService.PreferredInput ~= Enum.PreferredInput.KeyboardAndMouse then
 		return
 	end
-	if input.KeyCode == Enum.KeyCode.U then
-		onUploadRequested()
-	elseif input.KeyCode == Enum.KeyCode.F then
-		onShopRequested()
-	elseif input.KeyCode == Enum.KeyCode.B then
+	if input.KeyCode == Enum.KeyCode.B then
 		onBuildRequested()
 	elseif input.KeyCode == Enum.KeyCode.R then
 		onWorkersRequested()

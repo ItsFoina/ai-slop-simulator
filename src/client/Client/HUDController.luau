@@ -36,34 +36,19 @@ local fullBadge: TextLabel
 local objectivePill: Frame
 local objectiveStroke: UIStroke
 local objectiveLabel: TextLabel
-local uploadButton: TextButton
-local uploadScale: UIScale
-local uploadStroke: UIStroke
-local uploadTitle: TextLabel
-local uploadSubLabel: TextLabel
-local keyHintBadge: TextLabel
-local shopButton: TextButton
-local shopKeyHint: TextLabel
-local shopStroke: UIStroke
 local workersButton: TextButton
 local workersKeyHint: TextLabel
-local workersStroke: UIStroke
 local idleWorkersBadge: TextLabel
 local buildButton: TextButton
 local buildKeyHint: TextLabel
 local inventoryBadge: TextLabel
-local secondaryRow: Frame
 local toastContainer: Frame
 
-local uploadPending = false
 local currentState: { [string]: any }? = nil
 local currentTrend: { [string]: any }? = nil
 local lastTrendId: string? = nil
 local tooltipToken = 0
 local objectiveFadeToken = 0
-local pulseConn: Tween? = nil
-local shopPulseTween: Tween? = nil
-local workersPulseTween: Tween? = nil
 local fullPulseTween: Tween? = nil
 local viewportConn: RBXScriptConnection? = nil
 local activeToasts: { Frame } = {}
@@ -92,66 +77,12 @@ end
 
 local function updateKeyHintVisibility()
 	local isKeyboard = (UserInputService.PreferredInput == Enum.PreferredInput.KeyboardAndMouse)
-	if keyHintBadge then
-		keyHintBadge.Visible = isKeyboard
-	end
-	if shopKeyHint then
-		shopKeyHint.Visible = isKeyboard
-	end
 	if workersKeyHint then
 		workersKeyHint.Visible = isKeyboard
 	end
 	if buildKeyHint then
 		buildKeyHint.Visible = isKeyboard
 	end
-end
-
-local function updatePulse(shouldPulse: boolean)
-	if pulseConn then
-		pulseConn:Cancel()
-		pulseConn = nil
-	end
-	if shouldPulse and uploadStroke then
-		uploadStroke.Color = Color3.fromHex("#FFFFFF")
-		pulseConn = TweenService:Create(
-			uploadStroke,
-			TweenInfo.new(0.55, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
-			{ Thickness = 4, Color = Color3.fromHex("#39FF88") }
-		)
-		pulseConn:Play()
-	elseif uploadStroke then
-		uploadStroke.Thickness = 3
-		uploadStroke.Color = Color3.fromHex("#2B364C")
-	end
-end
-
-local function applyGoldPulse(activeTween: Tween?, stroke: UIStroke?, shouldPulse: boolean): Tween?
-	if activeTween then
-		activeTween:Cancel()
-	end
-	if shouldPulse and stroke then
-		stroke.Color = Color3.fromHex("#FFD147")
-		stroke.Thickness = 2
-		local t = TweenService:Create(
-			stroke,
-			TweenInfo.new(0.55, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true),
-			{ Thickness = 4, Color = Color3.fromHex("#FFFFFF") }
-		)
-		t:Play()
-		return t
-	elseif stroke then
-		stroke.Thickness = 2
-		stroke.Color = Color3.fromHex("#FFD147")
-	end
-	return nil
-end
-
-local function updateShopPulse(shouldPulse: boolean)
-	shopPulseTween = applyGoldPulse(shopPulseTween, shopStroke, shouldPulse)
-end
-
-local function updateWorkersPulse(shouldPulse: boolean)
-	workersPulseTween = applyGoldPulse(workersPulseTween, workersStroke, shouldPulse)
 end
 
 local function showObjective(text: string)
@@ -192,46 +123,6 @@ local function hideObjectiveSmooth()
 			end
 		end
 	end)
-end
-
-local function refreshUploadVisuals()
-	if not uploadButton then
-		return
-	end
-
-	if uploadPending then
-		uploadButton.BackgroundColor3 = Color3.fromHex("#FFD147")
-		uploadTitle.Text = "..."
-		uploadTitle.TextColor3 = Color3.fromHex("#0F172A")
-		uploadSubLabel.Text = "Uploading"
-		uploadSubLabel.TextColor3 = Color3.fromHex("#0F172A")
-		updatePulse(false)
-		return
-	end
-
-	local slop = if currentState then (currentState.Slop or 0) else 0
-	local mult = if currentTrend and typeof(currentTrend.Multiplier) == "number"
-		then currentTrend.Multiplier
-		elseif currentState and typeof(currentState.TrendMultiplier) == "number" then currentState.TrendMultiplier
-		else 1.0
-	local step = if currentState then (currentState.OnboardingStep or 1) else 1
-
-	if slop >= 1 then
-		local preview = math.floor(slop * mult)
-		uploadButton.BackgroundColor3 = Color3.fromHex("#FFD147")
-		uploadTitle.Text = "UPLOAD"
-		uploadTitle.TextColor3 = Color3.fromHex("#0F172A")
-		uploadSubLabel.Text = "+" .. ItemCatalog.FormatNumber(preview) .. " Cash"
-		uploadSubLabel.TextColor3 = Color3.fromHex("#0F172A")
-		updatePulse(step == 2)
-	else
-		uploadButton.BackgroundColor3 = Color3.fromHex("#475569")
-		uploadTitle.Text = "0 Slop"
-		uploadTitle.TextColor3 = Color3.fromHex("#94A3B8")
-		uploadSubLabel.Text = "Use PC / Hire"
-		uploadSubLabel.TextColor3 = Color3.fromHex("#94A3B8")
-		updatePulse(false)
-	end
 end
 
 function HUDController.ShowToast(message: string, isError: boolean?)
@@ -280,11 +171,6 @@ function HUDController.ShowToast(message: string, isError: boolean?)
 	end)
 end
 
-function HUDController.SetUploadPending(pending: boolean)
-	uploadPending = pending
-	refreshUploadVisuals()
-end
-
 function HUDController.SetVisible(visible: boolean)
 	if screenGui then
 		screenGui.Enabled = visible
@@ -292,8 +178,8 @@ function HUDController.SetVisible(visible: boolean)
 end
 
 function HUDController.SetWorkMode(active: boolean)
-	if secondaryRow then
-		secondaryRow.Visible = not active
+	if buildButton then
+		buildButton.Visible = not active
 	end
 	if workersButton then
 		workersButton.Visible = not active
@@ -329,7 +215,7 @@ function HUDController.ApplyTrend(trend: { [string]: any })
 	refreshTrendTimer()
 
 	if trendTooltip and trendTooltip.Visible and trendTooltipLabel then
-		trendTooltipLabel.Text = "Upload now for " .. TrendConfig.FormatMultiplier(mult) .. " Cash!"
+		trendTooltipLabel.Text = "Step on Upload Pad for " .. TrendConfig.FormatMultiplier(mult) .. " Cash!"
 	end
 
 	if changed and trendScale then
@@ -338,8 +224,6 @@ function HUDController.ApplyTrend(trend: { [string]: any })
 			Scale = 1,
 		}):Play()
 	end
-
-	refreshUploadVisuals()
 end
 
 function HUDController.RecalculateLayoutForViewport(viewportWidth: number, _viewportHeight: number)
@@ -462,27 +346,17 @@ function HUDController.ApplyState(state: { [string]: any })
 
 	if step == 1 then
 		showObjective("Tap Slot 1 to place your first PC!")
-		updateShopPulse(false)
-		updateWorkersPulse(false)
 	elseif step == 2 then
 		if slop < 1 then
 			showObjective("Use your PC to make Slop!")
 		else
-			showObjective("Tap UPLOAD to turn Slop into Cash!")
+			showObjective("Step on your office UPLOAD PAD to get Cash!")
 		end
-		updateShopPulse(false)
-		updateWorkersPulse(false)
 	elseif step == 3 then
-		showObjective("Open WORKERS to hire Staff for Auto Slop!")
-		updateShopPulse(false)
-		updateWorkersPulse(true)
+		showObjective("Visit TOWN SHOP HUB in the center to buy PCs, Servers, or Staff!")
 	else
-		updateShopPulse(false)
-		updateWorkersPulse(false)
 		hideObjectiveSmooth()
 	end
-
-	refreshUploadVisuals()
 
 	if inventoryBadge then
 		local invCount = ItemCatalog.CountInventory(state.Inventory)
@@ -513,8 +387,6 @@ function HUDController.ApplyState(state: { [string]: any })
 end
 
 function HUDController.Init(
-	onUploadRequested: () -> (),
-	onShopRequested: (() -> ())?,
 	onBuildRequested: (() -> ())?,
 	onWorkersRequested: (() -> ())?
 )
@@ -822,71 +694,7 @@ function HUDController.Init(
 	toastLayout.HorizontalAlignment = Enum.HorizontalAlignment.Center
 	toastLayout.Parent = toastContainer
 
-	-- Right-Edge Thumb Cluster (Bottom-left stays 100% open for virtual thumbstick)
-	uploadButton = Instance.new("TextButton")
-	uploadButton.Name = "UploadButton"
-	uploadButton.AnchorPoint = Vector2.new(1, 1)
-	uploadButton.Position = UDim2.new(1, -16, 1, -16)
-	uploadButton.Size = UDim2.fromOffset(164, 68)
-	uploadButton.BackgroundColor3 = Color3.fromHex("#475569")
-	uploadButton.AutoButtonColor = false
-	uploadButton.Text = ""
-	addCorner(uploadButton, 12)
-	uploadStroke = addStroke(uploadButton, "#2B364C", 3)
-	uploadButton.Parent = screenGui
-
-	uploadScale = Instance.new("UIScale")
-	uploadScale.Scale = 1
-	uploadScale.Parent = uploadButton
-
-	uploadTitle = Instance.new("TextLabel")
-	uploadTitle.Name = "UploadTitle"
-	uploadTitle.Size = UDim2.new(1, -16, 0, 32)
-	uploadTitle.Position = UDim2.fromOffset(8, 6)
-	uploadTitle.BackgroundTransparency = 1
-	uploadTitle.Font = Enum.Font.GothamBold
-	uploadTitle.TextColor3 = Color3.fromHex("#94A3B8")
-	uploadTitle.TextScaled = true
-	uploadTitle.Text = "0 Slop"
-	addTextConstraint(uploadTitle, 16, 26)
-	uploadTitle.Parent = uploadButton
-
-	uploadSubLabel = Instance.new("TextLabel")
-	uploadSubLabel.Name = "UploadSubLabel"
-	uploadSubLabel.Size = UDim2.new(1, -16, 0, 22)
-	uploadSubLabel.Position = UDim2.fromOffset(8, 38)
-	uploadSubLabel.BackgroundTransparency = 1
-	uploadSubLabel.Font = Enum.Font.GothamMedium
-	uploadSubLabel.TextColor3 = Color3.fromHex("#94A3B8")
-	uploadSubLabel.TextScaled = true
-	uploadSubLabel.Text = "Use PC / Hire"
-	addTextConstraint(uploadSubLabel, 12, 18)
-	uploadSubLabel.Parent = uploadButton
-
-	keyHintBadge = Instance.new("TextLabel")
-	keyHintBadge.Name = "KeyHintBadge"
-	keyHintBadge.AnchorPoint = Vector2.new(1, 0)
-	keyHintBadge.Position = UDim2.new(1, -6, 0, 6)
-	keyHintBadge.Size = UDim2.fromOffset(26, 20)
-	keyHintBadge.BackgroundColor3 = Color3.fromHex("#141923")
-	keyHintBadge.BackgroundTransparency = 0.2
-	keyHintBadge.Font = Enum.Font.GothamBold
-	keyHintBadge.TextColor3 = Color3.fromHex("#FFFFFF")
-	keyHintBadge.TextScaled = true
-	keyHintBadge.Text = "U"
-	addCorner(keyHintBadge, 6)
-	addTextConstraint(keyHintBadge, 11, 14)
-	keyHintBadge.Parent = uploadButton
-
-	-- Secondary Right-Edge Thumb Row (SHOP + BUILD above UPLOAD, bottom-left thumbstick remains clear)
-	secondaryRow = Instance.new("Frame")
-	secondaryRow.Name = "SecondaryThumbRow"
-	secondaryRow.AnchorPoint = Vector2.new(1, 1)
-	secondaryRow.Position = UDim2.new(1, -16, 1, -94)
-	secondaryRow.Size = UDim2.fromOffset(164, 56)
-	secondaryRow.BackgroundTransparency = 1
-	secondaryRow.Parent = screenGui
-
+	-- Right-Edge Thumb Cluster (BUILD + WORKERS stacked cleanly, bottom-left thumbstick remains clear)
 	local function createThumbButton(
 		parentInst: Instance,
 		name: string,
@@ -954,35 +762,25 @@ function HUDController.Init(
 		return btn, hint, stroke
 	end
 
-	shopButton, shopKeyHint, shopStroke = createThumbButton(
-		secondaryRow,
-		"ShopButton",
-		"SHOP",
-		"#FFD147",
-		"F",
-		Vector2.zero,
-		UDim2.fromOffset(0, 0),
-		UDim2.fromOffset(76, 56)
-	)
 	buildButton, buildKeyHint = createThumbButton(
-		secondaryRow,
+		screenGui,
 		"BuildButton",
 		"BUILD",
 		"#38E8FF",
 		"B",
-		Vector2.zero,
-		UDim2.fromOffset(88, 0),
-		UDim2.fromOffset(76, 56)
+		Vector2.new(1, 1),
+		UDim2.new(1, -16, 1, -16),
+		UDim2.fromOffset(152, 52)
 	)
-	workersButton, workersKeyHint, workersStroke = createThumbButton(
+	workersButton, workersKeyHint = createThumbButton(
 		screenGui,
 		"WorkersButton",
 		"WORKERS",
 		"#FFD147",
 		"R",
 		Vector2.new(1, 1),
-		UDim2.new(1, -16, 1, -158),
-		UDim2.fromOffset(164, 48)
+		UDim2.new(1, -16, 1, -78),
+		UDim2.fromOffset(152, 52)
 	)
 
 	idleWorkersBadge = Instance.new("TextLabel")
@@ -1017,11 +815,6 @@ function HUDController.Init(
 	addTextConstraint(inventoryBadge, 11, 16)
 	inventoryBadge.Parent = buildButton
 
-	shopButton.Activated:Connect(function()
-		if onShopRequested then
-			onShopRequested()
-		end
-	end)
 	buildButton.Activated:Connect(function()
 		if onBuildRequested then
 			onBuildRequested()
@@ -1035,22 +828,6 @@ function HUDController.Init(
 
 	updateKeyHintVisibility()
 	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(updateKeyHintVisibility)
-
-	uploadButton.MouseButton1Down:Connect(function()
-		TweenService:Create(uploadScale, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-			Scale = 0.94,
-		}):Play()
-	end)
-	uploadButton.MouseButton1Up:Connect(function()
-		TweenService:Create(uploadScale, TweenInfo.new(0.08, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
-			Scale = 1,
-		}):Play()
-	end)
-	uploadButton.Activated:Connect(function()
-		if not uploadPending then
-			onUploadRequested()
-		end
-	end)
 
 	local function updateTopLayout()
 		local override = if RunService:IsStudio() and screenGui then screenGui:GetAttribute("TestViewportSize") else nil

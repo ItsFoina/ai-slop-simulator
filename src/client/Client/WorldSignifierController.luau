@@ -269,9 +269,8 @@ function WorldSignifierController.ApplyState(state: { [string]: any })
 	WorldSignifierController.SyncPlotInteractions()
 end
 
-function WorldSignifierController.SpawnFloatingText(slotIndex: number, text: string, colorHex: string)
-	local slotPart = getSlotPart(slotIndex)
-	if not slotPart then
+function WorldSignifierController.SpawnFloatingTextAtPart(targetPart: BasePart, text: string, colorHex: string)
+	if not targetPart then
 		return
 	end
 	ensurePopupPool()
@@ -299,7 +298,7 @@ function WorldSignifierController.SpawnFloatingText(slotIndex: number, text: str
 	local bb = entry.Gui
 	local lbl = entry.Label
 	local startOffset = Vector3.new(math.random(-8, 8) * 0.1, 4.2, 0)
-	bb.Adornee = slotPart
+	bb.Adornee = targetPart
 	bb.StudsOffset = startOffset
 	lbl.Text = text
 	lbl.TextColor3 = Color3.fromHex(colorHex)
@@ -322,6 +321,13 @@ function WorldSignifierController.SpawnFloatingText(slotIndex: number, text: str
 			bb.Adornee = nil
 		end
 	end)
+end
+
+function WorldSignifierController.SpawnFloatingText(slotIndex: number, text: string, colorHex: string)
+	local slotPart = getSlotPart(slotIndex)
+	if slotPart then
+		WorldSignifierController.SpawnFloatingTextAtPart(slotPart, text, colorHex)
+	end
 end
 
 function WorldSignifierController.FormatGainText(prefix: string, amount: number, suffix: string): string

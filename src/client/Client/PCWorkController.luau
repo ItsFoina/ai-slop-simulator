@@ -11,7 +11,6 @@ local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
 local Remotes = require(Shared:WaitForChild("Remotes"))
 
 export type WorkCallbacks = {
-	OnUpload: () -> (),
 	OnSessionChanged: ((active: boolean) -> ())?,
 }
 
@@ -99,7 +98,7 @@ local function refreshVisuals()
 	if full then
 		panelStroke.Color = Color3.fromHex("#FFD147")
 		workButton.BackgroundColor3 = Color3.fromHex("#FFD147")
-		workButton.Text = "STORAGE FULL — UPLOAD!"
+		workButton.Text = "STORAGE FULL — USE UPLOAD PAD"
 		workButton.TextColor3 = Color3.fromHex("#0F172A")
 		workStroke.Color = Color3.fromHex("#FFFFFF")
 	else
@@ -127,7 +126,7 @@ local function updateResponsiveLayout()
 	end
 
 	if vp.X < 760 then
-		-- Keep clear of bottom-left thumbstick and bottom-right UploadButton on compact screens
+		-- Keep clear of bottom-left thumbstick and bottom-right buttons on compact screens
 		panel.Position = UDim2.new(0.5, 0, 1, -100)
 		panel.Size = UDim2.new(0.88, 0, 0, 124)
 		panelConstraint.MinSize = Vector2.new(260, 120)
@@ -150,14 +149,12 @@ local function playClickSquash()
 	}):Play()
 end
 
-local function sendWorkClick(allowUploadRedirect: boolean)
+local function sendWorkClick(allowExitRedirect: boolean)
 	if not isActive then
 		return
 	end
-	if isStorageFull() and allowUploadRedirect then
-		if callbacks then
-			callbacks.OnUpload()
-		end
+	if isStorageFull() and allowExitRedirect then
+		PCWorkController.RequestExit()
 		return
 	end
 	local now = os.clock()
