@@ -27,6 +27,7 @@ local playerGui = localPlayer:WaitForChild("PlayerGui") :: PlayerGui
 
 local overlayGui: ScreenGui
 local statusLabel: TextLabel
+local legendLabel: TextLabel
 local doneButton: TextButton
 local stripFrame: Frame
 local invScroll: ScrollingFrame
@@ -180,7 +181,19 @@ local function updateStatusPrompt()
 	elseif selectedItemId then
 		local def = ItemCatalog.GetItem(selectedItemId)
 		local name = if def then def.Name else selectedItemId
-		statusLabel.Text = "PLACE: Tap a Cyan tile for " .. name
+		local gridMap = if currentState then currentState.GridSlots else nil
+		if def and def.GlobalSpeedBonus and def.GlobalSpeedBonus > 0 then
+			statusLabel.Text = "PLACE: Tap any Cyan tile (" .. def.StatLabel .. ")"
+		elseif def and def.Category == "PCs" then
+			local bonus = GridConfig.GetGlobalSpeedBonus(gridMap)
+			if bonus > 0 then
+				statusLabel.Text = "PLACE: Tap any Cyan tile (" .. name .. " • +" .. tostring(math.floor(bonus * 100 + 0.5)) .. "% buff)"
+			else
+				statusLabel.Text = "PLACE: Tap a Cyan tile for " .. name
+			end
+		else
+			statusLabel.Text = "PLACE: Tap a Cyan tile for " .. name
+		end
 	else
 		statusLabel.Text = "BUILD: Pick an item or tap a placed tile"
 	end
@@ -382,13 +395,30 @@ local function updateTileHighlights()
 		end
 	end
 
+	if legendLabel then
+		local globalBonus = GridConfig.GetGlobalSpeedBonus(gridMap)
+		if globalBonus > 0 then
+			legendLabel.Text = "All PCs Buff: +" .. tostring(math.floor(globalBonus * 100 + 0.5)) .. "%  |  Cyan: Empty  |  Gold: Swap/Move"
+			legendLabel.TextColor3 = Color3.fromHex("#39FF88")
+		else
+			legendLabel.Text = "Green: Assign PC  |  Cyan: Empty  |  Gold: Swap/Move"
+			legendLabel.TextColor3 = Color3.fromHex("#A9B4C7")
+		end
+	end
+
 	if isActive and visualsFolder and gridMap then
 		local _, _, activeLinks = GridConfig.ComputeProduction(gridMap, workerMap)
 		for _, link in activeLinks do
 			local slotA = gridSlots:FindFirstChild("Slot_" .. tostring(link.FromSlot))
-			local slotB = gridSlots:FindFirstChild("Slot_" .. tostring(link.ToSlot))
-			if slotA and slotA:IsA("BasePart") and slotB and slotB:IsA("BasePart") then
-				spawnSynergyBeam(visualsFolder, slotA, slotB, link.Label)
+			if slotA and slotA:IsA("BasePart") then
+				if link.FromSlot == link.ToSlot then
+					spawnPreviewTag(visualsFolder, slotA, link.Label, "#22C55E")
+				else
+					local slotB = gridSlots:FindFirstChild("Slot_" .. tostring(link.ToSlot))
+					if slotB and slotB:IsA("BasePart") then
+						spawnSynergyBeam(visualsFolder, slotA, slotB, link.Label)
+					end
+				end
 			end
 		end
 	end
@@ -745,15 +775,16 @@ function BuildCameraController.Init(buildCallbacks: BuildCallbacks)
 	addStroke(legendPill, "#2B364C", 1)
 	legendPill.Parent = overlayGui
 
-	local legendLbl = Instance.new("TextLabel")
-	legendLbl.Size = UDim2.fromScale(1, 1)
-	legendLbl.BackgroundTransparency = 1
-	legendLbl.Font = Enum.Font.GothamMedium
-	legendLbl.TextColor3 = Color3.fromHex("#A9B4C7")
-	legendLbl.TextScaled = true
-	legendLbl.Text = "Green: Synergy/Assign  |  Cyan: Empty  |  Gold: Swap/Move"
-	addTextConstraint(legendLbl, 10, 14)
-	legendLbl.Parent = legendPill
+	legendLabel = Instance.new("TextLabel")
+	legendLabel.Name = "LegendLabel"
+	legendLabel.Size = UDim2.fromScale(1, 1)
+	legendLabel.BackgroundTransparency = 1
+	legendLabel.Font = Enum.Font.GothamMedium
+	legendLabel.TextColor3 = Color3.fromHex("#A9B4C7")
+	legendLabel.TextScaled = true
+	legendLabel.Text = "Green: Assign PC  |  Cyan: Empty  |  Gold: Swap/Move"
+	addTextConstraint(legendLabel, 10, 14)
+	legendLabel.Parent = legendPill
 
 	-- DONE Button (Top-right safe area)
 	doneButton = Instance.new("TextButton")

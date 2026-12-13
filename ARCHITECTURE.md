@@ -18,8 +18,8 @@ d:\roblox\
 ├── roadmap/                    # PRD.md & spesifikasi slice 01..07
 └── src/                        # Kode .luau lokal (Source of Truth — 17 file)
     ├── shared/                 -> ReplicatedStorage.Shared
-    │   ├── ItemCatalog.luau    # Katalog 9 item (PCs Slop/click + Auto/s, Parts, Workers mult) & helper kategori
-    │   ├── GridConfig.luau     # Grid 3x3 (Slot_1..9), klik manual PC, rate auto Worker 1-ke-1, preview sinergi Parts
+    │   ├── ItemCatalog.luau    # Katalog 9 item (PCs Slop/click + Auto/s, Parts buff global/storage, Workers mult) & helper kategori
+    │   ├── GridConfig.luau     # Grid 3x3 (Slot_1..9), klik manual PC, rate auto Worker 1-ke-1, & buff Part global semua PC
     │   ├── TrendConfig.luau    # 5 Global Trends (x1.0..x3.0), RotationSeconds = 120, formatter
     │   └── Remotes.luau        # Resolver aman 18 RemoteEvent & RemoteFunction dari ReplicatedStorage.Remotes
     ├── server/                 -> ServerScriptService
@@ -36,7 +36,7 @@ d:\roblox\
         └── Client/
             ├── HUDController.luau             # Top strip (Cash/Slop/Trend), Upload [U], SetWorkMode, toasts
             ├── ShopController.luau            # Modal Shop 3 tab responsif + Quick-Place ("Place Now" / "Assign Now")
-            ├── BuildCameraController.luau     # Kamera Top-Down 3x3, raycast, assign/unassign Worker 1-ke-1, sinergi beam
+            ├── BuildCameraController.luau     # Kamera Top-Down 3x3, raycast, assign/unassign Worker 1-ke-1, badge buff global
             ├── PCWorkController.luau          # Overlay Work Mode (WORK / STORAGE FULL — UPLOAD! / EXIT), desktop click & Esc
             └── WorldSignifierController.luau  # FloatingFeedbackPool, StarterPrompt, UsePCPrompt per owner, StreetBillboard sync
 ```

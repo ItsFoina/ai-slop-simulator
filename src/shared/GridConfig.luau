@@ -89,18 +89,15 @@ local function formatSpeedLabel(bonus: number): string
 	return "+" .. tostring(math.floor(bonus * 100 + 0.5)) .. "%"
 end
 
-function GridConfig.GetAdjacentSpeedBonus(gridSlots: { [any]: string }?, slotIndex: number): number
-	if not GridConfig.IsValidSlot(slotIndex) then
-		return 0
-	end
+function GridConfig.GetGlobalSpeedBonus(gridSlots: { [any]: string }?, ignoreSlot: number?): number
 	local clean = normalizeGrid(gridSlots)
 	local bonus = 0
-	for otherIdx = 1, GridConfig.TotalSlots do
-		if otherIdx ~= slotIndex and GridConfig.AreAdjacent(slotIndex, otherIdx) then
-			local otherId = clean[otherIdx]
-			local otherDef = if otherId then ItemCatalog.GetItem(otherId) else nil
-			if otherDef and otherDef.AdjacentSpeedBonus and otherDef.AdjacentSpeedBonus > 0 then
-				bonus += otherDef.AdjacentSpeedBonus
+	for slotIdx = 1, GridConfig.TotalSlots do
+		if slotIdx ~= ignoreSlot then
+			local itemId = clean[slotIdx]
+			local def = if itemId then ItemCatalog.GetItem(itemId) else nil
+			if def and def.GlobalSpeedBonus and def.GlobalSpeedBonus > 0 then
+				bonus += def.GlobalSpeedBonus
 			end
 		end
 	end
@@ -127,7 +124,7 @@ function GridConfig.ComputeSlotManualClick(
 		return 0
 	end
 
-	local speedBonus = GridConfig.GetAdjacentSpeedBonus(clean, slotIndex)
+	local speedBonus = GridConfig.GetGlobalSpeedBonus(clean)
 	return round2(def.SlopPerClick * (1 + speedBonus))
 end
 
@@ -159,7 +156,7 @@ function GridConfig.ComputeSlotAutoRate(
 		return 0
 	end
 
-	local speedBonus = GridConfig.GetAdjacentSpeedBonus(clean, slotIndex)
+	local speedBonus = GridConfig.GetGlobalSpeedBonus(clean)
 	return round2(pcDef.AutoBaseSlopPerSecond * (1 + speedBonus) * workerDef.WorkerAutoMultiplier)
 end
 
@@ -184,7 +181,7 @@ function GridConfig.PreviewWorkerAutoRate(gridSlots: { [any]: string }?, slotInd
 		return 0
 	end
 
-	local speedBonus = GridConfig.GetAdjacentSpeedBonus(clean, slotIndex)
+	local speedBonus = GridConfig.GetGlobalSpeedBonus(clean)
 	return round2(pcDef.AutoBaseSlopPerSecond * (1 + speedBonus) * workerDef.WorkerAutoMultiplier)
 end
 
@@ -205,21 +202,14 @@ function GridConfig.ComputeProduction(
 			if def.StorageBonus then
 				maxSlop += def.StorageBonus
 			end
+			if def.GlobalSpeedBonus and def.GlobalSpeedBonus > 0 then
+				table.insert(activeLinks, {
+					FromSlot = slotIdx,
+					ToSlot = slotIdx,
+					Label = formatSpeedLabel(def.GlobalSpeedBonus) .. " ALL",
+				})
+			end
 			if def.Category == "PCs" then
-				for otherIdx = 1, GridConfig.TotalSlots do
-					if otherIdx ~= slotIdx and GridConfig.AreAdjacent(slotIdx, otherIdx) then
-						local otherId = clean[otherIdx]
-						local otherDef = if otherId then ItemCatalog.GetItem(otherId) else nil
-						if otherDef and otherDef.AdjacentSpeedBonus and otherDef.AdjacentSpeedBonus > 0 then
-							table.insert(activeLinks, {
-								FromSlot = otherIdx,
-								ToSlot = slotIdx,
-								Label = formatSpeedLabel(otherDef.AdjacentSpeedBonus),
-							})
-						end
-					end
-				end
-
 				totalSlopPerSec += GridConfig.ComputeSlotAutoRate(clean, cleanWorkers, slotIdx)
 			end
 		end
@@ -230,50 +220,12 @@ function GridConfig.ComputeProduction(
 end
 
 function GridConfig.GetPlacementSynergyPreview(
-	gridSlots: { [any]: string }?,
-	itemId: string?,
-	targetSlot: number,
-	ignoreSlot: number?
+	_gridSlots: { [any]: string }?,
+	_itemId: string?,
+	_targetSlot: number,
+	_ignoreSlot: number?
 ): SynergyPreview
-	if not itemId or not GridConfig.IsValidSlot(targetSlot) then
-		return { HasSynergy = false, Label = "", LinkedSlots = {} }
-	end
-	local def = ItemCatalog.GetItem(itemId)
-	if not def then
-		return { HasSynergy = false, Label = "", LinkedSlots = {} }
-	end
-
-	local clean = normalizeGrid(gridSlots)
-	local linked: { number } = {}
-
-	if def.AdjacentSpeedBonus and def.AdjacentSpeedBonus > 0 then
-		for otherIdx = 1, GridConfig.TotalSlots do
-			if otherIdx ~= targetSlot and otherIdx ~= ignoreSlot and GridConfig.AreAdjacent(targetSlot, otherIdx) then
-				local otherDef = if clean[otherIdx] then ItemCatalog.GetItem(clean[otherIdx]) else nil
-				if otherDef and otherDef.Category == "PCs" then
-					table.insert(linked, otherIdx)
-				end
-			end
-		end
-		if #linked > 0 then
-			return { HasSynergy = true, Label = formatSpeedLabel(def.AdjacentSpeedBonus), LinkedSlots = linked }
-		end
-	elseif def.Category == "PCs" then
-		local speedBonus = 0
-		for otherIdx = 1, GridConfig.TotalSlots do
-			if otherIdx ~= targetSlot and otherIdx ~= ignoreSlot and GridConfig.AreAdjacent(targetSlot, otherIdx) then
-				local otherDef = if clean[otherIdx] then ItemCatalog.GetItem(clean[otherIdx]) else nil
-				if otherDef and otherDef.AdjacentSpeedBonus and otherDef.AdjacentSpeedBonus > 0 then
-					speedBonus += otherDef.AdjacentSpeedBonus
-					table.insert(linked, otherIdx)
-				end
-			end
-		end
-		if #linked > 0 then
-			return { HasSynergy = true, Label = formatSpeedLabel(speedBonus), LinkedSlots = linked }
-		end
-	end
-
+	-- Speed and storage Parts apply globally across the entire plot
 	return { HasSynergy = false, Label = "", LinkedSlots = {} }
 end
 
