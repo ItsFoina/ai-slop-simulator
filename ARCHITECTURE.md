@@ -1,6 +1,6 @@
 # ARCHITECTURE.md — AI Slop Simulator
 
-> **Status Sinkronisasi:** Seluruh **54 script `.luau`** telah disinkronkan antara workspace lokal `src/` (via Rojo `v7.7.1`, [default.project.json](file:///d:/roblox/default.project.json) dengan `$ignoreUnknownInstances: true`) dan Roblox Studio Cloud (**v82**). File lokal di `src/` merupakan **Source of Truth** kode.
+> **Status Sinkronisasi:** Seluruh **54 script `.luau`** telah disinkronkan antara workspace lokal `src/` (via Rojo `v7.7.1`, [default.project.json](file:///d:/roblox/default.project.json) dengan `$ignoreUnknownInstances: true`) dan Roblox Studio Cloud (**v87**). File lokal di `src/` merupakan **Source of Truth** kode.
 
 ---
 
@@ -21,9 +21,9 @@ d:\roblox\
     │   ├── ItemCatalog.luau    # Katalog 15 tier Servers (BaseMaxSlop 150; T1..T15 mini_server..omega_server: +400..+2.5B Slop, +20%..+420%, suffix Q)
     │   ├── PCPartData.luau     # Data tabel ringkas 90 PC Parts (6 kategori × 15 tier) & 15 palet warna visual TierPalette
     │   ├── PCPartCatalog.luau  # Generator katalog 90 PC Parts (T1 550..T15 900M), Watt, stat rakitan & helper CustomPC
-    │   ├── PCVisualBuilder.luau# Pembangun model 3D Case mid-tower berskala Tier 1..15 (rail, underglow, apex crest, AIO ring, emblem VGA)
+    │   ├── PCVisualBuilder.luau# Pembangun model 3D Case mid-tower berskala Tier 1..15 (rail, underglow, apex crest, AIO ring, emblem VGA + override MeshPart AssetTemplates)
     │   ├── ServerVisualBuilder.luau # Pembangun model 3D 15 Server lintas 5 siluet tier + PromptAnchor & Neon untuk fault visual
-    │   ├── ShopShowcaseBuilder.luau # Pembangun pedestal & model preview 3D (6 kategori PC Parts, Servers berskala, 5 figurin Worker, & 3 tier Potion)
+    │   ├── ShopShowcaseBuilder.luau # Pembangun pedestal & model preview 3D (6 kategori PC Parts incl. override AssetTemplates, Servers berskala, 5 figurin Worker, & 3 tier Potion)
     │   ├── WorkerConfig.luau   # 5 role Worker (Intern 500 / Prompt Eng 5.5K / AI Architect 28K + PC Tech 12K & Server Eng 22K), roster max 15, XP kuadratik Lv.1..20
     │   ├── GridConfig.luau     # Grid 15 slot (1..5 PC kiri, 6..10 PC kanan, 11..15 Server tengah), validasi tipe, stat CustomPC, Overclock, BrokenSlots, LLM StorageMultiplier & SkillTreeConfig (Click/Worker/Slop/Storage)
     │   ├── OverclockConfig.luau# 3 mode Overclock (Off +0%, Turbo +40%, Extreme +85%), peluang rusak PC/Server (0.007 base), & durasi/jarak Operator Desk & Repair
@@ -93,6 +93,7 @@ d:\roblox\
 - **`ServerStorage.Templates.WorkstationBuilding`** (`ModelStreamingMode = Atomic`): Gedung kecil `WORKSTATION / PC BUILDER LAB` (`18x12x22`) + `WalkwayConnector` flush ke pintu samping kantor utama + `BuildDesk` (`CaseBuildPad` `"PC BUILD ZONE"`, `CaseAnchor`, lampu meja overhead, dan `PromptAnchor.WorkstationPrompt` `[E]`).
 - **`Workspace.WorldBlockout` (`CentralHub` + kota):** `CentralHub` memuat `ShopBuildingShell` (`"TOWN SHOP HUB"`, `ModelStreamingMode = Persistent`) dengan **3 counter toko fisik** (`PCShopCounter` → `"PC PARTS STORE"` / `ShopStation = "PCParts"`, `ServerShopCounter` → `"SERVER STORE"`, `WorkerHireCounter` → `"HIRE STAFF"`), ditambah kios eksterior **`PotionShopCounter`** (`POTION LAB` di `EastKioskPad` `(32, 0.2, 10)` dengan 4 props botol neon & `ShopPrompt` `ShopStation = "Potions"`), `Roads`, `TownBlocks`, dan `Mountains`.
 - **`Workspace.StreetBillboard`:** Billboard Global Trend 2-sisi di sisi Selatan Central Hub `(0, 16.5, 38)`.
+- **`ReplicatedStorage.AssetTemplates` (`VGA`: `vga_budget`, `vga_t7`, `vga_t15`):** Template `MeshPart` 3D low-poly hasil `bpy` (`Anchored`, non-collidable, `RenderFidelity = Automatic`) yang dipakai otomatis oleh `PCVisualBuilder` & `ShopShowcaseBuilder`.
 - **`ReplicatedStorage.Remotes` (`36` instance):** Folder instance Remote standar (dikelola di Studio).
 
 ---

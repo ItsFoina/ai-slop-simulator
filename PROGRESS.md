@@ -1,7 +1,7 @@
 # PROGRESS.md — AI Slop Simulator
 
 - **Place:** `slop simulator` (`placeId: 79726775281619`, `universeId: 10785761110`)
-- **Versi Cloud Terakhir:** **v82** (`TeamCreate`)
+- **Versi Cloud Terakhir:** **v87** (`TeamCreate`)
 - **Toolchain Lokal:** Rojo **`v7.7.1`** (via Aftman global) + Studio MCP + GitHub (`https://github.com/ItsFoina/ai-slop-simulator.git`)
 
 ---
@@ -83,12 +83,16 @@
   - Menetapkan arah gaya **Stylized Low-Poly Modern Tech** di [ART_DIRECTION.md](file:///d:/roblox/design/ART_DIRECTION.md), memasang Blender `4.2.9 LTS` di `D:\Apps\Blender\blender.exe`, dan mengarsipkan 7 *concept sheet* resmi (`T1–T15`, dengan Case berisi rangka kosong + kipas bawaan) di `design/references/concept_sheets/`.
   - Memperbarui seluruh **90 PC Parts** di [PCPartData.luau](file:///d:/roblox/src/shared/PCPartData.luau) (`TrashGPU Refurbished`, `Cardboard Box Rig`, `SlopGod RTX ∞ Celestial`, dll. + `TierPalette` 6 era rarity) dan **15 Server Racks** di [ItemCatalog.luau](file:///d:/roblox/src/shared/ItemCatalog.luau) (`Milk-Crate Router` s.d. `Omega AI Slop Mainframe`) sambil menjaga 100% kompatibilitas ID & ekonomi lama.
   - Lolos **`rojo build`** (`exit 0`), sync live di Studio, Playtest QA (`CustomPCs=4`, `Ready=true`, `0` error Luau baru di console), dan tersimpan ke Cloud **v82**.
+- [x] **Integrasi Model 3D `bpy` Batch 1 — VGA (`T1`, `T7`, `T15`) — (v87):**
+  - Membuat [build_vga_batch1.py](file:///d:/roblox/assets/scripts/build_vga_batch1.py) dan mengekspor 3 mesh `.glb` low-poly (`vga_budget` `156` tris, `vga_t7` `412` tris, `vga_t15` `568` tris; seluruhnya `< 600` tris), mengimpor ke `ReplicatedStorage.AssetTemplates.VGA` dengan optimasi mobile (`Anchored`, non-collidable, `RenderFidelity = Automatic`), & mewarnai `24` MeshPart termasuk aksen `Neon`.
+  - Menghubungkan `AssetTemplates.VGA` ke [PCVisualBuilder.luau](file:///d:/roblox/src/shared/PCVisualBuilder.luau) & [ShopShowcaseBuilder.luau](file:///d:/roblox/src/shared/ShopShowcaseBuilder.luau) (fallback prosedural tetap terjaga untuk tier lainnya).
+  - Lolos **`rojo build`** (`exit 0`), tersimpan ke Cloud **v87**, dan lolos Playtest QA Studio (`VgaTemplates=3`, `HasVgaModelInPC=true`, inspeksi screenshot `Showcase_VGA_T1` & `Showcase_VGA_T15`, `0` error Luau baru di console).
 
 ---
 
 ## Sedang Dikerjakan
 
-- **Katalog Hardware 105 Item Selesai (`v82`):** Nama, ikon, & palet 6 era rarity aktif di game; siap lanjut produksi model 3D low-poly batch pertama via `bpy` headless (`D:\Apps\Blender\blender.exe`).
+- **Prototipe 3D Batch 1 VGA Selesai (`v87`):** `vga_budget` (T1), `vga_t7` (T7), & `vga_t15` (T15) aktif di Showcase toko maupun rakitan PC; siap lanjut batch 3D berikutnya (misal **PC Case Empty Shells** `T1/T7/T15` atau melengkapi VGA tier lainnya).
 
 ---
 

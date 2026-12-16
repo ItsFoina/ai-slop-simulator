@@ -168,11 +168,36 @@ function PCVisualBuilder.BuildCaseAssembly(
 		if vgaDef and vgaDef.Category == "VGA" then
 			local len = if vgaDef.Tier >= 3 then 1.64 elseif vgaDef.Tier == 2 then 1.36 else 1.05
 			local centerX = if vgaDef.Tier >= 3 then -0.18 elseif vgaDef.Tier == 2 then -0.32 else -0.47
-			addPart(model, anchorCF, s, "VGA_Shroud", Vector3.new(centerX, 1.04, -0.14), Vector3.new(len, 0.24, 0.48), "#1E2636", Enum.Material.SmoothPlastic, 0, false)
-			addPart(model, anchorCF, s, "VGA_Backplate", Vector3.new(centerX, 1.17, -0.14), Vector3.new(len - 0.04, 0.03, 0.44), vgaDef.VisualColorHex, Enum.Material.SmoothPlastic, 0, false)
-			addPart(model, anchorCF, s, "VGA_EdgeStrip", Vector3.new(centerX, 1.04, 0.11), Vector3.new(len - 0.10, 0.07, 0.03), vgaDef.VisualColorHex, Enum.Material.Neon, 0, false)
-			if vgaDef.Tier >= 7 then
-				addPart(model, anchorCF, s, "VGA_ApexEmblem", Vector3.new(centerX + len * 0.24, 1.19, -0.14), Vector3.new(0.36, 0.03, 0.22), vgaDef.AccentHex, Enum.Material.Neon, 0, false)
+			local assetRoot = ReplicatedStorage:FindFirstChild("AssetTemplates")
+			local vgaTemplates = if assetRoot then assetRoot:FindFirstChild("VGA") else nil
+			local template = if vgaTemplates then vgaTemplates:FindFirstChild(vgaDef.Id) else nil
+			if template and template:IsA("Model") then
+				local clone = template:Clone()
+				clone.Name = "VGA_Model"
+				if math.abs(s - 1.0) > 0.001 then
+					clone:ScaleTo(s)
+				end
+				for _, desc in clone:GetDescendants() do
+					if desc:IsA("BasePart") then
+						desc.Anchored = true
+						desc.CanCollide = false
+						desc.CanQuery = false
+						desc.CastShadow = false
+					end
+				end
+				local targetCF = anchorCF
+					* CFrame.new(centerX * s, 1.04 * s, -0.18 * s)
+					* CFrame.Angles(math.rad(90), 0, 0)
+					* CFrame.Angles(0, math.pi, 0)
+				clone:PivotTo(targetCF)
+				clone.Parent = model
+			else
+				addPart(model, anchorCF, s, "VGA_Shroud", Vector3.new(centerX, 1.04, -0.14), Vector3.new(len, 0.24, 0.48), "#1E2636", Enum.Material.SmoothPlastic, 0, false)
+				addPart(model, anchorCF, s, "VGA_Backplate", Vector3.new(centerX, 1.17, -0.14), Vector3.new(len - 0.04, 0.03, 0.44), vgaDef.VisualColorHex, Enum.Material.SmoothPlastic, 0, false)
+				addPart(model, anchorCF, s, "VGA_EdgeStrip", Vector3.new(centerX, 1.04, 0.11), Vector3.new(len - 0.10, 0.07, 0.03), vgaDef.VisualColorHex, Enum.Material.Neon, 0, false)
+				if vgaDef.Tier >= 7 then
+					addPart(model, anchorCF, s, "VGA_ApexEmblem", Vector3.new(centerX + len * 0.24, 1.19, -0.14), Vector3.new(0.36, 0.03, 0.22), vgaDef.AccentHex, Enum.Material.Neon, 0, false)
+				end
 			end
 		elseif isOpen then
 			addGhostBay(model, anchorCF, s, "VGA", Vector3.new(-0.34, 1.04, -0.14), Vector3.new(1.30, 0.24, 0.46), highlightCategory)

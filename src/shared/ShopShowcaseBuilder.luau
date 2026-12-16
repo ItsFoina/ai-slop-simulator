@@ -153,6 +153,20 @@ function ShopShowcaseBuilder.BuildPCPartModel(def: PCPartCatalog.PCPartDef): Mod
 		addPart(model, "DieCore", Vector3.new(coreSize, 0.06, coreSize), tilt * CFrame.new(0, 0.20, 0), accentHex, Enum.Material.Neon)
 		addPart(model, "CornerPin", Vector3.new(0.14, 0.08, 0.14), tilt * CFrame.new(-0.48, 0.08, 0.48), "#FFD147", Enum.Material.Neon)
 	elseif def.Category == "VGA" then
+		local assetRoot = ReplicatedStorage:FindFirstChild("AssetTemplates")
+		local vgaTemplates = if assetRoot then assetRoot:FindFirstChild("VGA") else nil
+		local template = if vgaTemplates then vgaTemplates:FindFirstChild(def.Id) else nil
+		if template and template:IsA("Model") then
+			local clone = template:Clone()
+			clone.Name = "Showcase_" .. def.Id
+			local ext = clone:GetExtentsSize()
+			local displayScale = math.clamp(2.25 / math.max(0.5, ext.X), 1.15, 1.85)
+			clone:ScaleTo(displayScale)
+			local scaledExt = clone:GetExtentsSize()
+			clone:PivotTo(CFrame.new(0, 0.24 + scaledExt.Y * 0.5, 0) * CFrame.Angles(math.rad(-10), math.pi, 0))
+			sanitizeModel(clone)
+			return clone
+		end
 		local vgaCF = CFrame.new(0, 0.82, 0) * CFrame.Angles(math.rad(-10), 0, 0)
 		addPart(model, "Shroud", Vector3.new(2.25, 0.86, 0.44), vgaCF, baseHex, Enum.Material.SmoothPlastic)
 		addPart(model, "Backplate", Vector3.new(2.22, 0.84, 0.06), vgaCF * CFrame.new(0, 0, -0.23), "#0F172A", Enum.Material.Metal)
