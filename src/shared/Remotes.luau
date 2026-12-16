@@ -41,6 +41,7 @@ local Remotes = {
 	RequestTeleport = getRemote("RequestTeleport") :: RemoteFunction,
 	RequestClaimDailyLogin = getRemote("RequestClaimDailyLogin") :: RemoteFunction,
 	RequestClaimDailyQuest = getRemote("RequestClaimDailyQuest") :: RemoteFunction,
+	RequestClaimAchievement = getRemote("RequestClaimAchievement") :: RemoteFunction,
 	RequestState = getRemote("RequestState") :: RemoteFunction,
 	RequestTrend = getRemote("RequestTrend") :: RemoteFunction,
 	RequestPCClick = getRemote("RequestPCClick") :: RemoteEvent,

@@ -6,6 +6,7 @@ local Workspace = game:GetService("Workspace")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local QuestConfig = require(Shared:WaitForChild("QuestConfig"))
 local MissionsDailyView = require(script.Parent:WaitForChild("MissionsDailyView"))
+local MissionsAchievementsView = require(script.Parent:WaitForChild("MissionsAchievementsView"))
 
 local MissionsController = {}
 
@@ -14,6 +15,7 @@ export type MissionsTab = "Login" | "Daily" | "Achievements"
 export type MissionsCallbacks = {
 	OnClaimDailyLogin: () -> { [string]: any },
 	OnClaimDailyQuest: (questId: string) -> { [string]: any },
+	OnClaimAchievement: (achId: string) -> { [string]: any },
 }
 
 type TabRef = {
@@ -39,9 +41,7 @@ local tabButtons: { [MissionsTab]: TabRef } = {}
 local loginScroll: ScrollingFrame
 local gridLayout: UIGridLayout
 local dailyScroll: ScrollingFrame
-local previewFrame: Frame
-local previewTitle: TextLabel
-local previewBody: TextLabel
+local achievementsScroll: ScrollingFrame
 
 local callbacks: MissionsCallbacks? = nil
 local currentState: { [string]: any }? = nil
@@ -108,12 +108,15 @@ local function refreshTabStyles()
 	local missions = if currentState and typeof(currentState.Missions) == "table" then currentState.Missions else nil
 	local loginClaimable = missions ~= nil and missions.LoginClaimable == true
 	local dailyClaimable = missions ~= nil and missions.DailyClaimable == true
+	local achClaimable = missions ~= nil and missions.AchievementsClaimable == true
 
 	for _, info in TABS do
 		local ref = tabButtons[info.Id]
 		if ref then
 			local selected = (activeTab == info.Id)
-			local hasBadge = (info.Id == "Login" and loginClaimable) or (info.Id == "Daily" and dailyClaimable)
+			local hasBadge = (info.Id == "Login" and loginClaimable)
+				or (info.Id == "Daily" and dailyClaimable)
+				or (info.Id == "Achievements" and achClaimable)
 			ref.Button.Text = if hasBadge then (info.Label .. " • !") else info.Label
 			ref.Button.BackgroundColor3 = if selected then Color3.fromHex("#1F2A3E") else Color3.fromHex("#171F2E")
 			ref.Button.TextColor3 = if selected then Color3.fromHex(ref.AccentHex) else Color3.fromHex("#CBD5E1")
@@ -132,9 +135,10 @@ local function renderContent(resetScroll: boolean?)
 
 	local isLogin = (activeTab == "Login")
 	local isDaily = (activeTab == "Daily")
+	local isAch = (activeTab == "Achievements")
 	loginScroll.Visible = isLogin
 	dailyScroll.Visible = isDaily
-	previewFrame.Visible = (not isLogin and not isDaily)
+	achievementsScroll.Visible = isAch
 
 	if isDaily then
 		if resetScroll then
@@ -153,10 +157,20 @@ local function renderContent(resetScroll: boolean?)
 		return
 	end
 
-	if not isLogin then
-		previewTitle.Text = "ACHIEVEMENTS"
-		previewTitle.TextColor3 = Color3.fromHex("#39FF88")
-		previewBody.Text = "Achievements coming in Slice Q3!\nUnlock Bronze, Silver & Gold tiers for permanent Cash multipliers."
+	if isAch then
+		if resetScroll then
+			achievementsScroll.CanvasPosition = Vector2.zero
+		end
+		local missions = if currentState and typeof(currentState.Missions) == "table" then currentState.Missions else nil
+		local achData = if missions and typeof(missions.Achievements) == "table" then missions.Achievements else nil
+		MissionsAchievementsView.Render(achievementsScroll, achData, function(achId: string)
+			if busy or not callbacks then
+				return
+			end
+			busy = true
+			callbacks.OnClaimAchievement(achId)
+			busy = false
+		end)
 		return
 	end
 
@@ -473,65 +487,38 @@ local function buildUI()
 	gridLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	gridLayout.Parent = loginScroll
 
-	dailyScroll = Instance.new("ScrollingFrame")
-	dailyScroll.Name = "DailyScroll"
-	dailyScroll.Position = UDim2.fromOffset(0, 94)
-	dailyScroll.Size = UDim2.new(1, 0, 1, -94)
-	dailyScroll.BackgroundTransparency = 1
-	dailyScroll.BorderSizePixel = 0
-	dailyScroll.ScrollBarThickness = 6
-	dailyScroll.ScrollBarImageColor3 = Color3.fromHex("#38E8FF")
-	dailyScroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
-	dailyScroll.CanvasSize = UDim2.new(0, 0, 0, 0)
-	dailyScroll.Visible = false
-	dailyScroll.Parent = sheet
+	local function createVerticalScroll(name: string, barHex: string): ScrollingFrame
+		local sc = Instance.new("ScrollingFrame")
+		sc.Name = name
+		sc.Position = UDim2.fromOffset(0, 94)
+		sc.Size = UDim2.new(1, 0, 1, -94)
+		sc.BackgroundTransparency = 1
+		sc.BorderSizePixel = 0
+		sc.ScrollBarThickness = 6
+		sc.ScrollBarImageColor3 = Color3.fromHex(barHex)
+		sc.AutomaticCanvasSize = Enum.AutomaticSize.Y
+		sc.CanvasSize = UDim2.new(0, 0, 0, 0)
+		sc.Visible = false
+		sc.Parent = sheet
 
-	local dailyLayout = Instance.new("UIListLayout")
-	dailyLayout.FillDirection = Enum.FillDirection.Vertical
-	dailyLayout.Padding = UDim.new(0, 10)
-	dailyLayout.SortOrder = Enum.SortOrder.LayoutOrder
-	dailyLayout.Parent = dailyScroll
+		local layout = Instance.new("UIListLayout")
+		layout.FillDirection = Enum.FillDirection.Vertical
+		layout.Padding = UDim.new(0, 10)
+		layout.SortOrder = Enum.SortOrder.LayoutOrder
+		layout.Parent = sc
 
-	local dailyPad = Instance.new("UIPadding")
-	dailyPad.PaddingRight = UDim.new(0, 4)
-	dailyPad.Parent = dailyScroll
+		local pad = Instance.new("UIPadding")
+		pad.PaddingTop = UDim.new(0, 2)
+		pad.PaddingBottom = UDim.new(0, 2)
+		pad.PaddingLeft = UDim.new(0, 2)
+		pad.PaddingRight = UDim.new(0, 6)
+		pad.Parent = sc
 
-	previewFrame = Instance.new("Frame")
-	previewFrame.Name = "PreviewPanel"
-	previewFrame.Position = UDim2.fromOffset(0, 94)
-	previewFrame.Size = UDim2.new(1, 0, 1, -94)
-	previewFrame.BackgroundColor3 = Color3.fromHex("#171F2E")
-	previewFrame.Visible = false
-	addCorner(previewFrame, 12)
-	addStroke(previewFrame, "#2B364C", 1.5)
-	previewFrame.Parent = sheet
+		return sc
+	end
 
-	previewTitle = Instance.new("TextLabel")
-	previewTitle.Name = "PreviewTitle"
-	previewTitle.AnchorPoint = Vector2.new(0.5, 0)
-	previewTitle.Position = UDim2.new(0.5, 0, 0.28, 0)
-	previewTitle.Size = UDim2.new(0.84, 0, 0, 32)
-	previewTitle.BackgroundTransparency = 1
-	previewTitle.Font = Enum.Font.GothamBlack
-	previewTitle.Text = "COMING SOON"
-	previewTitle.TextColor3 = Color3.fromHex("#38E8FF")
-	previewTitle.TextScaled = true
-	addTextConstraint(previewTitle, 16, 26)
-	previewTitle.Parent = previewFrame
-
-	previewBody = Instance.new("TextLabel")
-	previewBody.Name = "PreviewBody"
-	previewBody.AnchorPoint = Vector2.new(0.5, 0)
-	previewBody.Position = UDim2.new(0.5, 0, 0.44, 0)
-	previewBody.Size = UDim2.new(0.82, 0, 0, 72)
-	previewBody.BackgroundTransparency = 1
-	previewBody.Font = Enum.Font.GothamMedium
-	previewBody.Text = ""
-	previewBody.TextColor3 = Color3.fromHex("#CBD5E1")
-	previewBody.TextWrapped = true
-	previewBody.TextScaled = true
-	addTextConstraint(previewBody, 12, 17)
-	previewBody.Parent = previewFrame
+	dailyScroll = createVerticalScroll("DailyScroll", "#38E8FF")
+	achievementsScroll = createVerticalScroll("AchievementsScroll", "#39FF88")
 end
 
 local function bindViewport()
@@ -581,6 +568,10 @@ function MissionsController.Open(tabOpt: MissionsTab?)
 		local missions = if currentState and typeof(currentState.Missions) == "table" then currentState.Missions else nil
 		if not missions or missions.LoginClaimable == true then
 			activeTab = "Login"
+		elseif missions.DailyClaimable == true then
+			activeTab = "Daily"
+		elseif missions.AchievementsClaimable == true then
+			activeTab = "Achievements"
 		else
 			activeTab = "Daily"
 		end

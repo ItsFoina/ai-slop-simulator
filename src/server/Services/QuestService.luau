@@ -5,6 +5,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local ItemCatalog = require(Shared:WaitForChild("ItemCatalog"))
 local PotionConfig = require(Shared:WaitForChild("PotionConfig"))
 local QuestConfig = require(Shared:WaitForChild("QuestConfig"))
+local AchievementConfig = require(Shared:WaitForChild("AchievementConfig"))
 
 local QuestService = {}
 
@@ -291,12 +292,64 @@ function QuestService.BuildSnapshot(profile: any, serverNow: number, userIdOpt: 
 	end
 	local dailyClaimable = hasClaimableQuest or allClearReady
 
+	local achState = if typeof(profile.Achievements) == "table"
+		then profile.Achievements :: AchievementConfig.AchievementsState
+		else AchievementConfig.CreateDefaultState()
+	local achItems: { { [string]: any } } = {}
+	local totalAchClaimed = 0
+	local hasClaimableAch = false
+
+	for _, aDef in AchievementConfig.List do
+		local rawClaimed = if typeof(achState.ClaimedTiers) == "table" then achState.ClaimedTiers[aDef.Id] else nil
+		local claimedTier = if typeof(rawClaimed) == "number"
+			then math.clamp(math.floor(rawClaimed), 0, #aDef.Tiers)
+			else 0
+		totalAchClaimed += claimedTier
+
+		local isMaxed = (claimedTier >= #aDef.Tiers)
+		local nextTierIdx = if isMaxed then #aDef.Tiers else (claimedTier + 1)
+		local nextTier = aDef.Tiers[nextTierIdx]
+		local curVal = AchievementConfig.GetStatValue(profile, aDef.Stat)
+		local canClaimAch = (not isMaxed and curVal >= nextTier.Target)
+		if canClaimAch then
+			hasClaimableAch = true
+		end
+
+		local scaledCash = QuestConfig.ComputeScaledQuestCash(
+			nextTier.BaseCash,
+			nextTier.ScaleMult,
+			slopPerSec,
+			rebirths,
+			llmLevel
+		)
+		table.insert(achItems, {
+			Id = aDef.Id,
+			Title = aDef.Title,
+			Description = aDef.Description,
+			AccentHex = aDef.AccentHex,
+			CurrentValue = curVal,
+			ClaimedTier = claimedTier,
+			NextTierIndex = nextTierIdx,
+			NextTierLabel = nextTier.Label,
+			NextTierColorHex = nextTier.ColorHex,
+			NextTarget = nextTier.Target,
+			IsMaxed = isMaxed,
+			CanClaim = canClaimAch,
+			NextCashBonusPct = math.floor(nextTier.CashBonus * 100 + 0.5),
+			ScaledCashText = "+" .. ItemCatalog.FormatNumber(scaledCash) .. " Cash",
+			PotionText = QuestConfig.FormatPotionReward(nextTier.Potion),
+		})
+	end
+
+	local achCashMult = AchievementConfig.GetCashMultiplier(achState)
+
 	return {
 		UtcDay = utcDay,
 		NextResetAt = serverNow + secsLeft,
 		LoginClaimable = canClaim,
 		DailyClaimable = dailyClaimable,
-		HasAnyClaimable = canClaim or dailyClaimable,
+		AchievementsClaimable = hasClaimableAch,
+		HasAnyClaimable = canClaim or dailyClaimable or hasClaimableAch,
 		DailyLogin = {
 			LastClaimDay = dl.LastClaimDay or 0,
 			StreakDay = streakDay,
@@ -316,7 +369,75 @@ function QuestService.BuildSnapshot(profile: any, serverNow: number, userIdOpt: 
 			AllClearPotions = allClearPotions,
 			Quests = questsSnapshot,
 		},
+		Achievements = {
+			CashMultiplier = achCashMult,
+			BonusPercent = math.floor((achCashMult - 1) * 100 + 0.5),
+			ClaimedCount = totalAchClaimed,
+			TotalTiers = AchievementConfig.GetTotalTierCount(),
+			Items = achItems,
+		},
 	}
+end
+
+function QuestService.RecordAchievementStat(
+	profile: any,
+	statKey: AchievementConfig.AchievementStatKey,
+	deltaOpt: number?
+): boolean
+	if typeof(profile) ~= "table" then
+		return false
+	end
+	if typeof(profile.Achievements) ~= "table" then
+		profile.Achievements = AchievementConfig.CreateDefaultState()
+	end
+	if typeof(profile.Achievements.Stats) ~= "table" then
+		profile.Achievements.Stats = {}
+	end
+	local inc = math.max(1, math.floor(deltaOpt or 1))
+	profile.Achievements.Stats[statKey] = (profile.Achievements.Stats[statKey] or 0) + inc
+	return true
+end
+
+function QuestService.ClaimAchievement(
+	profile: any,
+	achId: string
+): (boolean, string?, AchievementConfig.AchievementDef?, AchievementConfig.AchievementTierDef?, number?, number?, string?)
+	local def = AchievementConfig.GetAchievement(achId)
+	if not def then
+		return false, "NOT_FOUND", nil, nil, nil, nil, "Unknown achievement"
+	end
+	if typeof(profile.Achievements) ~= "table" then
+		profile.Achievements = AchievementConfig.CreateDefaultState()
+	end
+	if typeof(profile.Achievements.ClaimedTiers) ~= "table" then
+		profile.Achievements.ClaimedTiers = {}
+	end
+
+	local currentTier = profile.Achievements.ClaimedTiers[achId] or 0
+	if currentTier >= #def.Tiers then
+		return false, "MAX_TIER", nil, nil, nil, nil, "Achievement already maxed!"
+	end
+
+	local nextTier = currentTier + 1
+	local tierDef = def.Tiers[nextTier]
+	local curVal = AchievementConfig.GetStatValue(profile, def.Stat)
+	if curVal < tierDef.Target then
+		return false, "INCOMPLETE", nil, nil, nil, nil, "Achievement target not reached yet!"
+	end
+
+	local cashAward = QuestConfig.ComputeScaledQuestCash(
+		tierDef.BaseCash,
+		tierDef.ScaleMult,
+		profile.SlopPerSecond or 0,
+		profile.Rebirths or 0,
+		profile.LLMLevel or 1
+	)
+	profile.Cash += cashAward
+	awardPotions(profile, { tierDef.Potion })
+	profile.Achievements.ClaimedTiers[achId] = nextTier
+
+	local newCashMult = AchievementConfig.GetCashMultiplier(profile.Achievements)
+	return true, nil, def, tierDef, cashAward, newCashMult, nil
 end
 
 return QuestService

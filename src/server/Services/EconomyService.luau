@@ -14,6 +14,7 @@ local LLMConfig = require(ReplicatedStorage.Shared.LLMConfig)
 local SkillTreeConfig = require(ReplicatedStorage.Shared.SkillTreeConfig)
 local PotionConfig = require(ReplicatedStorage.Shared.PotionConfig)
 local QuestConfig = require(ReplicatedStorage.Shared.QuestConfig)
+local AchievementConfig = require(ReplicatedStorage.Shared.AchievementConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local PlotService = require(script.Parent.PlotService)
@@ -52,6 +53,7 @@ export type PlayerProfile = {
 	ActivePotions: { [string]: PotionConfig.ActivePotionState },
 	DailyLogin: QuestConfig.DailyLoginState,
 	DailyQuests: QuestConfig.DailyQuestsState,
+	Achievements: AchievementConfig.AchievementsState,
 	CustomPCs: { [string]: PCPartCatalog.CustomPCRecord },
 	NextPCSeq: number,
 	WorkbenchPC: PCPartCatalog.WorkbenchState,
@@ -157,6 +159,7 @@ local function buildSnapshot(profile: PlayerProfile): { [string]: any }
 		PotionSlopMultiplier = PotionConfig.GetSlopMultiplier(profile.ActivePotions),
 		PotionSpeedMultiplier = PotionConfig.GetSpeedMakerProductionMultiplier(profile.ActivePotions),
 		PotionLuckMultiplier = PotionConfig.GetLuckMultiplier(profile.ActivePotions),
+		AchievementCashMultiplier = AchievementConfig.GetCashMultiplier(profile.Achievements),
 		Missions = QuestService.BuildSnapshot(profile, workspace:GetServerTimeNow(), profile.UserId),
 		CustomPCs = cloneCustomPCs(profile.CustomPCs),
 		NextPCSeq = profile.NextPCSeq,
@@ -584,7 +587,8 @@ function EconomyService.HandleUpload(player: Player): { [string]: any }
 		local llmValueMult = LLMConfig.GetValueMultiplier(profile.LLMLevel)
 		local skillMoneyMult = SkillTreeConfig.GetMoneyMultiplier(profile.SkillLevels)
 		local potionCashMult = PotionConfig.GetCashMultiplier(profile.ActivePotions)
-		local totalMultiplier = activeMultiplier * rebirthMult * llmValueMult * skillMoneyMult * potionCashMult
+		local achCashMult = AchievementConfig.GetCashMultiplier(profile.Achievements)
+		local totalMultiplier = activeMultiplier * rebirthMult * llmValueMult * skillMoneyMult * potionCashMult * achCashMult
 		profile.TrendMultiplier = activeMultiplier
 		local payout = math.floor(profile.Slop * totalMultiplier)
 		profile.Slop = 0
@@ -594,6 +598,7 @@ function EconomyService.HandleUpload(player: Player): { [string]: any }
 			profile.OnboardingStep = 3
 		end
 
+		QuestService.RecordAchievementStat(profile, "TotalUploads", 1)
 		recordQuestEvent(player, profile, "Upload", 1)
 		DataService.MarkDirty(player.UserId)
 		updateLeaderstats(player, profile)
@@ -804,6 +809,7 @@ function EconomyService.HandleWorkbenchFinish(player: Player, customName: any, e
 			profile.OnboardingStep = 4
 		end
 
+		QuestService.RecordAchievementStat(profile, "TotalPCBuilds", 1)
 		recordQuestEvent(player, profile, "FinishPC", 1)
 		DataService.MarkDirty(player.UserId)
 		syncPlayer(player, profile)
@@ -1407,6 +1413,52 @@ function EconomyService.HandleClaimDailyQuest(player: Player, questId: any, extr
 	end)
 end
 
+function EconomyService.HandleClaimAchievement(player: Player, achId: any, extraArg: any): { [string]: any }
+	return withPlayerLock(player, function(profile)
+		if extraArg ~= nil then
+			return { Success = false, Code = "INVALID_PAYLOAD", Message = "Invalid achievement claim request" }
+		end
+		if typeof(achId) ~= "string" or #achId == 0 or #achId > 40 then
+			return { Success = false, Code = "INVALID_ACHIEVEMENT", Message = "Invalid achievement ID" }
+		end
+
+		local ok, errCode, def, tierDef, cashAward, newMult, errMsg = QuestService.ClaimAchievement(profile, achId)
+		if not ok or not def or not tierDef or not cashAward or not newMult then
+			return {
+				Success = false,
+				Code = errCode,
+				Message = errMsg or "Could not claim achievement reward",
+			}
+		end
+
+		DataService.MarkDirty(player.UserId)
+		updateLeaderstats(player, profile)
+		PlotService.UpdatePlotCash(player, profile.Cash)
+		syncPlayer(player, profile)
+
+		Remotes.FeedbackEvent:FireClient(player, {
+			Type = "Toast",
+			Message = string.format(
+				"Unlocked %s (%s)! +%s Cash (x%.2f Perm Cash)",
+				def.Title,
+				tierDef.Label,
+				ItemCatalog.FormatNumber(cashAward),
+				newMult
+			),
+			IsError = false,
+		})
+
+		return {
+			Success = true,
+			AchievementId = def.Id,
+			Tier = tierDef.Tier,
+			CashAwarded = cashAward,
+			CashMultiplier = newMult,
+			State = buildSnapshot(profile),
+		}
+	end)
+end
+
 function EconomyService.HandleRepairSlot(player: Player, slotIndex: any, extraArg: any): { [string]: any }
 	return withPlayerLock(player, function(profile)
 		if extraArg ~= nil then
@@ -1441,6 +1493,7 @@ function EconomyService.HandleRepairSlot(player: Player, slotIndex: any, extraAr
 		profile.BrokenSlots[slotIndex] = nil
 		GridService.SetSlotFaultVisual(plot, slotIndex, false)
 		PCWorkService.BindSlotPrompt(plot, slotIndex)
+		QuestService.RecordAchievementStat(profile, "TotalRepairs", 1)
 		recordQuestEvent(player, profile, "RepairSlot", 1)
 		refreshProductionAndSync(player, profile, false)
 		PCWorkService.RefreshSessionStats(player)
@@ -1795,6 +1848,7 @@ function EconomyService.OnPlayerAdded(player: Player)
 		ActivePotions = loadedData.ActivePotions,
 		DailyLogin = loadedData.DailyLogin,
 		DailyQuests = loadedData.DailyQuests,
+		Achievements = loadedData.Achievements,
 		CustomPCs = loadedData.CustomPCs,
 		NextPCSeq = loadedData.NextPCSeq,
 		WorkbenchPC = loadedData.WorkbenchPC,
@@ -1955,6 +2009,10 @@ function EconomyService.Init()
 
 	Remotes.RequestClaimDailyQuest.OnServerInvoke = function(player: Player, questId: any, extraArg: any)
 		return EconomyService.HandleClaimDailyQuest(player, questId, extraArg)
+	end
+
+	Remotes.RequestClaimAchievement.OnServerInvoke = function(player: Player, achId: any, extraArg: any)
+		return EconomyService.HandleClaimAchievement(player, achId, extraArg)
 	end
 
 	Remotes.RequestWorkbenchInstall.OnServerInvoke = function(player: Player, partId: any, extraArg: any)

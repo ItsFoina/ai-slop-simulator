@@ -1,7 +1,7 @@
 # PROGRESS.md — AI Slop Simulator
 
 - **Place:** `slop simulator` (`placeId: 79726775281619`, `universeId: 10785761110`)
-- **Versi Cloud Terakhir:** **v75** (`TeamCreate`)
+- **Versi Cloud Terakhir:** **v76** (`TeamCreate`)
 - **Toolchain Lokal:** Rojo **`v7.7.1`** (via Aftman global) + Studio MCP + GitHub (`https://github.com/ItsFoina/ai-slop-simulator.git`)
 
 ---
@@ -76,26 +76,27 @@
 - [x] **Daily Quests & All-Clear Bonus (Tab `DAILY`) — Slice Q2 (v75):**
   - Memperluas [QuestConfig.luau](file:///d:/roblox/src/shared/QuestConfig.luau) (`6` quest pool harian deterministik per UTC day & `AllClearBonus`), [QuestService.luau](file:///d:/roblox/src/server/Services/QuestService.luau) (`EnsureDailyQuestsFresh`, `RecordEvent`, `ClaimDailyQuest`, `DailyClaimable`), migrasi DataStore **`v14`** (`DailyQuests`) di [DataService.luau](file:///d:/roblox/src/server/Services/DataService.luau), Remote `RequestClaimDailyQuest` di [Remotes.luau](file:///d:/roblox/src/shared/Remotes.luau), integrasi `recordQuestEvent` lintas aksi gameplay di [EconomyService.luau](file:///d:/roblox/src/server/Services/EconomyService.luau), serta renderer tab `DAILY` di [MissionsDailyView.luau](file:///d:/roblox/src/client/Client/MissionsDailyView.luau), [MissionsController.luau](file:///d:/roblox/src/client/Client/MissionsController.luau), & [ClientMain.client.luau](file:///d:/roblox/src/client/ClientMain.client.luau).
   - Lolos **`rojo build`** (`exit 0`), sync **52 script** & **35 Remote**, tersimpan ke Cloud **v75**, dan lolos Playtest QA Studio (`3/3` quest selesai lewat `RequestUsePotion` nyata + Studio `TestOverclock`, klaim individual & `DailyBonusCard` `3/3` menaikkan `Cash 54,464,882 -> 177,169,985`, `PotCash2=2`, `PotLuck1=1`, guard `INCOMPLETE` & `ALREADY_CLAIMED` teruji, `BadgeVis=false`, inspeksi 2 screenshot, dan `0` error Luau baru di console).
+- [x] **Achievements 6 Trek Bronze/Silver/Gold (Tab `ACHIEVEMENTS`) — Slice Q3 (v76):**
+  - Menambahkan [AchievementConfig.luau](file:///d:/roblox/src/shared/AchievementConfig.luau) (`6` trek permanen × `3` tier `Bronze`/`Silver`/`Gold` = `18` tier lintas `TotalUploads`, `Rebirths`, `MaxLLMLevel`, `TotalPCBuilds`, `MaxWorkerLevel`, `TotalRepairs` + bonus multiplier `Cash` permanen `+3%/+5%/+10%`), memperluas [QuestService.luau](file:///d:/roblox/src/server/Services/QuestService.luau) (`RecordAchievementStat`, `ClaimAchievement`, `AchievementsClaimable`), migrasi DataStore **`v15`** (`Achievements`) di [DataService.luau](file:///d:/roblox/src/server/Services/DataService.luau), Remote `RequestClaimAchievement` di [Remotes.luau](file:///d:/roblox/src/shared/Remotes.luau) & [EconomyService.luau](file:///d:/roblox/src/server/Services/EconomyService.luau) (`AchievementCashMultiplier` di `UPLOAD` & `StateSync`), serta renderer tab `ACHIEVEMENTS` di [MissionsAchievementsView.luau](file:///d:/roblox/src/client/Client/MissionsAchievementsView.luau), [MissionsController.luau](file:///d:/roblox/src/client/Client/MissionsController.luau), & [ClientMain.client.luau](file:///d:/roblox/src/client/ClientMain.client.luau).
+  - Lolos **`rojo build`** (`exit 0`), sync **54 script** & **36 Remote**, tersimpan ke Cloud **v76**, dan lolos Playtest QA Studio (klaim 3 tier `Serial Founder` (`ach_rebirths`, `Rebirths=21`) beruntun via UI menaikkan `Cash 177,169,985 -> 347,256,266`, `Claimed=3/18`, `AchievementCashMultiplier=1.18` (`+18%`), `Bag 14 -> 17`, status berubah ke `GOLD MAX`/`MAXED`, guard `MAX_TIER` & `INCOMPLETE` teruji, inspeksi 2 screenshot, dan `0` error Luau baru di console).
 
 ---
 
 ## Sedang Dikerjakan
 
-- **Slice Q2 Selesai (`v75`):** Sistem Daily Quests (3 misi harian deterministik + 3/3 All-Clear Bonus) di tab `DAILY` aktif & teruji penuh; siap lanjut ke **Slice Q3 — Achievements** setelah konfirmasi user (`"lanjutkan"`).
+- **Rangkaian Misi & Rewards Selesai (`v76`):** Seluruh **Daily Login Rewards (`Q1`)**, **Daily Quests (`Q2`)**, dan **Achievements (`Q3`)** aktif dan teruji penuh di modal `MISSIONS [M]`; siap memilih prioritas berikutnya (**Economy Balancing**, **UI/Visual Polish**, atau **Security/Analytics**).
 
 ---
 
 ## Berikutnya
 
-1. **Slice Q3 — Achievements (`Missions` Tab `ACHIEVEMENTS`):**
-   - Daftar milestone permanen lintas Rebirth (Total Uploads, Total Rebirths, Max LLM Tier, Custom PC Builds, Worker Level) dengan reward bertingkat & tracker permanen di DataStore.
-2. **Penyeimbangan Kurva Endgame 15 Tier (`roblox-economy-balancing`):**
+1. **Penyeimbangan Kurva Endgame 15 Tier (`roblox-economy-balancing`):**
    - Menyesuaikan biaya Rebirth / kurva hadiah untuk menopang ekonomi triliunan–kuadriliun dari tier `10..15` PC/Server/LLM/Skill Tree bila diinginkan *playtest tuning*.
-4. **Polish Gameplay, UI & Visual (`roblox-ui-implementation`, `roblox-animation-audio-feedback`, `roblox-asset-pipeline`):**
+2. **Polish Gameplay, UI & Visual (`roblox-ui-implementation`, `roblox-animation-audio-feedback`, `roblox-asset-pipeline`):**
    - Peningkatan kualitas visual UI, model 3D bangunan/PC/worker, dan audio/VFX polish.
-5. **Keamanan & Instrumentasi Ekonomi (`roblox-security-economy`, `roblox-analytics-instrumentation`):**
+3. **Keamanan & Instrumentasi Ekonomi (`roblox-security-economy`, `roblox-analytics-instrumentation`):**
    - Audit anti-dupe/rate-limit lanjutan dan pelacakan metrik funnel menuju soft launch.
-6. **Fitur Tambahan di Cabang `future_branch` Skill Tree & Kegunaan `Luck` Potion:**
+4. **Fitur Tambahan di Cabang `future_branch` Skill Tree & Kegunaan `Luck` Potion:**
    - Memanfaatkan multiplier `PotionLuckMultiplier` untuk fitur RNG drop / gacha / luck-based berikutnya dan menggantikan placeholder `COMING SOON` di baris 6 graf Skill Tree.
 
 ---
