@@ -1,7 +1,7 @@
 # PROGRESS.md — AI Slop Simulator
 
 - **Place:** `slop simulator` (`placeId: 79726775281619`, `universeId: 10785761110`)
-- **Versi Cloud Terakhir:** **v70** (`TeamCreate`)
+- **Versi Cloud Terakhir:** **v73** (`TeamCreate`)
 - **Toolchain Lokal:** Rojo **`v7.7.1`** (via Aftman global) + Studio MCP + GitHub (`https://github.com/ItsFoina/ai-slop-simulator.git`)
 
 ---
@@ -67,12 +67,15 @@
   - Membuat [ShopShowcaseBuilder.luau](file:///d:/roblox/src/shared/ShopShowcaseBuilder.luau) (`BuildPedestal`, `BuildPCPartModel` untuk 6 kategori part, `BuildServerModel` berskala fit-to-pedestal `2.6` stud, `BuildWorkerModel` untuk 5 role beserta properti, dan `BuildPotionModel` dengan halo ring & crystal tier 2–3).
   - Membuat [ShopShowcaseCamera.luau](file:///d:/roblox/src/client/Client/ShopShowcaseCamera.luau) (kamera zoom-in ke meja counter tanpa avatar lokal `LocalTransparencyModifier = 1`, auto-spin + drag horizontal, menyembunyikan properti statis `Prop*`/`Bottle_*`/`NeonTrim` saat aktif & memulihkannya saat keluar) serta [ShopShowcaseUI.luau](file:///d:/roblox/src/client/Client/ShopShowcaseUI.luau) (`AISlopShopShowcase` dengan menu kategori kiri dinamis, panah `<` / `>` & `[A]/[D]/[Esc]`, serta `ItemDock` bawah untuk `BUY`/`HIRE`/`PLACE`) dan menyambungkannya ke ke-4 stasiun di [ClientMain.client.luau](file:///d:/roblox/src/client/ClientMain.client.luau).
   - Lolos **`rojo build`** (`exit 0`), sync **48 script**, tersimpan ke Cloud **v70**, dan lolos Playtest QA Studio pada seluruh 4 toko: `PCShopCounter` (`Showcase_case_office` + ganti kategori `Cat_VGA` + 2x `NextButton` → `RTX 5090 AI Titan` `BUY $2.3K`, `Owned: x0 -> x1`, `Cash -2,300`, exit memulihkan HUD/kamera/avatar/`PropMonitor`), `PotionShopCounter` (`Cat_SpeedMaker` → `Speed Maker II` + `HaloRing1`, `BUY $10K` `In Bag: x1`, exit memulihkan `Bottle_Cash`), `WorkerHireCounter` (`Showcase_intern`), `ServerShopCounter` (`Showcase_mini_server` `SrvMaxDim = 2.60`), inspeksi 3 screenshot (`Showcase_PCParts_Case`, `Showcase_PCParts_VGA`, `Showcase_PotionLab`), dan `0` error Luau game baru di console.
+- [x] **In-Showroom Purchase Feedback Banner & Celebrate Pulse — (v73):**
+  - Menambahkan `PlayPurchaseCelebrate()` (lompatan + putaran ekstra 3D model 0.42s) di [ShopShowcaseCamera.luau](file:///d:/roblox/src/client/Client/ShopShowcaseCamera.luau) serta `FeedbackBanner` (`#39FF88` sukses / `#FF5A5F` error di atas `ItemDock`), pop `buyButtonScale`, & `shakeBuyButton()` di [ShopShowcaseUI.luau](file:///d:/roblox/src/client/Client/ShopShowcaseUI.luau).
+  - Lolos **`rojo build`** (`exit 0`), sync **48 script**, tersimpan ke Cloud **v73**, dan lolos Playtest QA Studio (`Bought Omega Singularity Case!` hijau + lompatan model, `Need 73.47M more Cash` merah saat Cash kurang, inspeksi 2 screenshot `Showcase_PurchaseFeedback` & `Showcase_ErrorFeedback`, dan `0` error Luau game baru di console).
 
 ---
 
 ## Sedang Dikerjakan
 
-- **3D Interactive Shop Showcase Selesai (`v70`):** Ke-4 toko Town Hub (`PC PARTS STORE`, `SERVER STORE`, `HIRE STAFF`, dan `POTION LAB`) kini memakai *showroom* kamera 3D interaktif lengkap dengan pedestal berputar, menu kategori samping, dan panah `<` / `>` tanpa mengubah `SCHEMA_VERSION = 12` maupun `33` Remote.
+- **In-Showroom Purchase Feedback Selesai (`v73`):** Banner feedback beli sukses/gagal dan animasi perayaan 3D showroom aktif & teruji lengkap; menunggu konfirmasi desain **Daily Quests, Achievements & Daily Login Rewards**.
 
 ---
 

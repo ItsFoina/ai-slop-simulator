@@ -29,6 +29,7 @@ type StationMeta = {
 local RENDER_BIND_NAME = "AISlopShopShowcaseCamera"
 local PREVIEW_FOLDER_NAME = "AISlopShopPreview"
 local AUTO_SPIN_SPEED_RAD = math.rad(28)
+local CELEBRATE_DURATION = 0.42
 
 local STATION_META: { [StationKind]: StationMeta } = {
 	PCParts = {
@@ -86,6 +87,7 @@ local currentPitchDeg = 14
 local targetPitchDeg = 14
 local spinAngleRad = 0
 local spawnElapsed = 0
+local celebrateTimer = 0
 
 local dragging = false
 local dragInput: InputObject? = nil
@@ -232,13 +234,26 @@ local function updatePreviewTransform(dt: number)
 	if not dragging then
 		spinAngleRad += AUTO_SPIN_SPEED_RAD * dt
 	end
+	local celebrateHop = 0
+	if celebrateTimer > 0 then
+		celebrateTimer = math.max(0, celebrateTimer - dt)
+		local progress = 1 - (celebrateTimer / CELEBRATE_DURATION)
+		celebrateHop = math.sin(progress * math.pi) * 0.45
+		spinAngleRad += math.rad(420) * dt
+	end
 	spawnElapsed += dt
 	local bobOffset = math.sin(spawnElapsed * 2.2) * 0.04
 	local popOffset = math.max(0, 1 - math.min(1, spawnElapsed * 6)) * -0.18
 	local targetCF = activePedestalCF
-		* CFrame.new(0, 0.22 + bobOffset + popOffset, 0)
+		* CFrame.new(0, 0.22 + bobOffset + popOffset + celebrateHop, 0)
 		* CFrame.Angles(0, spinAngleRad, 0)
 	currentPreviewModel:PivotTo(targetCF)
+end
+
+function ShopShowcaseCamera.PlayPurchaseCelebrate()
+	if isActive then
+		celebrateTimer = CELEBRATE_DURATION
+	end
 end
 
 local function updateCameraFrame(dt: number)
@@ -393,6 +408,7 @@ function ShopShowcaseCamera.Enter(station: StationKind): boolean
 	currentPitchDeg = meta.PitchDeg
 	spinAngleRad = 0
 	spawnElapsed = 0
+	celebrateTimer = 0
 
 	savedCameraType = cam.CameraType
 	savedCameraSubject = cam.CameraSubject
@@ -461,6 +477,7 @@ function ShopShowcaseCamera.Exit()
 	activeMeta = nil
 	dragging = false
 	dragInput = nil
+	celebrateTimer = 0
 
 	pcall(function()
 		RunService:UnbindFromRenderStep(RENDER_BIND_NAME)

@@ -1,6 +1,7 @@
 --!strict
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
@@ -116,7 +117,13 @@ local statLabel: TextLabel
 local descLabel: TextLabel
 local buyButton: TextButton
 local buyStroke: UIStroke
+local buyButtonScale: UIScale
 local placeButton: TextButton
+
+local feedbackBanner: Frame
+local feedbackStroke: UIStroke
+local feedbackLabel: TextLabel
+local feedbackScale: UIScale
 
 local callbacks: ShowcaseCallbacks? = nil
 local currentState: { [string]: any }? = nil
@@ -126,6 +133,7 @@ local currentEntries: { ShowcaseEntry } = {}
 local currentIndex = 1
 local actionInFlight = false
 local isOpen = false
+local feedbackToken = 0
 local viewportConn: RBXScriptConnection? = nil
 
 local function addCorner(parent: Instance, radius: number)
@@ -310,6 +318,11 @@ local function refreshDeviceAndLayout()
 
 	itemDock.Size = if compact then UDim2.new(0.94, 0, 0, 124) else UDim2.fromOffset(448, 124)
 	itemDock.Position = if compact then UDim2.new(0.5, 0, 1, -10) else UDim2.new(0.5, 0, 1, -14)
+
+	if feedbackBanner then
+		feedbackBanner.Size = if compact then UDim2.new(0.86, 0, 0, 32) else UDim2.fromOffset(320, 34)
+		feedbackBanner.Position = UDim2.new(0.5, 0, 1, if compact then -140 else -148)
+	end
 end
 
 local function refreshPurchaseBarOnly()
@@ -485,6 +498,47 @@ local function stepIndex(delta: number)
 	showCurrentEntry(true)
 end
 
+local function showFeedback(message: string, isError: boolean)
+	if not feedbackBanner or not feedbackStroke or not feedbackLabel or not feedbackScale then
+		return
+	end
+	feedbackToken += 1
+	local myToken = feedbackToken
+	local hex = if isError then "#FF5A5F" else "#39FF88"
+	feedbackStroke.Color = Color3.fromHex(hex)
+	feedbackLabel.TextColor3 = Color3.fromHex(hex)
+	feedbackLabel.Text = message
+	feedbackScale.Scale = 0.85
+	feedbackBanner.Visible = true
+	TweenService:Create(feedbackScale, TweenInfo.new(0.14, Enum.EasingStyle.Back, Enum.EasingDirection.Out), {
+		Scale = 1,
+	}):Play()
+
+	task.delay(1.8, function()
+		if feedbackToken == myToken and feedbackBanner and feedbackBanner.Parent then
+			feedbackBanner.Visible = false
+		end
+	end)
+end
+
+local function shakeBuyButton()
+	if not buyButton then
+		return
+	end
+	task.spawn(function()
+		for _, offset in { -6, 6, -4, 4, 0 } do
+			if not buyButton or not buyButton.Parent then
+				return
+			end
+			buyButton.Position = UDim2.new(0, offset, 1, 0)
+			task.wait(0.036)
+		end
+		if buyButton and buyButton.Parent then
+			buyButton.Position = UDim2.new(0, 0, 1, 0)
+		end
+	end)
+end
+
 local function handleBuyActivated()
 	if not isOpen or actionInFlight or not callbacks or #currentEntries == 0 then
 		return
@@ -495,17 +549,45 @@ local function handleBuyActivated()
 	end
 
 	actionInFlight = true
+	local res: { [string]: any }? = nil
 	if entry.Kind == "PCParts" and callbacks.OnBuyPCPart then
-		callbacks.OnBuyPCPart(entry.Id)
+		res = callbacks.OnBuyPCPart(entry.Id)
 	elseif entry.Kind == "Servers" then
-		callbacks.OnBuyItem(entry.Id)
+		res = callbacks.OnBuyItem(entry.Id)
 	elseif entry.Kind == "Workers" then
-		callbacks.OnHireWorker(entry.Id)
+		res = callbacks.OnHireWorker(entry.Id)
 	elseif entry.Kind == "Potions" and callbacks.OnBuyPotion then
-		callbacks.OnBuyPotion(entry.Id)
+		res = callbacks.OnBuyPotion(entry.Id)
 	end
 	actionInFlight = false
 	refreshPurchaseBarOnly()
+
+	if typeof(res) == "table" and res.Success == true then
+		local msg: string
+		if entry.Kind == "Workers" then
+			if typeof(res.Worker) == "table" and res.Worker.Name then
+				msg = "Hired " .. tostring(res.Worker.Name) .. " (" .. entry.Name .. ")!"
+			else
+				msg = "Hired " .. entry.Name .. "!"
+			end
+		else
+			msg = "Bought " .. entry.Name .. "!"
+		end
+		showFeedback(msg, false)
+		ShopShowcaseCamera.PlayPurchaseCelebrate()
+		if buyButtonScale then
+			buyButtonScale.Scale = 1.05
+			TweenService:Create(buyButtonScale, TweenInfo.new(0.14, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+				Scale = 1,
+			}):Play()
+		end
+	else
+		local errMsg = if typeof(res) == "table" and res.Message
+			then tostring(res.Message)
+			else "Could not complete purchase"
+		showFeedback(errMsg, true)
+		shakeBuyButton()
+	end
 end
 
 local function buildUI()
@@ -806,6 +888,9 @@ local function buildUI()
 	buyStroke = addStroke(buyButton, "#FFFFFF", 1.4)
 	addTextConstraint(buyButton, 12, 17)
 	buyButton.Parent = itemDock
+	buyButtonScale = Instance.new("UIScale")
+	buyButtonScale.Scale = 1
+	buyButtonScale.Parent = buyButton
 	buyButton.Activated:Connect(handleBuyActivated)
 
 	placeButton = Instance.new("TextButton")
@@ -832,6 +917,36 @@ local function buildUI()
 		ShopShowcaseUI.Close()
 		callbacks.OnPlaceNow(entry.Id)
 	end)
+
+	-- Floating In-Showroom Purchase Feedback Banner
+	feedbackBanner = Instance.new("Frame")
+	feedbackBanner.Name = "FeedbackBanner"
+	feedbackBanner.AnchorPoint = Vector2.new(0.5, 1)
+	feedbackBanner.Position = UDim2.new(0.5, 0, 1, -148)
+	feedbackBanner.Size = UDim2.fromOffset(320, 34)
+	feedbackBanner.BackgroundColor3 = Color3.fromHex("#141923")
+	feedbackBanner.BackgroundTransparency = 0.06
+	feedbackBanner.Visible = false
+	addCorner(feedbackBanner, 10)
+	feedbackStroke = addStroke(feedbackBanner, "#39FF88", 1.8)
+	feedbackBanner.Parent = modalGui
+
+	feedbackScale = Instance.new("UIScale")
+	feedbackScale.Scale = 1
+	feedbackScale.Parent = feedbackBanner
+
+	feedbackLabel = Instance.new("TextLabel")
+	feedbackLabel.Name = "FeedbackLabel"
+	feedbackLabel.Position = UDim2.fromOffset(10, 2)
+	feedbackLabel.Size = UDim2.new(1, -20, 1, -4)
+	feedbackLabel.BackgroundTransparency = 1
+	feedbackLabel.Font = Enum.Font.GothamBlack
+	feedbackLabel.Text = ""
+	feedbackLabel.TextColor3 = Color3.fromHex("#39FF88")
+	feedbackLabel.TextTruncate = Enum.TextTruncate.AtEnd
+	feedbackLabel.TextScaled = true
+	addTextConstraint(feedbackLabel, 11, 16)
+	feedbackLabel.Parent = feedbackBanner
 end
 
 local function bindViewport()
@@ -914,6 +1029,10 @@ function ShopShowcaseUI.Open(station: StationKind)
 
 	isOpen = true
 	activeStation = station
+	feedbackToken += 1
+	if feedbackBanner then
+		feedbackBanner.Visible = false
+	end
 	stationTitleLabel.Text = titleInfo.Title
 	headerStroke.Color = Color3.fromHex(titleInfo.AccentHex)
 	categoryStroke.Color = Color3.fromHex(titleInfo.AccentHex)
@@ -937,6 +1056,10 @@ function ShopShowcaseUI.Close()
 	end
 	isOpen = false
 	activeStation = nil
+	feedbackToken += 1
+	if feedbackBanner then
+		feedbackBanner.Visible = false
+	end
 	if modalGui then
 		modalGui.Enabled = false
 	end
