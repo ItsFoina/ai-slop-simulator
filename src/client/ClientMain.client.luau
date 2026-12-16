@@ -9,6 +9,7 @@ local Client = script.Parent:WaitForChild("Client")
 local HUDController = require(Client:WaitForChild("HUDController"))
 local ShopController = require(Client:WaitForChild("ShopController"))
 local PotionShopController = require(Client:WaitForChild("PotionShopController"))
+local ShopShowcaseUI = require(Client:WaitForChild("ShopShowcaseUI"))
 local BuildCameraController = require(Client:WaitForChild("BuildCameraController"))
 local WorkerManagerController = require(Client:WaitForChild("WorkerManagerController"))
 local RebirthController = require(Client:WaitForChild("RebirthController"))
@@ -50,6 +51,7 @@ local function applySnapshot(state: { [string]: any })
 	HUDController.ApplyState(state)
 	ShopController.ApplyState(state)
 	PotionShopController.ApplyState(state)
+	ShopShowcaseUI.ApplyState(state)
 	BuildCameraController.ApplyState(state)
 	WorkerManagerController.ApplyState(state)
 	RebirthController.ApplyState(state)
@@ -145,6 +147,9 @@ local function onWorkersRequested()
 	if PotionShopController.IsOpen() then
 		PotionShopController.Close()
 	end
+	if ShopShowcaseUI.IsOpen() then
+		ShopShowcaseUI.Close()
+	end
 	if RebirthController.IsOpen() then
 		RebirthController.Close()
 	end
@@ -180,6 +185,9 @@ local function onBuildRequested()
 	end
 	if PotionShopController.IsOpen() then
 		PotionShopController.Close()
+	end
+	if ShopShowcaseUI.IsOpen() then
+		ShopShowcaseUI.Close()
 	end
 	if WorkerManagerController.IsOpen() then
 		WorkerManagerController.Close()
@@ -219,6 +227,9 @@ local function onRebirthRequested()
 	if PotionShopController.IsOpen() then
 		PotionShopController.Close()
 	end
+	if ShopShowcaseUI.IsOpen() then
+		ShopShowcaseUI.Close()
+	end
 	if WorkerManagerController.IsOpen() then
 		WorkerManagerController.Close()
 	end
@@ -254,6 +265,9 @@ local function onSkillsRequested()
 	if PotionShopController.IsOpen() then
 		PotionShopController.Close()
 	end
+	if ShopShowcaseUI.IsOpen() then
+		ShopShowcaseUI.Close()
+	end
 	if WorkerManagerController.IsOpen() then
 		WorkerManagerController.Close()
 	end
@@ -288,6 +302,9 @@ local function onInventoryRequested()
 	end
 	if PotionShopController.IsOpen() then
 		PotionShopController.Close()
+	end
+	if ShopShowcaseUI.IsOpen() then
+		ShopShowcaseUI.Close()
 	end
 	if WorkerManagerController.IsOpen() then
 		WorkerManagerController.Close()
@@ -327,6 +344,9 @@ local function onTeleportRequested(target: "Base" | "Lobby")
 	end
 	if PotionShopController.IsOpen() then
 		PotionShopController.Close()
+	end
+	if ShopShowcaseUI.IsOpen() then
+		ShopShowcaseUI.Close()
 	end
 	if WorkerManagerController.IsOpen() then
 		WorkerManagerController.Close()
@@ -382,6 +402,9 @@ local function onWorkstationRequested(plot: Model)
 	if PotionShopController.IsOpen() then
 		PotionShopController.Close()
 	end
+	if ShopShowcaseUI.IsOpen() then
+		ShopShowcaseUI.Close()
+	end
 	if WorkerManagerController.IsOpen() then
 		WorkerManagerController.Close()
 	end
@@ -419,6 +442,9 @@ local function onOperatorRequested(plot: Model)
 	end
 	if PotionShopController.IsOpen() then
 		PotionShopController.Close()
+	end
+	if ShopShowcaseUI.IsOpen() then
+		ShopShowcaseUI.Close()
 	end
 	if WorkerManagerController.IsOpen() then
 		WorkerManagerController.Close()
@@ -715,6 +741,7 @@ end
 local function onPlaceNowRequested(itemId: string)
 	ShopController.Close()
 	PotionShopController.Close()
+	ShopShowcaseUI.Close()
 	InventoryController.Close()
 	if not WorldSignifierController.HasOwnedPlot() then
 		HUDController.ShowToast("Setting up your office...", true)
@@ -991,6 +1018,16 @@ ShopController.Init({
 PotionShopController.Init({
 	OnBuyPotion = onBuyPotionRequested,
 })
+ShopShowcaseUI.Init({
+	OnBuyItem = onBuyItemRequested,
+	OnBuyPCPart = onBuyPCPartRequested,
+	OnHireWorker = onHireWorkerRequested,
+	OnBuyPotion = onBuyPotionRequested,
+	OnPlaceNow = onPlaceNowRequested,
+	OnOpenChanged = function(isOpen: boolean)
+		HUDController.SetVisible(not isOpen)
+	end,
+})
 WorkerManagerController.Init({
 	OnStartAssignMode = function(workerId: string)
 		if not hasPlacedPC() then
@@ -1113,11 +1150,7 @@ TownHubController.Init({
 		if PotionShopController.IsOpen() then
 			PotionShopController.Close()
 		end
-		if station == "Potions" then
-			PotionShopController.Open()
-		else
-			ShopController.Open(station)
-		end
+		ShopShowcaseUI.Open(station)
 		if latestState.OnboardingStep == 3 then
 			Remotes.CompleteShopOnboarding:FireServer()
 		end
@@ -1125,9 +1158,10 @@ TownHubController.Init({
 	OnCloseStation = function()
 		ShopController.Close()
 		PotionShopController.Close()
+		ShopShowcaseUI.Close()
 	end,
 	IsStationOpen = function(): boolean
-		return ShopController.IsOpen() or PotionShopController.IsOpen()
+		return ShopShowcaseUI.IsOpen()
 	end,
 	OnUploadPadTriggered = onUploadRequested,
 })
@@ -1238,7 +1272,7 @@ end)
 
 -- Desktop convenience shortcuts: [B] Build, [R] Workers, [T] Rebirth, [K] Skills, [I] Inventory
 UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: boolean)
-	if gameProcessed or WorkstationCameraController.IsActive() then
+	if gameProcessed or WorkstationCameraController.IsActive() or ShopShowcaseUI.IsOpen() then
 		return
 	end
 	if UserInputService.PreferredInput ~= Enum.PreferredInput.KeyboardAndMouse then

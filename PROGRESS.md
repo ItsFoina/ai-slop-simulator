@@ -1,7 +1,7 @@
 # PROGRESS.md — AI Slop Simulator
 
 - **Place:** `slop simulator` (`placeId: 79726775281619`, `universeId: 10785761110`)
-- **Versi Cloud Terakhir:** **v65** (`TeamCreate`)
+- **Versi Cloud Terakhir:** **v70** (`TeamCreate`)
 - **Toolchain Lokal:** Rojo **`v7.7.1`** (via Aftman global) + Studio MCP + GitHub (`https://github.com/ItsFoina/ai-slop-simulator.git`)
 
 ---
@@ -63,12 +63,16 @@
   - Menambahkan `RequestTeleport` di `ReplicatedStorage.Remotes` (**33 Remote**) & [Remotes.luau](file:///d:/roblox/src/shared/Remotes.luau), fungsi `TeleportPlayerToBase` & `TeleportPlayerToLobby` di [PlotService.luau](file:///d:/roblox/src/server/Services/PlotService.luau) (reset velocity, validasi plot/SpawnLocation/`HubCenterPad`), serta `HandleTeleport` dengan cooldown `1.5s`, validasi target `Base`/`Lobby`, & keluar paksa `PCWorkService` di [EconomyService.luau](file:///d:/roblox/src/server/Services/EconomyService.luau).
   - Menambahkan strip `TeleportBar` dengan 2 tombol responsif (`BaseButton` `#38E8FF` & `LobbyButton` `#FFD147`) di [HUDController.luau](file:///d:/roblox/src/client/Client/HUDController.luau) serta pengkabelan tutup modal & anti-spam di [ClientMain.client.luau](file:///d:/roblox/src/client/ClientMain.client.luau).
   - Lolos **`rojo build`** (`exit 0`), sync **45 script**, tersimpan ke Cloud **v65**, dan lolos Playtest QA Studio (`LobbyButton` memindahkan karakter ke `(0, 3.36, 10)` jarak `0.64` stud dari lobi, `COOLDOWN` `1.5s` & `INVALID_TARGET` ditolak server, `BaseButton` mengembalikan ke `PlotSpawn` `(-64, 4, -144)` jarak `0.00` stud, inspeksi screenshot `TP_HUD_Lobby`, `0` error Luau baru di console).
+- [x] **3D Interactive Town Shop & Potion Lab Showcase (`ShopShowcaseUI` + `ShopShowcaseCamera`) — (v70):**
+  - Membuat [ShopShowcaseBuilder.luau](file:///d:/roblox/src/shared/ShopShowcaseBuilder.luau) (`BuildPedestal`, `BuildPCPartModel` untuk 6 kategori part, `BuildServerModel` berskala fit-to-pedestal `2.6` stud, `BuildWorkerModel` untuk 5 role beserta properti, dan `BuildPotionModel` dengan halo ring & crystal tier 2–3).
+  - Membuat [ShopShowcaseCamera.luau](file:///d:/roblox/src/client/Client/ShopShowcaseCamera.luau) (kamera zoom-in ke meja counter tanpa avatar lokal `LocalTransparencyModifier = 1`, auto-spin + drag horizontal, menyembunyikan properti statis `Prop*`/`Bottle_*`/`NeonTrim` saat aktif & memulihkannya saat keluar) serta [ShopShowcaseUI.luau](file:///d:/roblox/src/client/Client/ShopShowcaseUI.luau) (`AISlopShopShowcase` dengan menu kategori kiri dinamis, panah `<` / `>` & `[A]/[D]/[Esc]`, serta `ItemDock` bawah untuk `BUY`/`HIRE`/`PLACE`) dan menyambungkannya ke ke-4 stasiun di [ClientMain.client.luau](file:///d:/roblox/src/client/ClientMain.client.luau).
+  - Lolos **`rojo build`** (`exit 0`), sync **48 script**, tersimpan ke Cloud **v70**, dan lolos Playtest QA Studio pada seluruh 4 toko: `PCShopCounter` (`Showcase_case_office` + ganti kategori `Cat_VGA` + 2x `NextButton` → `RTX 5090 AI Titan` `BUY $2.3K`, `Owned: x0 -> x1`, `Cash -2,300`, exit memulihkan HUD/kamera/avatar/`PropMonitor`), `PotionShopCounter` (`Cat_SpeedMaker` → `Speed Maker II` + `HaloRing1`, `BUY $10K` `In Bag: x1`, exit memulihkan `Bottle_Cash`), `WorkerHireCounter` (`Showcase_intern`), `ServerShopCounter` (`Showcase_mini_server` `SrvMaxDim = 2.60`), inspeksi 3 screenshot (`Showcase_PCParts_Case`, `Showcase_PCParts_VGA`, `Showcase_PotionLab`), dan `0` error Luau game baru di console.
 
 ---
 
 ## Sedang Dikerjakan
 
-- **Slices I1–I2 & Quick Teleport Selesai (`v65`):** Fitur Inventory (`BAG [I]`), Potion Boosts (`POTION LAB`), dan tombol Quick Teleport `BASE` / `LOBBY` aktif & teruji lengkap.
+- **3D Interactive Shop Showcase Selesai (`v70`):** Ke-4 toko Town Hub (`PC PARTS STORE`, `SERVER STORE`, `HIRE STAFF`, dan `POTION LAB`) kini memakai *showroom* kamera 3D interaktif lengkap dengan pedestal berputar, menu kategori samping, dan panah `<` / `>` tanpa mengubah `SCHEMA_VERSION = 12` maupun `33` Remote.
 
 ---
 

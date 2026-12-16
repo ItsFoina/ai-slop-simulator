@@ -1,6 +1,6 @@
 # ARCHITECTURE.md — AI Slop Simulator
 
-> **Status Sinkronisasi:** Seluruh **45 script `.luau`** telah disinkronkan antara workspace lokal `src/` (via Rojo `v7.7.1`, [default.project.json](file:///d:/roblox/default.project.json) dengan `$ignoreUnknownInstances: true`) dan Roblox Studio Cloud (**v65**). File lokal di `src/` merupakan **Source of Truth** kode.
+> **Status Sinkronisasi:** Seluruh **48 script `.luau`** telah disinkronkan antara workspace lokal `src/` (via Rojo `v7.7.1`, [default.project.json](file:///d:/roblox/default.project.json) dengan `$ignoreUnknownInstances: true`) dan Roblox Studio Cloud (**v70**). File lokal di `src/` merupakan **Source of Truth** kode.
 
 ---
 
@@ -16,13 +16,14 @@ d:\roblox\
 ├── ROADMAP.md                  # Indeks Vertical Slices MVP
 ├── design/                     # DESIGN.md & UI brief mvp-core-ui
 ├── roadmap/                    # PRD.md & spesifikasi slice 01..07
-└── src/                        # Kode .luau lokal (Source of Truth — 45 file)
+└── src/                        # Kode .luau lokal (Source of Truth — 48 file)
     ├── shared/                 -> ReplicatedStorage.Shared
     │   ├── ItemCatalog.luau    # Katalog 15 tier Servers (BaseMaxSlop 150; T1..T15 mini_server..omega_server: +400..+2.5B Slop, +20%..+420%, suffix Q)
     │   ├── PCPartData.luau     # Data tabel ringkas 90 PC Parts (6 kategori × 15 tier) & 15 palet warna visual TierPalette
     │   ├── PCPartCatalog.luau  # Generator katalog 90 PC Parts (T1 550..T15 900M), Watt, stat rakitan & helper CustomPC
     │   ├── PCVisualBuilder.luau# Pembangun model 3D Case mid-tower berskala Tier 1..15 (rail, underglow, apex crest, AIO ring, emblem VGA)
     │   ├── ServerVisualBuilder.luau # Pembangun model 3D 15 Server lintas 5 siluet tier + PromptAnchor & Neon untuk fault visual
+    │   ├── ShopShowcaseBuilder.luau # Pembangun pedestal & model preview 3D (6 kategori PC Parts, Servers berskala, 5 figurin Worker, & 3 tier Potion)
     │   ├── WorkerConfig.luau   # 5 role Worker (Intern 500 / Prompt Eng 5.5K / AI Architect 28K + PC Tech 12K & Server Eng 22K), roster max 15, XP kuadratik Lv.1..20
     │   ├── GridConfig.luau     # Grid 15 slot (1..5 PC kiri, 6..10 PC kanan, 11..15 Server tengah), validasi tipe, stat CustomPC, Overclock, BrokenSlots, LLM StorageMultiplier & SkillTreeConfig (Click/Worker/Slop/Storage)
     │   ├── OverclockConfig.luau# 3 mode Overclock (Off +0%, Turbo +40%, Extreme +85%), peluang rusak PC/Server (0.007 base), & durasi/jarak Operator Desk & Repair
@@ -50,7 +51,9 @@ d:\roblox\
         └── Client/
             ├── HUDController.luau                 # Top strip (Cash/Slop/Trend), TeleportBar (BASE & LOBBY), ActiveBoostsBar (timer pill Cash/Slop/Speed/Luck), tombol BAG [I] (+BagBadge), SKILLS [K] (+badge !), REBIRTH [T] (+badge !), WORKERS [R], BUILD [B] (+badge), objektif, toasts
             ├── InventoryController.luau           # Modal AISlopInventoryModal (BAG [I]): 4 tab (Potions USE/EXTEND/UPGRADE, Parts + 7 filter kategori, Servers, PCs), status IN OFFICE vs tombol PLACE
-            ├── PotionShopController.luau          # Modal AISlopPotionShopModal (POTION LAB): 5 tab filter (All/Cash/Slop/Speed/Luck), 12 kartu potion & stok bag real-time
+            ├── PotionShopController.luau          # Modal AISlopPotionShopModal (POTION LAB legacy/fallback): 5 tab filter, 12 kartu potion
+            ├── ShopShowcaseCamera.luau            # Kamera zoom-in showcase 4 counter Town Hub tanpa avatar lokal, turntable auto-spin/drag, & toggle properti statis
+            ├── ShopShowcaseUI.luau                # Showroom UI AISlopShopShowcase: menu kategori kiri, panah < / > + [A]/[D], & ItemDock (BUY/HIRE/PLACE)
             ├── SkillTreeController.luau           # Modal AISlopSkillTreeModal: header summary pill (Cash/Slop mult + PC/Staff cap), inspector node kanan, & upgrade berbasis Cash
             ├── SkillTreeGraphView.luau            # Canvas graf interaktif scrollable vertikal 620px (14 node & garis penghubung 6 baris × 3 kolom) pada sisi kiri modal
             ├── RebirthController.luau             # Modal AISlopRebirthModal: multiplier saat ini->berikutnya, progres milestone 5/10, CTA Rebirth
@@ -74,9 +77,9 @@ d:\roblox\
 ## 2. Pembagian Domain (Server / Client / Shared) & Aset Studio
 
 ### A. Pembagian Tanggung Jawab Kode
-- **Shared (`ReplicatedStorage.Shared`):** Tabel statis, data katalog 15 tier (`PCPartData`, `ItemCatalog`, `LLMConfig`), builder 3D (`PCVisualBuilder`, `ServerVisualBuilder`) & fungsi murni deterministik (`PCPartCatalog`, `WorkerConfig`, `GridConfig.ComputeProduction`, `OverclockConfig`, `SkillTreeConfig`, `PotionConfig`, `TrendConfig`, `RebirthConfig`) agar kalkulasi server dan preview UI/3D klien selalu identik tanpa duplikasi rumus.
+- **Shared (`ReplicatedStorage.Shared`):** Tabel statis, data katalog 15 tier (`PCPartData`, `ItemCatalog`, `LLMConfig`), builder 3D (`PCVisualBuilder`, `ServerVisualBuilder`, `ShopShowcaseBuilder`) & fungsi murni deterministik (`PCPartCatalog`, `WorkerConfig`, `GridConfig.ComputeProduction`, `OverclockConfig`, `SkillTreeConfig`, `PotionConfig`, `TrendConfig`, `RebirthConfig`) agar kalkulasi server dan preview UI/3D klien selalu identik tanpa duplikasi rumus.
 - **Server (`ServerScriptService`):** Satu-satunya otoritas ekonomi, penempatan grid, pembelian & perakitan PC (`PCBuilderService`), roster/XP Worker (`WorkerService`), pegawai keliling & auto-repair PC/Server (`RoamingStaffService`), sistem Potion & timer aktif (`PotionService`), progresi Rebirth & multiplier (`EconomyService`), Skill Tree permanen & `WalkSpeed` karakter (`SkillTreeConfig` + `SpeedMaker` potion), mode Overclock, upgrade model LLM perusahaan, & kerusakan/perbaikan PC/Server (`OverclockConfig`, `LLMConfig`, `GridService`), status onboarding, kepemilikan plot (`ownerUserId ~= 0`), upgrade tier visual bangunan (`PlotService`), dan jadwal Trend Global. Mengirim snapshot state ke klien melalui `StateSync` dan hasil `RemoteFunction`.
-- **Client (`StarterPlayerScripts`):** Murni input, transisi kamera Build Mode & Workstation Builder (`WorkstationCameraController`, `WorkstationBuilderController`), modal Shop (`PC PARTS STORE` / `SERVER STORE` / `HIRE STAFF`) & `POTION LAB` (`PotionShopController`), Inventory terpadu (`InventoryController`), Worker Manager, Operator Console (`OperatorConsoleController` & `OperatorLLMTab`), Skill Tree (`SkillTreeController` & `SkillTreeGraphView`), & Rebirth (`RebirthController`), animasi HUD/popup pool + strip timer `ActiveBoostsBar`, pembaruan teks `StreetBillboard` & layar `OperatorDesk`, serta pengiriman request aksi ke server. Dilarang menghitung atau menyimpan saldo/inventory secara lokal sebagai sumber kebenaran.
+- **Client (`StarterPlayerScripts`):** Murni input, transisi kamera Build Mode & Workstation Builder (`WorkstationCameraController`, `WorkstationBuilderController`), 3D Showroom Toko Town Hub & Potion Lab (`ShopShowcaseCamera` + `ShopShowcaseUI`), Inventory terpadu (`InventoryController`), Worker Manager, Operator Console (`OperatorConsoleController` & `OperatorLLMTab`), Skill Tree (`SkillTreeController` & `SkillTreeGraphView`), & Rebirth (`RebirthController`), animasi HUD/popup pool + `TeleportBar` + strip timer `ActiveBoostsBar`, pembaruan teks `StreetBillboard` & layar `OperatorDesk`, serta pengiriman request aksi ke server. Dilarang menghitung atau menyimpan saldo/inventory secara lokal sebagai sumber kebenaran.
 
 ### B. Objek & Aset Non-Rojo di Studio (Dikelola via MCP)
 - **`Workspace.Plots.Plot_1..Plot_6`** (`ModelStreamingMode = Persistent`): 6 plot berjarak luas mengelilingi kota (Utara, Selatan, Barat, Timur) mengarah ke Hub. Masing-masing memiliki **15 slot terkategori** di `GridSlots`: `Slot_1..5` (`PC` di sisi tembok kiri menghadap ke dalam), `Slot_6..10` (`PC` di sisi tembok kanan menghadap ke dalam), dan `Slot_11..15` (`Server` berjejer di tengah, label `SlotTag` `SERVER`). Saat kosong tampil sebagai **baseplate hitam (`#111418`)**; saat ditempati memunculkan model **`Building`**, folder dinamis **`RoamingStaff`** (untuk teknisi keliling), dekorasi `Building.UpgradeDecor` Tier `0..4` (`Starter Office` R0, `Neon Studio HQ` R5, `Executive Gold Tower` R10, `Cyber Megacorp` R15, `Quantum Empire HQ` R20+), papan `"@Name • R#"`, dan gedung **`Workstation`** di sebelah kanan (`floor.CFrame * CFrame.new(33, 0, 4)`).
