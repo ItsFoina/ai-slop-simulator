@@ -1,6 +1,6 @@
 # ARCHITECTURE.md — AI Slop Simulator
 
-> **Status Sinkronisasi:** Seluruh **54 script `.luau`** telah disinkronkan antara workspace lokal `src/` (via Rojo `v7.7.1`, [default.project.json](file:///d:/roblox/default.project.json) dengan `$ignoreUnknownInstances: true`) dan Roblox Studio Cloud (**v76**). File lokal di `src/` merupakan **Source of Truth** kode.
+> **Status Sinkronisasi:** Seluruh **54 script `.luau`** telah disinkronkan antara workspace lokal `src/` (via Rojo `v7.7.1`, [default.project.json](file:///d:/roblox/default.project.json) dengan `$ignoreUnknownInstances: true`) dan Roblox Studio Cloud (**v82**). File lokal di `src/` merupakan **Source of Truth** kode.
 
 ---
 

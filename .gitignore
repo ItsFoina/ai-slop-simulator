@@ -18,3 +18,7 @@ sourcemap.json
 Thumbs.db
 Desktop.ini
 .DS_Store
+
+# 3D asset exports (binary models di-import ke Studio, script bpy tetap di-track di Git)
+assets/models/*.glb
+assets/models/*.fbx

@@ -1,7 +1,7 @@
 # PROGRESS.md — AI Slop Simulator
 
 - **Place:** `slop simulator` (`placeId: 79726775281619`, `universeId: 10785761110`)
-- **Versi Cloud Terakhir:** **v76** (`TeamCreate`)
+- **Versi Cloud Terakhir:** **v82** (`TeamCreate`)
 - **Toolchain Lokal:** Rojo **`v7.7.1`** (via Aftman global) + Studio MCP + GitHub (`https://github.com/ItsFoina/ai-slop-simulator.git`)
 
 ---
@@ -79,12 +79,16 @@
 - [x] **Achievements 6 Trek Bronze/Silver/Gold (Tab `ACHIEVEMENTS`) — Slice Q3 (v76):**
   - Menambahkan [AchievementConfig.luau](file:///d:/roblox/src/shared/AchievementConfig.luau) (`6` trek permanen × `3` tier `Bronze`/`Silver`/`Gold` = `18` tier lintas `TotalUploads`, `Rebirths`, `MaxLLMLevel`, `TotalPCBuilds`, `MaxWorkerLevel`, `TotalRepairs` + bonus multiplier `Cash` permanen `+3%/+5%/+10%`), memperluas [QuestService.luau](file:///d:/roblox/src/server/Services/QuestService.luau) (`RecordAchievementStat`, `ClaimAchievement`, `AchievementsClaimable`), migrasi DataStore **`v15`** (`Achievements`) di [DataService.luau](file:///d:/roblox/src/server/Services/DataService.luau), Remote `RequestClaimAchievement` di [Remotes.luau](file:///d:/roblox/src/shared/Remotes.luau) & [EconomyService.luau](file:///d:/roblox/src/server/Services/EconomyService.luau) (`AchievementCashMultiplier` di `UPLOAD` & `StateSync`), serta renderer tab `ACHIEVEMENTS` di [MissionsAchievementsView.luau](file:///d:/roblox/src/client/Client/MissionsAchievementsView.luau), [MissionsController.luau](file:///d:/roblox/src/client/Client/MissionsController.luau), & [ClientMain.client.luau](file:///d:/roblox/src/client/ClientMain.client.luau).
   - Lolos **`rojo build`** (`exit 0`), sync **54 script** & **36 Remote**, tersimpan ke Cloud **v76**, dan lolos Playtest QA Studio (klaim 3 tier `Serial Founder` (`ach_rebirths`, `Rebirths=21`) beruntun via UI menaikkan `Cash 177,169,985 -> 347,256,266`, `Claimed=3/18`, `AchievementCashMultiplier=1.18` (`+18%`), `Bag 14 -> 17`, status berubah ke `GOLD MAX`/`MAXED`, guard `MAX_TIER` & `INCOMPLETE` teruji, inspeksi 2 screenshot, dan `0` error Luau baru di console).
+- [x] **Pipeline Aset 3D & Katalog Progresi Hardware 105 Item (v82):**
+  - Menetapkan arah gaya **Stylized Low-Poly Modern Tech** di [ART_DIRECTION.md](file:///d:/roblox/design/ART_DIRECTION.md), memasang Blender `4.2.9 LTS` di `D:\Apps\Blender\blender.exe`, dan mengarsipkan 7 *concept sheet* resmi (`T1–T15`, dengan Case berisi rangka kosong + kipas bawaan) di `design/references/concept_sheets/`.
+  - Memperbarui seluruh **90 PC Parts** di [PCPartData.luau](file:///d:/roblox/src/shared/PCPartData.luau) (`TrashGPU Refurbished`, `Cardboard Box Rig`, `SlopGod RTX ∞ Celestial`, dll. + `TierPalette` 6 era rarity) dan **15 Server Racks** di [ItemCatalog.luau](file:///d:/roblox/src/shared/ItemCatalog.luau) (`Milk-Crate Router` s.d. `Omega AI Slop Mainframe`) sambil menjaga 100% kompatibilitas ID & ekonomi lama.
+  - Lolos **`rojo build`** (`exit 0`), sync live di Studio, Playtest QA (`CustomPCs=4`, `Ready=true`, `0` error Luau baru di console), dan tersimpan ke Cloud **v82**.
 
 ---
 
 ## Sedang Dikerjakan
 
-- **Rangkaian Misi & Rewards Selesai (`v76`):** Seluruh **Daily Login Rewards (`Q1`)**, **Daily Quests (`Q2`)**, dan **Achievements (`Q3`)** aktif dan teruji penuh di modal `MISSIONS [M]`; siap memilih prioritas berikutnya (**Economy Balancing**, **UI/Visual Polish**, atau **Security/Analytics**).
+- **Katalog Hardware 105 Item Selesai (`v82`):** Nama, ikon, & palet 6 era rarity aktif di game; siap lanjut produksi model 3D low-poly batch pertama via `bpy` headless (`D:\Apps\Blender\blender.exe`).
 
 ---
 
