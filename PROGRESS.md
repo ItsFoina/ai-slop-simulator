@@ -1,7 +1,7 @@
 # PROGRESS.md — AI Slop Simulator
 
 - **Place:** `slop simulator` (`placeId: 79726775281619`, `universeId: 10785761110`)
-- **Versi Cloud Terakhir:** **v74** (`TeamCreate`)
+- **Versi Cloud Terakhir:** **v75** (`TeamCreate`)
 - **Toolchain Lokal:** Rojo **`v7.7.1`** (via Aftman global) + Studio MCP + GitHub (`https://github.com/ItsFoina/ai-slop-simulator.git`)
 
 ---
@@ -73,22 +73,23 @@
 - [x] **Daily Login Rewards (7 Hari) & Modal `MISSIONS [M]` — Slice Q1 (v74):**
   - Menambahkan [QuestConfig.luau](file:///d:/roblox/src/shared/QuestConfig.luau) (`7` hari `LoginDays` terskala produksi + hadiah Potion Tier 1..3), [QuestService.luau](file:///d:/roblox/src/server/Services/QuestService.luau) (otoritas UTC day, anti-double-claim, award `Cash` + `PotionInventory`), migrasi DataStore **`v13`** (`DailyLogin`) di [DataService.luau](file:///d:/roblox/src/server/Services/DataService.luau), Remote `RequestClaimDailyLogin` di [Remotes.luau](file:///d:/roblox/src/shared/Remotes.luau) & [EconomyService.luau](file:///d:/roblox/src/server/Services/EconomyService.luau), serta modal terpadu `AISlopMissionsModal` di [MissionsController.luau](file:///d:/roblox/src/client/Client/MissionsController.luau) + tombol HUD `MISSIONS [M]` dengan badge `!` di [HUDController.luau](file:///d:/roblox/src/client/Client/HUDController.luau) & [ClientMain.client.luau](file:///d:/roblox/src/client/ClientMain.client.luau).
   - Lolos **`rojo build`** (`exit 0`), sync **51 script** & **34 Remote**, tersimpan ke Cloud **v74**, dan lolos Playtest QA Studio (`Cash 43,530,764 -> 54,464,882`, `Bag 9 -> 10`, guard `ALREADY_CLAIMED` teruji, pergantian tab `LOGIN`/`DAILY`/`ACHIEVEMENTS` & toggle `[M]`, serta `0` error Luau baru di console).
+- [x] **Daily Quests & All-Clear Bonus (Tab `DAILY`) — Slice Q2 (v75):**
+  - Memperluas [QuestConfig.luau](file:///d:/roblox/src/shared/QuestConfig.luau) (`6` quest pool harian deterministik per UTC day & `AllClearBonus`), [QuestService.luau](file:///d:/roblox/src/server/Services/QuestService.luau) (`EnsureDailyQuestsFresh`, `RecordEvent`, `ClaimDailyQuest`, `DailyClaimable`), migrasi DataStore **`v14`** (`DailyQuests`) di [DataService.luau](file:///d:/roblox/src/server/Services/DataService.luau), Remote `RequestClaimDailyQuest` di [Remotes.luau](file:///d:/roblox/src/shared/Remotes.luau), integrasi `recordQuestEvent` lintas aksi gameplay di [EconomyService.luau](file:///d:/roblox/src/server/Services/EconomyService.luau), serta renderer tab `DAILY` di [MissionsDailyView.luau](file:///d:/roblox/src/client/Client/MissionsDailyView.luau), [MissionsController.luau](file:///d:/roblox/src/client/Client/MissionsController.luau), & [ClientMain.client.luau](file:///d:/roblox/src/client/ClientMain.client.luau).
+  - Lolos **`rojo build`** (`exit 0`), sync **52 script** & **35 Remote**, tersimpan ke Cloud **v75**, dan lolos Playtest QA Studio (`3/3` quest selesai lewat `RequestUsePotion` nyata + Studio `TestOverclock`, klaim individual & `DailyBonusCard` `3/3` menaikkan `Cash 54,464,882 -> 177,169,985`, `PotCash2=2`, `PotLuck1=1`, guard `INCOMPLETE` & `ALREADY_CLAIMED` teruji, `BadgeVis=false`, inspeksi 2 screenshot, dan `0` error Luau baru di console).
 
 ---
 
 ## Sedang Dikerjakan
 
-- **Slice Q1 Selesai (`v74`):** Sistem Daily Login Rewards 7 hari & modal `MISSIONS [M]` aktif dan teruji penuh; siap lanjut ke **Slice Q2 — Daily Quests** setelah konfirmasi user (`"lanjutkan"`).
+- **Slice Q2 Selesai (`v75`):** Sistem Daily Quests (3 misi harian deterministik + 3/3 All-Clear Bonus) di tab `DAILY` aktif & teruji penuh; siap lanjut ke **Slice Q3 — Achievements** setelah konfirmasi user (`"lanjutkan"`).
 
 ---
 
 ## Berikutnya
 
-1. **Slice Q2 — Daily Quests (`Missions` Tab `DAILY`):**
-   - Tracking quest harian reset UTC (mis. Build/Upgrade PC, Upload Slop, Repair Slot, Activate Potion) dengan progress bar real-time, claim server-authoritative (`Cash` + `PotionInventory`), & badge notifikasi di `MISSIONS [M]`.
-2. **Slice Q3 — Achievements (`Missions` Tab `ACHIEVEMENTS`):**
+1. **Slice Q3 — Achievements (`Missions` Tab `ACHIEVEMENTS`):**
    - Daftar milestone permanen lintas Rebirth (Total Uploads, Total Rebirths, Max LLM Tier, Custom PC Builds, Worker Level) dengan reward bertingkat & tracker permanen di DataStore.
-3. **Penyeimbangan Kurva Endgame 15 Tier (`roblox-economy-balancing`):**
+2. **Penyeimbangan Kurva Endgame 15 Tier (`roblox-economy-balancing`):**
    - Menyesuaikan biaya Rebirth / kurva hadiah untuk menopang ekonomi triliunan–kuadriliun dari tier `10..15` PC/Server/LLM/Skill Tree bila diinginkan *playtest tuning*.
 4. **Polish Gameplay, UI & Visual (`roblox-ui-implementation`, `roblox-animation-audio-feedback`, `roblox-asset-pipeline`):**
    - Peningkatan kualitas visual UI, model 3D bangunan/PC/worker, dan audio/VFX polish.

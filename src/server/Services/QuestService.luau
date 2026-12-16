@@ -26,6 +26,57 @@ function QuestService.CanClaimDailyLogin(profile: any, nowSecOpt: number?): bool
 	return QuestService.GetUtcDay(nowSecOpt) > (profile.DailyLogin.LastClaimDay or 0)
 end
 
+local function awardPotions(profile: any, rewards: { QuestConfig.PotionReward })
+	if typeof(profile.PotionInventory) ~= "table" then
+		profile.PotionInventory = {}
+	end
+	for _, reward in rewards do
+		if PotionConfig.GetPotion(reward.Id) and reward.Qty > 0 then
+			profile.PotionInventory[reward.Id] = (profile.PotionInventory[reward.Id] or 0) + reward.Qty
+		end
+	end
+end
+
+function QuestService.EnsureDailyQuestsFresh(profile: any, userId: number, nowSecOpt: number?): boolean
+	if typeof(profile) ~= "table" then
+		return false
+	end
+	local utcDay = QuestService.GetUtcDay(nowSecOpt)
+	local dq = profile.DailyQuests
+	if typeof(dq) ~= "table" or dq.UtcDay ~= utcDay or typeof(dq.Quests) ~= "table" or #dq.Quests ~= QuestConfig.DailyQuestCount then
+		profile.DailyQuests = QuestConfig.GenerateDailyQuestsForDay(utcDay, userId)
+		return true
+	end
+	return false
+end
+
+function QuestService.RecordEvent(
+	profile: any,
+	userId: number,
+	eventType: QuestConfig.QuestEventType,
+	amountOpt: number?
+): (boolean, { QuestConfig.DailyQuestDef })
+	local changed = QuestService.EnsureDailyQuestsFresh(profile, userId)
+	local newlyCompleted: { QuestConfig.DailyQuestDef } = {}
+	local dq = profile.DailyQuests
+	if typeof(dq) ~= "table" or typeof(dq.Quests) ~= "table" then
+		return changed, newlyCompleted
+	end
+
+	local inc = math.max(1, math.floor(amountOpt or 1))
+	for _, entry in dq.Quests do
+		local def = QuestConfig.GetDailyQuest(entry.Id)
+		if def and def.Event == eventType and not entry.Claimed and entry.Progress < def.Target then
+			entry.Progress = math.min(def.Target, entry.Progress + inc)
+			changed = true
+			if entry.Progress >= def.Target then
+				table.insert(newlyCompleted, def)
+			end
+		end
+	end
+	return changed, newlyCompleted
+end
+
 function QuestService.ClaimDailyLogin(
 	profile: any,
 	nowSecOpt: number?
@@ -46,15 +97,7 @@ function QuestService.ClaimDailyLogin(
 		profile.LLMLevel or 1
 	)
 	profile.Cash += cashAward
-
-	if typeof(profile.PotionInventory) ~= "table" then
-		profile.PotionInventory = {}
-	end
-	for _, reward in def.Potions do
-		if PotionConfig.GetPotion(reward.Id) and reward.Qty > 0 then
-			profile.PotionInventory[reward.Id] = (profile.PotionInventory[reward.Id] or 0) + reward.Qty
-		end
-	end
+	awardPotions(profile, def.Potions)
 
 	profile.DailyLogin.LastClaimDay = utcDay
 	profile.DailyLogin.StreakDay = nextDay
@@ -62,10 +105,85 @@ function QuestService.ClaimDailyLogin(
 	return true, nil, def, cashAward, nil
 end
 
-function QuestService.BuildSnapshot(profile: any, serverNow: number): { [string]: any }
+function QuestService.ClaimDailyQuest(
+	profile: any,
+	userId: number,
+	questId: string,
+	nowSecOpt: number?
+): (boolean, string?, string?, number?, string?)
+	QuestService.EnsureDailyQuestsFresh(profile, userId, nowSecOpt)
+	local dq = profile.DailyQuests
+	local slopPerSec = profile.SlopPerSecond or 0
+	local rebirths = profile.Rebirths or 0
+	local llmLevel = profile.LLMLevel or 1
+
+	if questId == QuestConfig.AllClearId then
+		local allDone = (#dq.Quests == QuestConfig.DailyQuestCount)
+		if allDone then
+			for _, entry in dq.Quests do
+				local def = QuestConfig.GetDailyQuest(entry.Id)
+				if not def or entry.Progress < def.Target then
+					allDone = false
+					break
+				end
+			end
+		end
+		if not allDone then
+			return false, "INCOMPLETE", nil, nil, "Complete all 3 Daily Quests first!"
+		end
+		if dq.AllClearClaimed then
+			return false, "ALREADY_CLAIMED", nil, nil, "Daily Bonus already claimed!"
+		end
+
+		local bonus = QuestConfig.AllClearBonus
+		local cashAward = QuestConfig.ComputeScaledQuestCash(
+			bonus.BaseCash,
+			bonus.ScaleMult,
+			slopPerSec,
+			rebirths,
+			llmLevel
+		)
+		profile.Cash += cashAward
+		awardPotions(profile, bonus.Potions)
+		dq.AllClearClaimed = true
+		return true, nil, bonus.Title, cashAward, nil
+	end
+
+	local targetEntry: QuestConfig.DailyQuestEntry? = nil
+	for _, entry in dq.Quests do
+		if entry.Id == questId then
+			targetEntry = entry
+			break
+		end
+	end
+	if not targetEntry then
+		return false, "NOT_FOUND", nil, nil, "Quest not active today"
+	end
+	local def = QuestConfig.GetDailyQuest(targetEntry.Id)
+	if not def then
+		return false, "NOT_FOUND", nil, nil, "Unknown daily quest"
+	end
+	if targetEntry.Claimed then
+		return false, "ALREADY_CLAIMED", nil, nil, "Quest reward already claimed!"
+	end
+	if targetEntry.Progress < def.Target then
+		return false, "INCOMPLETE", nil, nil, "Quest is not completed yet!"
+	end
+
+	local cashAward = QuestConfig.ComputeScaledQuestCash(def.BaseCash, def.ScaleMult, slopPerSec, rebirths, llmLevel)
+	profile.Cash += cashAward
+	awardPotions(profile, { def.Potion })
+	targetEntry.Claimed = true
+
+	return true, nil, def.Title, cashAward, nil
+end
+
+function QuestService.BuildSnapshot(profile: any, serverNow: number, userIdOpt: number?): { [string]: any }
 	local nowUnix = os.time()
 	local utcDay = QuestService.GetUtcDay(nowUnix)
 	local secsLeft = QuestService.GetSecondsUntilNextUtcDay(nowUnix)
+	local uid = userIdOpt or (profile.UserId or 0)
+	QuestService.EnsureDailyQuestsFresh(profile, uid, nowUnix)
 
 	local dl = if typeof(profile.DailyLogin) == "table"
 		then profile.DailyLogin
@@ -115,16 +233,88 @@ function QuestService.BuildSnapshot(profile: any, serverNow: number): { [string]
 		})
 	end
 
+	local dq = profile.DailyQuests :: QuestConfig.DailyQuestsState
+	local questsSnapshot: { { [string]: any } } = {}
+	local completedCount = 0
+	local claimedCount = 0
+	local hasClaimableQuest = false
+
+	for _, entry in dq.Quests do
+		local qDef = QuestConfig.GetDailyQuest(entry.Id)
+		if qDef then
+			local prog = math.clamp(entry.Progress, 0, qDef.Target)
+			local isCompleted = prog >= qDef.Target
+			local isClaimed = entry.Claimed == true
+			local canClaimQuest = isCompleted and not isClaimed
+			if isCompleted then
+				completedCount += 1
+			end
+			if isClaimed then
+				claimedCount += 1
+			end
+			if canClaimQuest then
+				hasClaimableQuest = true
+			end
+
+			local scaledCash = QuestConfig.ComputeScaledQuestCash(
+				qDef.BaseCash,
+				qDef.ScaleMult,
+				slopPerSec,
+				rebirths,
+				llmLevel
+			)
+			table.insert(questsSnapshot, {
+				Id = qDef.Id,
+				Title = qDef.Title,
+				Description = qDef.Description,
+				Event = qDef.Event,
+				Progress = prog,
+				Target = qDef.Target,
+				Completed = isCompleted,
+				Claimed = isClaimed,
+				CanClaim = canClaimQuest,
+				ScaledCash = scaledCash,
+				ScaledCashText = "+" .. ItemCatalog.FormatNumber(scaledCash) .. " Cash",
+				PotionText = QuestConfig.FormatPotionReward(qDef.Potion),
+				AccentHex = qDef.AccentHex,
+			})
+		end
+	end
+
+	local bonus = QuestConfig.AllClearBonus
+	local allClearClaimed = (dq.AllClearClaimed == true)
+	local allClearReady = (#questsSnapshot == QuestConfig.DailyQuestCount and completedCount >= QuestConfig.DailyQuestCount and not allClearClaimed)
+	local allClearCash = QuestConfig.ComputeScaledQuestCash(bonus.BaseCash, bonus.ScaleMult, slopPerSec, rebirths, llmLevel)
+	local allClearPotions: { string } = {}
+	for _, p in bonus.Potions do
+		table.insert(allClearPotions, QuestConfig.FormatPotionReward(p))
+	end
+	local dailyClaimable = hasClaimableQuest or allClearReady
+
 	return {
 		UtcDay = utcDay,
 		NextResetAt = serverNow + secsLeft,
-		HasAnyClaimable = canClaim,
+		LoginClaimable = canClaim,
+		DailyClaimable = dailyClaimable,
+		HasAnyClaimable = canClaim or dailyClaimable,
 		DailyLogin = {
 			LastClaimDay = dl.LastClaimDay or 0,
 			StreakDay = streakDay,
 			NextDay = nextDay,
 			CanClaim = canClaim,
 			Days = days,
+		},
+		DailyQuests = {
+			UtcDay = dq.UtcDay,
+			CompletedCount = completedCount,
+			ClaimedCount = claimedCount,
+			TotalCount = #questsSnapshot,
+			AllClearReady = allClearReady,
+			AllClearClaimed = allClearClaimed,
+			AllClearCash = allClearCash,
+			AllClearCashText = "+" .. ItemCatalog.FormatNumber(allClearCash) .. " Cash",
+			AllClearPotions = allClearPotions,
+			Quests = questsSnapshot,
 		},
 	}
 end

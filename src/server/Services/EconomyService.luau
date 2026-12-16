@@ -28,6 +28,7 @@ local PotionService = require(script.Parent.PotionService)
 local QuestService = require(script.Parent.QuestService)
 
 export type PlayerProfile = {
+	UserId: number,
 	Cash: number,
 	Slop: number,
 	MaxSlop: number,
@@ -50,6 +51,7 @@ export type PlayerProfile = {
 	PotionInventory: { [string]: number },
 	ActivePotions: { [string]: PotionConfig.ActivePotionState },
 	DailyLogin: QuestConfig.DailyLoginState,
+	DailyQuests: QuestConfig.DailyQuestsState,
 	CustomPCs: { [string]: PCPartCatalog.CustomPCRecord },
 	NextPCSeq: number,
 	WorkbenchPC: PCPartCatalog.WorkbenchState,
@@ -155,7 +157,7 @@ local function buildSnapshot(profile: PlayerProfile): { [string]: any }
 		PotionSlopMultiplier = PotionConfig.GetSlopMultiplier(profile.ActivePotions),
 		PotionSpeedMultiplier = PotionConfig.GetSpeedMakerProductionMultiplier(profile.ActivePotions),
 		PotionLuckMultiplier = PotionConfig.GetLuckMultiplier(profile.ActivePotions),
-		Missions = QuestService.BuildSnapshot(profile, workspace:GetServerTimeNow()),
+		Missions = QuestService.BuildSnapshot(profile, workspace:GetServerTimeNow(), profile.UserId),
 		CustomPCs = cloneCustomPCs(profile.CustomPCs),
 		NextPCSeq = profile.NextPCSeq,
 		WorkbenchPC = {
@@ -188,6 +190,25 @@ end
 
 local function syncPlayer(player: Player, profile: PlayerProfile)
 	Remotes.StateSync:FireClient(player, buildSnapshot(profile))
+end
+
+local function recordQuestEvent(
+	player: Player,
+	profile: PlayerProfile,
+	eventType: QuestConfig.QuestEventType,
+	amountOpt: number?
+)
+	local changed, newlyCompleted = QuestService.RecordEvent(profile, profile.UserId, eventType, amountOpt)
+	if changed then
+		DataService.MarkDirty(player.UserId)
+	end
+	for _, def in newlyCompleted do
+		Remotes.FeedbackEvent:FireClient(player, {
+			Type = "Toast",
+			Message = "Daily Quest Ready: " .. def.Title .. "! Claim in MISSIONS [M]",
+			IsError = false,
+		})
+	end
 end
 
 local function applyWalkSpeedToCharacter(character: Model, walkSpeed: number)
@@ -573,6 +594,7 @@ function EconomyService.HandleUpload(player: Player): { [string]: any }
 			profile.OnboardingStep = 3
 		end
 
+		recordQuestEvent(player, profile, "Upload", 1)
 		DataService.MarkDirty(player.UserId)
 		updateLeaderstats(player, profile)
 		PlotService.UpdatePlotCash(player, profile.Cash)
@@ -635,6 +657,7 @@ function EconomyService.HandleBuyItem(player: Player, itemId: any, extraArg: any
 		local newCount = (profile.Inventory[itemDef.Id] or 0) + 1
 		profile.Inventory[itemDef.Id] = newCount
 
+		recordQuestEvent(player, profile, "BuyHardware", 1)
 		DataService.MarkDirty(player.UserId)
 		updateLeaderstats(player, profile)
 		PlotService.UpdatePlotCash(player, profile.Cash)
@@ -675,6 +698,7 @@ function EconomyService.HandleBuyPCPart(player: Player, partId: any, extraArg: a
 			profile.OnboardingStep = 4
 		end
 
+		recordQuestEvent(player, profile, "BuyHardware", 1)
 		DataService.MarkDirty(player.UserId)
 		updateLeaderstats(player, profile)
 		PlotService.UpdatePlotCash(player, profile.Cash)
@@ -780,6 +804,7 @@ function EconomyService.HandleWorkbenchFinish(player: Player, customName: any, e
 			profile.OnboardingStep = 4
 		end
 
+		recordQuestEvent(player, profile, "FinishPC", 1)
 		DataService.MarkDirty(player.UserId)
 		syncPlayer(player, profile)
 
@@ -1089,6 +1114,7 @@ function EconomyService.HandleUpgradeLLM(player: Player, extraArg: any): { [stri
 
 		profile.Cash -= nextTier.Cost
 		profile.LLMLevel = nextTier.Level
+		recordQuestEvent(player, profile, "UpgradeTech", 1)
 		refreshProductionAndSync(player, profile, true)
 		PCWorkService.RefreshSessionStats(player)
 
@@ -1162,6 +1188,7 @@ function EconomyService.HandleUpgradeSkill(player: Player, nodeId: any, extraArg
 		if node.Branch == "Mobility" then
 			EconomyService.ApplyPlayerSkillSpeed(player)
 		end
+		recordQuestEvent(player, profile, "UpgradeTech", 1)
 		refreshProductionAndSync(player, profile, true)
 		PCWorkService.RefreshSessionStats(player)
 
@@ -1242,6 +1269,7 @@ function EconomyService.HandleUsePotion(player: Player, potionId: any, extraArg:
 		end
 
 		EconomyService.ApplyPlayerSkillSpeed(player)
+		recordQuestEvent(player, profile, "UsePotion", 1)
 		refreshProductionAndSync(player, profile, false)
 		PCWorkService.RefreshSessionStats(player)
 
@@ -1341,6 +1369,44 @@ function EconomyService.HandleClaimDailyLogin(player: Player, extraArg: any): { 
 	end)
 end
 
+function EconomyService.HandleClaimDailyQuest(player: Player, questId: any, extraArg: any): { [string]: any }
+	return withPlayerLock(player, function(profile)
+		if extraArg ~= nil then
+			return { Success = false, Code = "INVALID_PAYLOAD", Message = "Invalid quest claim request" }
+		end
+		if typeof(questId) ~= "string" or #questId == 0 or #questId > 40 then
+			return { Success = false, Code = "INVALID_QUEST", Message = "Invalid quest ID" }
+		end
+
+		local ok, errCode, title, cashAward, errMsg = QuestService.ClaimDailyQuest(profile, player.UserId, questId)
+		if not ok or not cashAward then
+			return {
+				Success = false,
+				Code = errCode,
+				Message = errMsg or "Could not claim daily quest reward",
+			}
+		end
+
+		DataService.MarkDirty(player.UserId)
+		updateLeaderstats(player, profile)
+		PlotService.UpdatePlotCash(player, profile.Cash)
+		syncPlayer(player, profile)
+
+		Remotes.FeedbackEvent:FireClient(player, {
+			Type = "Toast",
+			Message = string.format("Claimed %s! +%s Cash", tostring(title or "Quest"), ItemCatalog.FormatNumber(cashAward)),
+			IsError = false,
+		})
+
+		return {
+			Success = true,
+			QuestId = questId,
+			CashAwarded = cashAward,
+			State = buildSnapshot(profile),
+		}
+	end)
+end
+
 function EconomyService.HandleRepairSlot(player: Player, slotIndex: any, extraArg: any): { [string]: any }
 	return withPlayerLock(player, function(profile)
 		if extraArg ~= nil then
@@ -1375,6 +1441,7 @@ function EconomyService.HandleRepairSlot(player: Player, slotIndex: any, extraAr
 		profile.BrokenSlots[slotIndex] = nil
 		GridService.SetSlotFaultVisual(plot, slotIndex, false)
 		PCWorkService.BindSlotPrompt(plot, slotIndex)
+		recordQuestEvent(player, profile, "RepairSlot", 1)
 		refreshProductionAndSync(player, profile, false)
 		PCWorkService.RefreshSessionStats(player)
 
@@ -1704,6 +1771,7 @@ function EconomyService.OnPlayerAdded(player: Player)
 	)
 	local slopPerSec = math.floor(baseRate * PotionConfig.GetCombinedSlopMultiplier(loadedData.ActivePotions) * 100 + 0.5) / 100
 	local profile: PlayerProfile = {
+		UserId = userId,
 		Cash = loadedData.Cash,
 		Slop = math.clamp(loadedData.Slop, 0, maxSlop),
 		MaxSlop = maxSlop,
@@ -1726,6 +1794,7 @@ function EconomyService.OnPlayerAdded(player: Player)
 		PotionInventory = loadedData.PotionInventory,
 		ActivePotions = loadedData.ActivePotions,
 		DailyLogin = loadedData.DailyLogin,
+		DailyQuests = loadedData.DailyQuests,
 		CustomPCs = loadedData.CustomPCs,
 		NextPCSeq = loadedData.NextPCSeq,
 		WorkbenchPC = loadedData.WorkbenchPC,
@@ -1734,6 +1803,9 @@ function EconomyService.OnPlayerAdded(player: Player)
 		LastActionTime = 0,
 		ActionLocked = false,
 	}
+	if QuestService.EnsureDailyQuestsFresh(profile, userId) then
+		DataService.MarkDirty(userId)
+	end
 	profiles[userId] = profile
 
 	if plot then
@@ -1881,6 +1953,10 @@ function EconomyService.Init()
 		return EconomyService.HandleClaimDailyLogin(player, extraArg)
 	end
 
+	Remotes.RequestClaimDailyQuest.OnServerInvoke = function(player: Player, questId: any, extraArg: any)
+		return EconomyService.HandleClaimDailyQuest(player, questId, extraArg)
+	end
+
 	Remotes.RequestWorkbenchInstall.OnServerInvoke = function(player: Player, partId: any, extraArg: any)
 		return EconomyService.HandleWorkbenchInstall(player, partId, extraArg)
 	end
@@ -1982,6 +2058,10 @@ function EconomyService.Init()
 				}
 			elseif action == "roamingStatus" then
 				return RoamingStaffService.GetDebugSummary(targetPlayer.UserId)
+			elseif action == "questEvent" and typeof(arg2) == "string" then
+				recordQuestEvent(targetPlayer, profile, arg2 :: QuestConfig.QuestEventType, 1)
+				syncPlayer(targetPlayer, profile)
+				return { Success = true }
 			end
 			return nil
 		end

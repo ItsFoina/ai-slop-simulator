@@ -409,6 +409,36 @@ local function onClaimDailyLoginRequested(): { [string]: any }
 	return res
 end
 
+local function onClaimDailyQuestRequested(questId: string): { [string]: any }
+	if not latestState or latestState.Ready ~= true then
+		HUDController.ShowToast("Profile is still loading", true)
+		return { Success = false, Message = "Profile is still loading" }
+	end
+	if actionInFlight then
+		return { Success = false, Message = "Action in progress" }
+	end
+
+	actionInFlight = true
+	local ok, res = pcall(function()
+		return Remotes.RequestClaimDailyQuest:InvokeServer(questId)
+	end)
+	actionInFlight = false
+
+	if not ok or typeof(res) ~= "table" then
+		HUDController.ShowToast("Claim failed, try again", true)
+		return { Success = false, Message = "Claim failed" }
+	end
+
+	if res.Success then
+		if res.State then
+			applySnapshot(res.State)
+		end
+	elseif res.Message then
+		HUDController.ShowToast(tostring(res.Message), true)
+	end
+	return res
+end
+
 local function onTeleportRequested(target: "Base" | "Lobby")
 	if WorkstationCameraController.IsActive() then
 		return
@@ -1154,6 +1184,7 @@ InventoryController.Init({
 })
 MissionsController.Init({
 	OnClaimDailyLogin = onClaimDailyLoginRequested,
+	OnClaimDailyQuest = onClaimDailyQuestRequested,
 })
 BuildCameraController.Init({
 	OnPlaceItem = onPlaceItemRequested,

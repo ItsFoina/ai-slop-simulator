@@ -29,6 +29,7 @@ export type PersistedProfile = {
 	PotionInventory: { [string]: number },
 	ActivePotions: { [string]: PotionConfig.ActivePotionState },
 	DailyLogin: QuestConfig.DailyLoginState,
+	DailyQuests: QuestConfig.DailyQuestsState,
 	CustomPCs: { [string]: PCPartCatalog.CustomPCRecord },
 	NextPCSeq: number,
 	WorkbenchPC: PCPartCatalog.WorkbenchState,
@@ -41,7 +42,7 @@ export type PersistedProfile = {
 }
 
 local DATASTORE_NAME = "PlayerProfile_v1"
-local SCHEMA_VERSION = 13
+local SCHEMA_VERSION = 14
 local SESSION_LOCK_TTL = 120
 local AUTOSAVE_INTERVAL = 60
 local MAX_RETRIES = 3
@@ -89,6 +90,7 @@ local function createDefaultProfile(): PersistedProfile
 		PotionInventory = {},
 		ActivePotions = {},
 		DailyLogin = QuestConfig.CreateDefaultDailyLogin(),
+		DailyQuests = QuestConfig.CreateDefaultDailyQuests(),
 		CustomPCs = {},
 		NextPCSeq = 1,
 		WorkbenchPC = {
@@ -305,6 +307,7 @@ local function serializeForStore(runtimeData: any): { [string]: any }
 	local cleanPotionInventory = PotionConfig.SanitizeInventory(runtimeData.PotionInventory)
 	local cleanActivePotions = PotionConfig.SanitizeActivePotions(runtimeData.ActivePotions)
 	local cleanDailyLogin = QuestConfig.SanitizeDailyLogin(runtimeData.DailyLogin)
+	local cleanDailyQuests = QuestConfig.SanitizeDailyQuests(runtimeData.DailyQuests)
 
 	return {
 		SchemaVersion = SCHEMA_VERSION,
@@ -320,6 +323,7 @@ local function serializeForStore(runtimeData: any): { [string]: any }
 		PotionInventory = cleanPotionInventory,
 		ActivePotions = cleanActivePotions,
 		DailyLogin = cleanDailyLogin,
+		DailyQuests = cleanDailyQuests,
 		CustomPCs = cleanCustomPCs,
 		NextPCSeq = nextPCSeq,
 		WorkbenchPC = cleanWorkbench,
@@ -366,6 +370,7 @@ function DataService.SanitizeAndMigrate(raw: any): PersistedProfile
 	clean.PotionInventory = PotionConfig.SanitizeInventory(raw.PotionInventory)
 	clean.ActivePotions = PotionConfig.SanitizeActivePotions(raw.ActivePotions)
 	clean.DailyLogin = QuestConfig.SanitizeDailyLogin(raw.DailyLogin)
+	clean.DailyQuests = QuestConfig.SanitizeDailyQuests(raw.DailyQuests)
 	local sanitizedPCs, nextPCSeq = sanitizeCustomPCs(raw.CustomPCs, raw.NextPCSeq)
 	clean.CustomPCs = sanitizedPCs
 	clean.WorkbenchPC, nextPCSeq = sanitizeWorkbenchPC(raw.WorkbenchPC, nextPCSeq)
