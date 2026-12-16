@@ -62,6 +62,9 @@ local skillsReadyBadge: TextLabel
 local inventoryButton: TextButton
 local inventoryKeyHint: TextLabel
 local bagCountBadge: TextLabel
+local missionsButton: TextButton
+local missionsKeyHint: TextLabel
+local missionsReadyBadge: TextLabel
 local buildButton: TextButton
 local buildKeyHint: TextLabel
 local inventoryBadge: TextLabel
@@ -114,6 +117,9 @@ local function updateKeyHintVisibility()
 	end
 	if inventoryKeyHint then
 		inventoryKeyHint.Visible = isKeyboard
+	end
+	if missionsKeyHint then
+		missionsKeyHint.Visible = isKeyboard
 	end
 	if buildKeyHint then
 		buildKeyHint.Visible = isKeyboard
@@ -227,6 +233,9 @@ function HUDController.SetWorkMode(active: boolean)
 	end
 	if inventoryButton then
 		inventoryButton.Visible = not active
+	end
+	if missionsButton then
+		missionsButton.Visible = not active
 	end
 	if teleportBar then
 		teleportBar.Visible = not active
@@ -557,6 +566,10 @@ function HUDController.ApplyState(state: { [string]: any })
 		skillsReadyBadge.Visible = SkillTreeConfig.CanAffordAny(skillLevels, state.Cash or 0)
 	end
 
+	if missionsReadyBadge then
+		missionsReadyBadge.Visible = typeof(state.Missions) == "table" and state.Missions.HasAnyClaimable == true
+	end
+
 	table.clear(currentActivePotions)
 	if typeof(state.ActivePotions) == "table" then
 		for key, entry in state.ActivePotions do
@@ -574,7 +587,8 @@ function HUDController.Init(
 	onRebirthRequested: (() -> ())?,
 	onSkillsRequested: (() -> ())?,
 	onInventoryRequested: (() -> ())?,
-	onTeleportRequested: ((target: "Base" | "Lobby") -> ())?
+	onTeleportRequested: ((target: "Base" | "Lobby") -> ())?,
+	onMissionsRequested: (() -> ())?
 )
 	local existing = playerGui:FindFirstChild("AISlopHUD")
 	if existing then
@@ -1109,6 +1123,32 @@ function HUDController.Init(
 		UDim2.new(1, -16, 1, -230),
 		UDim2.fromOffset(152, 46)
 	)
+	missionsButton, missionsKeyHint = createThumbButton(
+		screenGui,
+		"MissionsButton",
+		"MISSIONS",
+		"#FF9F1C",
+		"M",
+		Vector2.new(1, 1),
+		UDim2.new(1, -16, 1, -284),
+		UDim2.fromOffset(152, 46)
+	)
+
+	missionsReadyBadge = Instance.new("TextLabel")
+	missionsReadyBadge.Name = "MissionsReadyBadge"
+	missionsReadyBadge.AnchorPoint = Vector2.new(0.5, 0.5)
+	missionsReadyBadge.Position = UDim2.new(0, 6, 0, 4)
+	missionsReadyBadge.Size = UDim2.fromOffset(24, 24)
+	missionsReadyBadge.BackgroundColor3 = Color3.fromHex("#39FF88")
+	missionsReadyBadge.Font = Enum.Font.GothamBold
+	missionsReadyBadge.TextColor3 = Color3.fromHex("#0F172A")
+	missionsReadyBadge.TextScaled = true
+	missionsReadyBadge.Text = "!"
+	missionsReadyBadge.Visible = false
+	addCorner(missionsReadyBadge, 12)
+	addStroke(missionsReadyBadge, "#141923", 2)
+	addTextConstraint(missionsReadyBadge, 11, 16)
+	missionsReadyBadge.Parent = missionsButton
 
 	bagCountBadge = Instance.new("TextLabel")
 	bagCountBadge.Name = "BagBadge"
@@ -1213,6 +1253,11 @@ function HUDController.Init(
 	inventoryButton.Activated:Connect(function()
 		if onInventoryRequested then
 			onInventoryRequested()
+		end
+	end)
+	missionsButton.Activated:Connect(function()
+		if onMissionsRequested then
+			onMissionsRequested()
 		end
 	end)
 

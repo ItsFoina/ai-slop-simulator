@@ -1,7 +1,7 @@
 # PROGRESS.md — AI Slop Simulator
 
 - **Place:** `slop simulator` (`placeId: 79726775281619`, `universeId: 10785761110`)
-- **Versi Cloud Terakhir:** **v73** (`TeamCreate`)
+- **Versi Cloud Terakhir:** **v74** (`TeamCreate`)
 - **Toolchain Lokal:** Rojo **`v7.7.1`** (via Aftman global) + Studio MCP + GitHub (`https://github.com/ItsFoina/ai-slop-simulator.git`)
 
 ---
@@ -70,24 +70,31 @@
 - [x] **In-Showroom Purchase Feedback Banner & Celebrate Pulse — (v73):**
   - Menambahkan `PlayPurchaseCelebrate()` (lompatan + putaran ekstra 3D model 0.42s) di [ShopShowcaseCamera.luau](file:///d:/roblox/src/client/Client/ShopShowcaseCamera.luau) serta `FeedbackBanner` (`#39FF88` sukses / `#FF5A5F` error di atas `ItemDock`), pop `buyButtonScale`, & `shakeBuyButton()` di [ShopShowcaseUI.luau](file:///d:/roblox/src/client/Client/ShopShowcaseUI.luau).
   - Lolos **`rojo build`** (`exit 0`), sync **48 script**, tersimpan ke Cloud **v73**, dan lolos Playtest QA Studio (`Bought Omega Singularity Case!` hijau + lompatan model, `Need 73.47M more Cash` merah saat Cash kurang, inspeksi 2 screenshot `Showcase_PurchaseFeedback` & `Showcase_ErrorFeedback`, dan `0` error Luau game baru di console).
+- [x] **Daily Login Rewards (7 Hari) & Modal `MISSIONS [M]` — Slice Q1 (v74):**
+  - Menambahkan [QuestConfig.luau](file:///d:/roblox/src/shared/QuestConfig.luau) (`7` hari `LoginDays` terskala produksi + hadiah Potion Tier 1..3), [QuestService.luau](file:///d:/roblox/src/server/Services/QuestService.luau) (otoritas UTC day, anti-double-claim, award `Cash` + `PotionInventory`), migrasi DataStore **`v13`** (`DailyLogin`) di [DataService.luau](file:///d:/roblox/src/server/Services/DataService.luau), Remote `RequestClaimDailyLogin` di [Remotes.luau](file:///d:/roblox/src/shared/Remotes.luau) & [EconomyService.luau](file:///d:/roblox/src/server/Services/EconomyService.luau), serta modal terpadu `AISlopMissionsModal` di [MissionsController.luau](file:///d:/roblox/src/client/Client/MissionsController.luau) + tombol HUD `MISSIONS [M]` dengan badge `!` di [HUDController.luau](file:///d:/roblox/src/client/Client/HUDController.luau) & [ClientMain.client.luau](file:///d:/roblox/src/client/ClientMain.client.luau).
+  - Lolos **`rojo build`** (`exit 0`), sync **51 script** & **34 Remote**, tersimpan ke Cloud **v74**, dan lolos Playtest QA Studio (`Cash 43,530,764 -> 54,464,882`, `Bag 9 -> 10`, guard `ALREADY_CLAIMED` teruji, pergantian tab `LOGIN`/`DAILY`/`ACHIEVEMENTS` & toggle `[M]`, serta `0` error Luau baru di console).
 
 ---
 
 ## Sedang Dikerjakan
 
-- **In-Showroom Purchase Feedback Selesai (`v73`):** Banner feedback beli sukses/gagal dan animasi perayaan 3D showroom aktif & teruji lengkap; menunggu konfirmasi desain **Daily Quests, Achievements & Daily Login Rewards**.
+- **Slice Q1 Selesai (`v74`):** Sistem Daily Login Rewards 7 hari & modal `MISSIONS [M]` aktif dan teruji penuh; siap lanjut ke **Slice Q2 — Daily Quests** setelah konfirmasi user (`"lanjutkan"`).
 
 ---
 
 ## Berikutnya
 
-1. **Penyeimbangan Kurva Endgame 15 Tier (`roblox-economy-balancing`):**
+1. **Slice Q2 — Daily Quests (`Missions` Tab `DAILY`):**
+   - Tracking quest harian reset UTC (mis. Build/Upgrade PC, Upload Slop, Repair Slot, Activate Potion) dengan progress bar real-time, claim server-authoritative (`Cash` + `PotionInventory`), & badge notifikasi di `MISSIONS [M]`.
+2. **Slice Q3 — Achievements (`Missions` Tab `ACHIEVEMENTS`):**
+   - Daftar milestone permanen lintas Rebirth (Total Uploads, Total Rebirths, Max LLM Tier, Custom PC Builds, Worker Level) dengan reward bertingkat & tracker permanen di DataStore.
+3. **Penyeimbangan Kurva Endgame 15 Tier (`roblox-economy-balancing`):**
    - Menyesuaikan biaya Rebirth / kurva hadiah untuk menopang ekonomi triliunan–kuadriliun dari tier `10..15` PC/Server/LLM/Skill Tree bila diinginkan *playtest tuning*.
-2. **Polish Gameplay, UI & Visual (`roblox-ui-implementation`, `roblox-animation-audio-feedback`, `roblox-asset-pipeline`):**
+4. **Polish Gameplay, UI & Visual (`roblox-ui-implementation`, `roblox-animation-audio-feedback`, `roblox-asset-pipeline`):**
    - Peningkatan kualitas visual UI, model 3D bangunan/PC/worker, dan audio/VFX polish.
-3. **Keamanan & Instrumentasi Ekonomi (`roblox-security-economy`, `roblox-analytics-instrumentation`):**
+5. **Keamanan & Instrumentasi Ekonomi (`roblox-security-economy`, `roblox-analytics-instrumentation`):**
    - Audit anti-dupe/rate-limit lanjutan dan pelacakan metrik funnel menuju soft launch.
-4. **Fitur Tambahan di Cabang `future_branch` Skill Tree & Kegunaan `Luck` Potion:**
+6. **Fitur Tambahan di Cabang `future_branch` Skill Tree & Kegunaan `Luck` Potion:**
    - Memanfaatkan multiplier `PotionLuckMultiplier` untuk fitur RNG drop / gacha / luck-based berikutnya dan menggantikan placeholder `COMING SOON` di baris 6 graf Skill Tree.
 
 ---

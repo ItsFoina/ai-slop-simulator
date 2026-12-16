@@ -13,6 +13,7 @@ local OverclockConfig = require(Shared:WaitForChild("OverclockConfig"))
 local LLMConfig = require(Shared:WaitForChild("LLMConfig"))
 local SkillTreeConfig = require(Shared:WaitForChild("SkillTreeConfig"))
 local PotionConfig = require(Shared:WaitForChild("PotionConfig"))
+local QuestConfig = require(Shared:WaitForChild("QuestConfig"))
 
 export type PersistedProfile = {
 	SchemaVersion: number,
@@ -27,6 +28,7 @@ export type PersistedProfile = {
 	PartInventory: { [string]: number },
 	PotionInventory: { [string]: number },
 	ActivePotions: { [string]: PotionConfig.ActivePotionState },
+	DailyLogin: QuestConfig.DailyLoginState,
 	CustomPCs: { [string]: PCPartCatalog.CustomPCRecord },
 	NextPCSeq: number,
 	WorkbenchPC: PCPartCatalog.WorkbenchState,
@@ -39,7 +41,7 @@ export type PersistedProfile = {
 }
 
 local DATASTORE_NAME = "PlayerProfile_v1"
-local SCHEMA_VERSION = 12
+local SCHEMA_VERSION = 13
 local SESSION_LOCK_TTL = 120
 local AUTOSAVE_INTERVAL = 60
 local MAX_RETRIES = 3
@@ -86,6 +88,7 @@ local function createDefaultProfile(): PersistedProfile
 		},
 		PotionInventory = {},
 		ActivePotions = {},
+		DailyLogin = QuestConfig.CreateDefaultDailyLogin(),
 		CustomPCs = {},
 		NextPCSeq = 1,
 		WorkbenchPC = {
@@ -301,6 +304,7 @@ local function serializeForStore(runtimeData: any): { [string]: any }
 	local skillLevels = SkillTreeConfig.SanitizeLevels(runtimeData.SkillLevels)
 	local cleanPotionInventory = PotionConfig.SanitizeInventory(runtimeData.PotionInventory)
 	local cleanActivePotions = PotionConfig.SanitizeActivePotions(runtimeData.ActivePotions)
+	local cleanDailyLogin = QuestConfig.SanitizeDailyLogin(runtimeData.DailyLogin)
 
 	return {
 		SchemaVersion = SCHEMA_VERSION,
@@ -315,6 +319,7 @@ local function serializeForStore(runtimeData: any): { [string]: any }
 		PartInventory = cleanPartInventory,
 		PotionInventory = cleanPotionInventory,
 		ActivePotions = cleanActivePotions,
+		DailyLogin = cleanDailyLogin,
 		CustomPCs = cleanCustomPCs,
 		NextPCSeq = nextPCSeq,
 		WorkbenchPC = cleanWorkbench,
@@ -360,6 +365,7 @@ function DataService.SanitizeAndMigrate(raw: any): PersistedProfile
 	clean.PartInventory = sanitizePartInventory(raw.PartInventory)
 	clean.PotionInventory = PotionConfig.SanitizeInventory(raw.PotionInventory)
 	clean.ActivePotions = PotionConfig.SanitizeActivePotions(raw.ActivePotions)
+	clean.DailyLogin = QuestConfig.SanitizeDailyLogin(raw.DailyLogin)
 	local sanitizedPCs, nextPCSeq = sanitizeCustomPCs(raw.CustomPCs, raw.NextPCSeq)
 	clean.CustomPCs = sanitizedPCs
 	clean.WorkbenchPC, nextPCSeq = sanitizeWorkbenchPC(raw.WorkbenchPC, nextPCSeq)

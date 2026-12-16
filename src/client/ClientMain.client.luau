@@ -15,6 +15,7 @@ local WorkerManagerController = require(Client:WaitForChild("WorkerManagerContro
 local RebirthController = require(Client:WaitForChild("RebirthController"))
 local SkillTreeController = require(Client:WaitForChild("SkillTreeController"))
 local InventoryController = require(Client:WaitForChild("InventoryController"))
+local MissionsController = require(Client:WaitForChild("MissionsController"))
 local WorkstationCameraController = require(Client:WaitForChild("WorkstationCameraController"))
 local WorkstationBuilderController = require(Client:WaitForChild("WorkstationBuilderController"))
 local OperatorConsoleController = require(Client:WaitForChild("OperatorConsoleController"))
@@ -57,6 +58,7 @@ local function applySnapshot(state: { [string]: any })
 	RebirthController.ApplyState(state)
 	SkillTreeController.ApplyState(state)
 	InventoryController.ApplyState(state)
+	MissionsController.ApplyState(state)
 	WorkstationBuilderController.ApplyState(state)
 	OperatorConsoleController.ApplyState(state)
 	TownHubController.ApplyState(state)
@@ -162,6 +164,9 @@ local function onWorkersRequested()
 	if InventoryController.IsOpen() then
 		InventoryController.Close()
 	end
+	if MissionsController.IsOpen() then
+		MissionsController.Close()
+	end
 	WorkerManagerController.Toggle()
 end
 
@@ -204,6 +209,9 @@ local function onBuildRequested()
 	if InventoryController.IsOpen() then
 		InventoryController.Close()
 	end
+	if MissionsController.IsOpen() then
+		MissionsController.Close()
+	end
 	BuildCameraController.Toggle()
 end
 
@@ -241,6 +249,9 @@ local function onRebirthRequested()
 	end
 	if InventoryController.IsOpen() then
 		InventoryController.Close()
+	end
+	if MissionsController.IsOpen() then
+		MissionsController.Close()
 	end
 	RebirthController.Toggle()
 end
@@ -280,6 +291,9 @@ local function onSkillsRequested()
 	if InventoryController.IsOpen() then
 		InventoryController.Close()
 	end
+	if MissionsController.IsOpen() then
+		MissionsController.Close()
+	end
 	SkillTreeController.Toggle()
 end
 
@@ -318,7 +332,81 @@ local function onInventoryRequested()
 	if SkillTreeController.IsOpen() then
 		SkillTreeController.Close()
 	end
+	if MissionsController.IsOpen() then
+		MissionsController.Close()
+	end
 	InventoryController.Toggle()
+end
+
+local function onMissionsRequested()
+	if WorkstationCameraController.IsActive() then
+		return
+	end
+	if not latestState or latestState.Ready ~= true then
+		HUDController.ShowToast("Profile is still loading", true)
+		return
+	end
+	if PCWorkController.IsActive() then
+		PCWorkController.RequestExit()
+	end
+	if BuildCameraController.IsActive() then
+		BuildCameraController.Exit(true)
+	end
+	if ShopController.IsOpen() then
+		ShopController.Close()
+	end
+	if PotionShopController.IsOpen() then
+		PotionShopController.Close()
+	end
+	if ShopShowcaseUI.IsOpen() then
+		ShopShowcaseUI.Close()
+	end
+	if WorkerManagerController.IsOpen() then
+		WorkerManagerController.Close()
+	end
+	if RebirthController.IsOpen() then
+		RebirthController.Close()
+	end
+	if OperatorConsoleController.IsOpen() then
+		OperatorConsoleController.Close()
+	end
+	if SkillTreeController.IsOpen() then
+		SkillTreeController.Close()
+	end
+	if InventoryController.IsOpen() then
+		InventoryController.Close()
+	end
+	MissionsController.Toggle()
+end
+
+local function onClaimDailyLoginRequested(): { [string]: any }
+	if not latestState or latestState.Ready ~= true then
+		HUDController.ShowToast("Profile is still loading", true)
+		return { Success = false, Message = "Profile is still loading" }
+	end
+	if actionInFlight then
+		return { Success = false, Message = "Action in progress" }
+	end
+
+	actionInFlight = true
+	local ok, res = pcall(function()
+		return Remotes.RequestClaimDailyLogin:InvokeServer()
+	end)
+	actionInFlight = false
+
+	if not ok or typeof(res) ~= "table" then
+		HUDController.ShowToast("Claim failed, try again", true)
+		return { Success = false, Message = "Claim failed" }
+	end
+
+	if res.Success then
+		if res.State then
+			applySnapshot(res.State)
+		end
+	elseif res.Message then
+		HUDController.ShowToast(tostring(res.Message), true)
+	end
+	return res
 end
 
 local function onTeleportRequested(target: "Base" | "Lobby")
@@ -362,6 +450,9 @@ local function onTeleportRequested(target: "Base" | "Lobby")
 	end
 	if InventoryController.IsOpen() then
 		InventoryController.Close()
+	end
+	if MissionsController.IsOpen() then
+		MissionsController.Close()
 	end
 
 	actionInFlight = true
@@ -420,6 +511,9 @@ local function onWorkstationRequested(plot: Model)
 	if InventoryController.IsOpen() then
 		InventoryController.Close()
 	end
+	if MissionsController.IsOpen() then
+		MissionsController.Close()
+	end
 	WorkstationCameraController.Enter(plot)
 end
 
@@ -457,6 +551,9 @@ local function onOperatorRequested(plot: Model)
 	end
 	if InventoryController.IsOpen() then
 		InventoryController.Close()
+	end
+	if MissionsController.IsOpen() then
+		MissionsController.Close()
 	end
 	OperatorConsoleController.Open(plot)
 end
@@ -743,6 +840,7 @@ local function onPlaceNowRequested(itemId: string)
 	PotionShopController.Close()
 	ShopShowcaseUI.Close()
 	InventoryController.Close()
+	MissionsController.Close()
 	if not WorldSignifierController.HasOwnedPlot() then
 		HUDController.ShowToast("Setting up your office...", true)
 		return
@@ -1007,7 +1105,8 @@ HUDController.Init(
 	onRebirthRequested,
 	onSkillsRequested,
 	onInventoryRequested,
-	onTeleportRequested
+	onTeleportRequested,
+	onMissionsRequested
 )
 ShopController.Init({
 	OnBuyItem = onBuyItemRequested,
@@ -1052,6 +1151,9 @@ SkillTreeController.Init({
 InventoryController.Init({
 	OnPlaceItem = onPlaceNowRequested,
 	OnUsePotion = onUsePotionRequested,
+})
+MissionsController.Init({
+	OnClaimDailyLogin = onClaimDailyLoginRequested,
 })
 BuildCameraController.Init({
 	OnPlaceItem = onPlaceItemRequested,
@@ -1288,6 +1390,8 @@ UserInputService.InputBegan:Connect(function(input: InputObject, gameProcessed: 
 		onSkillsRequested()
 	elseif input.KeyCode == Enum.KeyCode.I then
 		onInventoryRequested()
+	elseif input.KeyCode == Enum.KeyCode.M then
+		onMissionsRequested()
 	end
 end)
 

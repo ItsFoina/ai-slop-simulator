@@ -13,6 +13,7 @@ local OverclockConfig = require(ReplicatedStorage.Shared.OverclockConfig)
 local LLMConfig = require(ReplicatedStorage.Shared.LLMConfig)
 local SkillTreeConfig = require(ReplicatedStorage.Shared.SkillTreeConfig)
 local PotionConfig = require(ReplicatedStorage.Shared.PotionConfig)
+local QuestConfig = require(ReplicatedStorage.Shared.QuestConfig)
 local Remotes = require(ReplicatedStorage.Shared.Remotes)
 
 local PlotService = require(script.Parent.PlotService)
@@ -24,6 +25,7 @@ local WorkerService = require(script.Parent.WorkerService)
 local PCBuilderService = require(script.Parent.PCBuilderService)
 local RoamingStaffService = require(script.Parent.RoamingStaffService)
 local PotionService = require(script.Parent.PotionService)
+local QuestService = require(script.Parent.QuestService)
 
 export type PlayerProfile = {
 	Cash: number,
@@ -47,6 +49,7 @@ export type PlayerProfile = {
 	PartInventory: { [string]: number },
 	PotionInventory: { [string]: number },
 	ActivePotions: { [string]: PotionConfig.ActivePotionState },
+	DailyLogin: QuestConfig.DailyLoginState,
 	CustomPCs: { [string]: PCPartCatalog.CustomPCRecord },
 	NextPCSeq: number,
 	WorkbenchPC: PCPartCatalog.WorkbenchState,
@@ -152,6 +155,7 @@ local function buildSnapshot(profile: PlayerProfile): { [string]: any }
 		PotionSlopMultiplier = PotionConfig.GetSlopMultiplier(profile.ActivePotions),
 		PotionSpeedMultiplier = PotionConfig.GetSpeedMakerProductionMultiplier(profile.ActivePotions),
 		PotionLuckMultiplier = PotionConfig.GetLuckMultiplier(profile.ActivePotions),
+		Missions = QuestService.BuildSnapshot(profile, workspace:GetServerTimeNow()),
 		CustomPCs = cloneCustomPCs(profile.CustomPCs),
 		NextPCSeq = profile.NextPCSeq,
 		WorkbenchPC = {
@@ -1302,6 +1306,41 @@ function EconomyService.HandleTeleport(player: Player, target: any, extraArg: an
 	end)
 end
 
+function EconomyService.HandleClaimDailyLogin(player: Player, extraArg: any): { [string]: any }
+	return withPlayerLock(player, function(profile)
+		if extraArg ~= nil then
+			return { Success = false, Code = "INVALID_PAYLOAD", Message = "Invalid claim request" }
+		end
+
+		local ok, errCode, def, cashAward, errMsg = QuestService.ClaimDailyLogin(profile)
+		if not ok or not def or not cashAward then
+			return {
+				Success = false,
+				Code = errCode,
+				Message = errMsg or "Could not claim daily reward",
+			}
+		end
+
+		DataService.MarkDirty(player.UserId)
+		updateLeaderstats(player, profile)
+		PlotService.UpdatePlotCash(player, profile.Cash)
+		syncPlayer(player, profile)
+
+		Remotes.FeedbackEvent:FireClient(player, {
+			Type = "Toast",
+			Message = string.format("Claimed Day %d Reward! +%s Cash", def.Day, ItemCatalog.FormatNumber(cashAward)),
+			IsError = false,
+		})
+
+		return {
+			Success = true,
+			Day = def.Day,
+			CashAwarded = cashAward,
+			State = buildSnapshot(profile),
+		}
+	end)
+end
+
 function EconomyService.HandleRepairSlot(player: Player, slotIndex: any, extraArg: any): { [string]: any }
 	return withPlayerLock(player, function(profile)
 		if extraArg ~= nil then
@@ -1686,6 +1725,7 @@ function EconomyService.OnPlayerAdded(player: Player)
 		PartInventory = loadedData.PartInventory,
 		PotionInventory = loadedData.PotionInventory,
 		ActivePotions = loadedData.ActivePotions,
+		DailyLogin = loadedData.DailyLogin,
 		CustomPCs = loadedData.CustomPCs,
 		NextPCSeq = loadedData.NextPCSeq,
 		WorkbenchPC = loadedData.WorkbenchPC,
@@ -1835,6 +1875,10 @@ function EconomyService.Init()
 
 	Remotes.RequestTeleport.OnServerInvoke = function(player: Player, target: any, extraArg: any)
 		return EconomyService.HandleTeleport(player, target, extraArg)
+	end
+
+	Remotes.RequestClaimDailyLogin.OnServerInvoke = function(player: Player, extraArg: any)
+		return EconomyService.HandleClaimDailyLogin(player, extraArg)
 	end
 
 	Remotes.RequestWorkbenchInstall.OnServerInvoke = function(player: Player, partId: any, extraArg: any)
